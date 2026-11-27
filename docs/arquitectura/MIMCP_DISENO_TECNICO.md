@@ -235,14 +235,30 @@ Para soportar el MIMCP completo en H02-B sin alterar las 12 migraciones históri
 
 ---
 
-## 8. Criterios de Aceptación por Incremento
+## 8. Roadmap Consolidado y Criterios de Aceptación del MIMCP
 
-- **H02-A (Actual):** Directorio funcional conectado a API real, Ficha de proyecto con datos reales y estados vacíos legítimos, Registro inicial del Paso 1 (Datos Generales) en estado `BORRADOR` con validación de unicidad y persistencia, documento técnico MIMCP aprobado.
-- **H02-B1:** Implementación en backend del `TemplateCatalogService` y motor de generación.
-- **H02-B2:** Interfaz gráfica del catálogo con previsualizador para las 5 plantillas prioritarias.
-- **H02-B3:** Generador y editor visual de cronogramas.
-- **H02-B4:** Interfaz visual de equipo con invitaciones por correo y GitHub.
-- **H02-B5:** Catálogo de entregables y ECS sugeridos.
-- **H02-C:** Integración y validación con repositorios GitHub reales.
-- **H02-D:** Flujo de activación y certificación integral E2E.
-- **H02-E:** Incorporación de las 10 plantillas metodológicas complementarias.
+### 8.1 Desglose de Incrementos y Fases
+
+| Incremento | Denominación | Alcance y Entregables Clave | Estado |
+|---|---|---|:---:|
+| **MVP-H02-A** | Directorio, Ficha y Registro Inicial | API real `/projects`, `/projects/:id`, asistente `/projects/new` (Paso 1, estado `BORRADOR`), SoD `PU-09`, 14 pruebas certificadas. | ✅ **COMPLETADO** |
+| **MVP-H02-B1** | Motor y Catálogo Backend del MIMCP | Descompuesto en 5 microincrementos secuenciales (**B1.1** a **B1.5**). | 🔄 **EN EJECUCIÓN** |
+| — **B1.1** | *Contratos y Catálogo* | Esquemas tipados `MethodologyTemplateContract`, 5 plantillas prioritarias versionadas, desacople de roles metodológicos vs. SCM, validación de integridad. | 🟡 *Autorizado* |
+| — **B1.2** | *Motor de Generación* | Algoritmo determinista de cálculo de cronograma, fases, hitos, entregables y ECS sugeridos a partir de parámetros. | ⏳ *Pendiente* |
+| — **B1.3** | *Persistencia y Migraciones* | Migración incremental `traceflow.methodology_template` y `project_methodology_snapshot` sin tocar migraciones históricas. | ⏳ *Pendiente* |
+| — **B1.4** | *Endpoints y Seguridad* | Endpoints `GET /methodologies`, `POST /projects/:id/methodology/preview`, `PUT /projects/:id/methodology` con guardas SoD `PU-09`. | ⏳ *Pendiente* |
+| — **B1.5** | *Certificación Integral* | Suites unitarias y físicas PostgreSQL 17 (:5433), pruebas de no regresión y dictamen de cierre H02-B1. | ⏳ *Pendiente* |
+| **MVP-H02-B2** | Catálogo Visual y Previsualizador UI | Selector visual en asistente (Etapa 2), vista comparativa y previsualizador dinámico de parámetros. | ⏳ *Planificado* |
+| **MVP-H02-B3** | Generador y Editor de Cronogramas UI | Editor interactivo de fases, hitos y fechas (Etapa 4), validación de precedencias temporales. | ⏳ *Planificado* |
+| **MVP-H02-B4** | Conformación Visual de Equipo UI | Asignación de roles de proyecto (Etapa 3), invitaciones pendientes (Email/GitHub) y matriz SoD. | ⏳ *Planificado* |
+| **MVP-H02-B5** | Catálogo de Entregables y ECS | Vinculación de artefactos sugeridos a Elementos de Configuración de Software (ECS). | ⏳ *Planificado* |
+| **MVP-H02-C** | Integración GitHub Real | Vinculación con repositorios remotos/locales, webhook, verificación de commits y sincronización. | ⏳ *Planificado* |
+| **MVP-H02-D** | Activación y Certificación Integral | Transición atómica de `BORRADOR` a `ACTIVO`, candados de completitud y suite E2E final. | ⏳ *Planificado* |
+| **MVP-H02-E** | Plantillas Complementarias | Incorporación de las 10 metodologías adicionales sobre el contrato declarativo. | ⏳ *Planificado* |
+
+### 8.2 Criterios de Aceptación para B1.1 (Contratos y Catálogo)
+1. **Contrato Tipado Inmutable:** Definición de `MethodologyTemplateContract` y subtipos en TypeScript estricto.
+2. **Cinco Plantillas Completas:** Cascada, Scrum, Scrumban, DevSecOps y SDD con identificadores, versiones, fases, hitos, entregables, roles y ECS sugeridos.
+3. **Segregación SoD:** Todo rol metodológico especifica explícitamente su perfil canónico SCM sugerido (`PU-01..PU-07`, `PU-09`).
+4. **Compatibilidad Histórica:** Mapeo bidireccional y transparente con los valores históricos `methodologyType` (`SCRUM`, `CASCADA`, `KANBAN`, `HIBRIDA`, `UPT_ACADEMICA`).
+5. **Verificación Automatizada:** Suite de pruebas unitarias que valida ausencia de duplicados, completitud de campos obligatorios y consistencia de orden relativo de fases.

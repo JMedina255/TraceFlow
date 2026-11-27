@@ -756,3 +756,48 @@ Suite automatizada ejecutada mediante Playwright + consultas relacionales direct
 - **Veredicto:** **APTO PARA H02-B1**.
 - **Siguiente hito autorizado:** Incremento **MVP-H02-B1** (Selección de plantillas metodológicas MIMCP, conformación de equipo y generación de estructura WBS/cronograma).
 - **Restricción estricta:** Detenerse obligatoriamente antes de iniciar H02-B1.
+
+---
+
+## 23. MVP-H02-B1.1: Contratos y Catálogo Metodológico MIMCP (2026-11-27)
+
+### 23.1 Alcance y Objetivos Ejecutados
+- **Instrucciones Permanentes del Agente (`AGENTS.md`):** Creado en la raíz del repositorio consolidando las reglas del entorno (PostgreSQL 17.12 en 127.0.0.1:5433, no usar puerto 5432 ni Supabase), Segregación de Funciones (SoD canónico PU-01..PU-09), directrices de base de datos sin DDL destructivo, rigor TypeScript estricto, procedimientos de verificación y protocolo de commits locales atómicos.
+- **Hoja de Ruta Consolidada:** Actualizada la Sección 8 de `docs/arquitectura/MIMCP_DISENO_TECNICO.md` detallando los criterios de aceptación y la división técnica de H02-B1 en cinco sub-incrementos modulares (B1.1 a B1.5) hasta el cierre de H02-E.
+- **Contratos Declarativos Fuertemente Tipados (`backend/src/modules/projects/mimcp/contracts/methodology-template.contract.ts`):** Definición canónica de interfaces para el catálogo metodológico:
+  - `MethodologyTemplateContract`: Identificador único, código, versión semántica, categoría (`AGILE`, `PREDICTIVE`, `HYBRID`, `CONTINUOUS`), modelo de planificación, estrategia de ramificación sugerida (`GITFLOW`, `TRUNK_BASED`, `GITHUB_FLOW`), fases ordenadas, roles metodológicos con mapeo a perfiles canónicos SCM, hitos con compuertas de calidad, entregables tipificados y reglas de línea base.
+  - `MethodologicalRoleSpec`: Desacoplamiento explícito entre roles operacionales del equipo de proyecto (ej. `SCRUM_MASTER`, `SECURITY_CHAMPION`, `SPECIFICATION_ARCHITECT`) y perfiles criptográficos SCM (`PU-01` a `PU-09`), con asignación de matrices RACI predeterminadas.
+  - `PhaseTemplateSpec`, `MilestoneTemplateSpec`, `DeliverableTemplateSpec`, `SuggestedEcsSpec`, `TemplateDefaultParameters`.
+- **Implementación de las Cinco Plantillas Versionadas:**
+  1. `CASCADA` (`tpl-waterfall-v1`): Modelo predictivo secuencial con 5 fases lineales (100% duración acumulada), hitos secuenciales (M1..M4), 7 entregables con compuertas de aprobación formal, estrategia GitFlow y 5 roles metodológicos.
+  2. `SCRUM` (`tpl-scrum-standard-v1`): Modelo iterativo ágil con 4 fases de ciclo de vida (Inception a Release), sprints parametrizables (1-4 semanas, def 2), 6 entregables ágiles, estrategia GitHub Flow y roles estándar (Scrum Master, Product Owner, Dev Team).
+  3. `SCRUMBAN` (`tpl-scrumban-enterprise-v1`): Modelo híbrido con cadencia de sprints + flujo continuo con límites WIP (1-10 por columna, def 3), estrategia Trunk-based con ramas cortas, y roles de Service Request Manager / Flow Manager.
+  4. `DEVSECOPS` (`tpl-devsecops-continuous-v1`): Modelo continuo de entrega rápida con 4 compuertas de seguridad automatizadas (SAST, DAST, SCA, Container Scan), branching Trunk-based estricto, ECS de infraestructura y roles Security Champion / Platform Engineer.
+  5. `SDD` (`tpl-sdd-v1`): Modelo dirigido por especificaciones formales con fases de Modelado Semántico, Validación Formal y Generación Certificada, compuerta obligatoria de consistencia formal y roles Specification Architect / Verification Engineer.
+- **Servicio de Catálogo Metodológico (`MethodologyCatalogService`):**
+  - Registro centralizado de plantillas con recuperación por ID, código y categoría.
+  - Mapeo bidireccional y preservación histórica con el enum `methodology_type` existente en `traceflow.project_methodology` (`CASCADA` <-> `CASCADA`, `SCRUM` <-> `SCRUM`, `KANBAN`/`HIBRIDA` <-> `SCRUMBAN`, `DEVSECOPS` -> `HIBRIDA`, `UPT_ACADEMICA` <-> `SDD`).
+  - Validación algorítmica de integridad estructural (sumatoria de duraciones = 100%, orden secuencial de fases, resolución de dependencias de entregables en hitos, ausencia de IDs duplicados).
+  - Exportado y registrado en `ProjectsModule`.
+- **Contratos en Frontend (`prototype/src/types/methodology.ts`):** Espejo completo de los tipos de catálogo, plantillas, fases, hitos, entregables y mapeo histórico para el consumo de la UI en incrementos posteriores.
+
+### 23.2 Pruebas Automatizadas y Verificación
+- **Suite Unitaria Específica (`backend/test/methodology-catalog.spec.ts`):**
+  - **52 / 52 pruebas aprobadas** verificando:
+    - Registro e integridad de las 5 plantillas.
+    - Consulta insensible a mayúsculas/minúsculas y filtrado por categoría.
+    - Mapeo histórico estricto bidireccional.
+    - Invariantes de fase: sumatoria exacta de 100% y orden secuencial 1..N en todas las plantillas.
+    - Resolución de dependencias: cada hito solo referencia entregables definidos en su fase o fases previas.
+    - Coherencia de roles metodológicos: cada rol cuenta con `suggestedScmProfile` válido (`PU-01..PU-09`) y `raciDefault`.
+    - Detección de fallos ante plantillas malformadas o duraciones inconsistentes.
+- **Regresión Backend Completa:**
+  - `npm run lint` (`tsc --noEmit`): ✅ Exit 0, 0 errores.
+  - `npm run build` (`tsc -p tsconfig.build.json`): ✅ Exit 0, 0 errores.
+  - `npm test` (`vitest run`): ✅ **16 / 16 suites aprobadas, 255 / 255 pruebas aprobadas** (incremento de 52 pruebas unitarias sin regresión sobre las 203 previas).
+
+### 23.3 Dictamen y Punto de Continuidad
+- **Veredicto:** **APTO PARA B1.2**.
+- **Siguiente sub-incremento autorizado:** **H02-B1.2: Motor de generación** (`ProjectPlanGeneratorService`, derivación de fases a fechas concretas de calendario, cálculo de sprints, cronograma WBS e instancias de entregables a partir de fecha de inicio).
+- **Restricción estricta:** Detenerse inmediatamente tras el commit local de H02-B1.1, sin iniciar B1.2.
+

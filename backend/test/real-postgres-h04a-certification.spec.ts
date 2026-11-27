@@ -24,7 +24,8 @@ import * as path from 'node:path';
 import pg from 'pg';
 import { ConflictException, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
 
-import { resetAndMigrateRealPostgres } from './helpers/real-db-helper.js';
+import { certMigrationSql, resetAndMigrateRealPostgres } from './helpers/real-db-helper.js';
+import { requireCertRuntime } from './helpers/cert-target.js';
 import { DatabaseService } from '../src/database/database.service.js';
 import { OrganizationsRepository } from '../src/modules/organizations/organizations.repository.js';
 import { OrganizationsService } from '../src/modules/organizations/organizations.service.js';
@@ -115,13 +116,10 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H04A / 
     process.env.DATABASE_MODE = 'postgres';
     process.env.DATABASE_SSL = 'false';
     process.env.ALLOW_MOCK_GITHUB = 'true';
-    const appPwd = process.env.TEST_DB_APP_PASSWORD || 'TestAppPassword123!';
-    const testPort = process.env.TEST_DB_PORT || '5432';
-    process.env.TEST_DATABASE_URL = `postgresql://traceflow_app:${encodeURIComponent(appPwd)}@127.0.0.1:${testPort}/traceflow_cert`;
 
     // 2. Reiniciar y migrar base de datos real con las 7 migraciones oficiales (hasta H04A-R)
     const setupResult = await resetAndMigrateRealPostgres({
-      allowDestructiveReset: process.env.ALLOW_DESTRUCTIVE_DATABASE_RESET === 'true',
+
       targetMigration: 'H04A-R',
     });
     adminPool = setupResult.adminPool;
@@ -300,10 +298,10 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H04A / 
       const res = await adminPool.query<{ table_name: string; privilege_type: string }>(`
         SELECT table_name, privilege_type
         FROM information_schema.role_table_grants
-        WHERE grantee = 'traceflow_app'
+        WHERE grantee = $1
           AND table_schema = 'traceflow'
           AND table_name IN ('github_integration', 'organization_github_installation');
-      `);
+      `, [requireCertRuntime().appUser]);
 
       const gitIntPrivs = res.rows
         .filter((r) => r.table_name === 'github_integration')
@@ -591,7 +589,7 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H04A / 
       const rollbackSql = fs.readFileSync(rollbackSqlPath, 'utf8');
 
       // Ejecutar con adminPool debe abortar por la salvaguarda DO $$
-      await expect(adminPool.query(rollbackSql)).rejects.toThrow(
+      await expect(adminPool.query(certMigrationSql(rollbackSql))).rejects.toThrow(
         /BLOQUEO DE SEGURIDAD \(INIT-H04A-R\): Se detectaron registros operativos en traceflow/i
       );
     });
@@ -607,7 +605,7 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H04A / 
       const rollbackSql = fs.readFileSync(rollbackSqlPath, 'utf8');
 
       // Ejecutar con adminPool debe abortar por la salvaguarda DO $$
-      await expect(adminPool.query(rollbackSql)).rejects.toThrow(
+      await expect(adminPool.query(certMigrationSql(rollbackSql))).rejects.toThrow(
         /BLOQUEO DE SEGURIDAD \(INIT-H04A-R\): Se detectaron \d+ registros en traceflow\.github_integration/i
       );
     });

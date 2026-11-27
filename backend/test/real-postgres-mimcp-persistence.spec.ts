@@ -21,21 +21,15 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import pg from 'pg';
-import dotenv from 'dotenv';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 
-import { resetAndMigrateRealPostgres } from './helpers/real-db-helper.js';
+import { certMigrationSql, resetAndMigrateRealPostgres } from './helpers/real-db-helper.js';
+import { requireCertRuntime } from './helpers/cert-target.js';
 import { DatabaseService } from '../src/database/database.service.js';
 import { MethodologyCatalogService } from '../src/modules/projects/mimcp/catalog/methodology-catalog.service.js';
 import { ProjectPlanGeneratorService } from '../src/modules/projects/mimcp/generator/project-plan-generator.service.js';
 import { MethodologyPersistenceRepository } from '../src/modules/projects/mimcp/persistence/methodology-persistence.repository.js';
 import type { MethodologyTemplateContract } from '../src/modules/projects/mimcp/contracts/methodology-template.contract.js';
-
-// Cargar variables de entorno de certificación si existen
-const certEnvPath = path.resolve(process.cwd(), '.env.cert');
-if (fs.existsSync(certEnvPath)) {
-  dotenv.config({ path: certEnvPath, override: true });
-}
 
 describe(
   'MIMCP — Persistencia y Migraciones Versionadas en PostgreSQL 17 Real (H02-B1.3)',
@@ -55,8 +49,8 @@ describe(
     beforeAll(async () => {
       // 1. Recrear y migrar traceflow_cert en PostgreSQL 17 (:5433) hasta MVP-H02-B1
       const setup = await resetAndMigrateRealPostgres({
-        targetMigration: 'MVP-H02-B1',
-        allowDestructiveReset: true,
+        targetMigration: 'MVP-H02-B1.3',
+
       });
 
       adminPool = setup.adminPool;
@@ -137,11 +131,11 @@ describe(
         const privRes = await adminPool.query(`
           SELECT table_name, privilege_type
           FROM information_schema.table_privileges
-          WHERE grantee = 'traceflow_app'
+          WHERE grantee = $1
             AND table_schema = 'traceflow'
             AND table_name IN ('methodology_template', 'project_methodology_snapshot')
           ORDER BY table_name, privilege_type;
-        `);
+        `, [requireCertRuntime().appUser]);
 
         const privs = privRes.rows.map((r) => `${r.table_name}:${r.privilege_type}`);
         expect(privs).toContain('methodology_template:SELECT');
@@ -166,7 +160,7 @@ describe(
           'utf8',
         );
 
-        await adminPool.query(rollbackSql);
+        await adminPool.query(certMigrationSql(rollbackSql));
 
         const checkTables = await adminPool.query(`
           SELECT table_name FROM information_schema.tables
@@ -189,7 +183,7 @@ describe(
           'utf8',
         );
 
-        await adminPool.query(forwardSql);
+        await adminPool.query(certMigrationSql(forwardSql));
 
         const checkTables = await appPool.query(`
           SELECT table_name FROM information_schema.tables

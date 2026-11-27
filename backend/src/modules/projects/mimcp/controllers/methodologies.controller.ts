@@ -78,7 +78,10 @@ export class MethodologiesController {
 
     try {
       if (version) {
-        template = await this.persistenceRepo.findTemplateByCodeAndVersion(idOrCode, version);
+        const byId = await this.persistenceRepo.findTemplateById(idOrCode);
+        template = byId?.version === version
+          ? byId
+          : await this.persistenceRepo.findTemplateByCodeAndVersion(idOrCode, version);
       } else {
         template = await this.persistenceRepo.findTemplateById(idOrCode);
         if (!template) {
@@ -90,9 +93,10 @@ export class MethodologiesController {
     }
 
     if (!template) {
-      template =
+      const candidate =
         this.catalogService.getTemplateById(idOrCode) ||
         this.catalogService.getTemplateByCode(idOrCode);
+      template = !version || candidate?.version === version ? candidate : null;
     }
 
     if (!template) {

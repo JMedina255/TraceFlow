@@ -82,3 +82,23 @@ Al finalizar cada microincremento:
 2. Actualizar la sección correspondiente en `docs/evidence/mvp-h01/HANDOFF.md`.
 3. Crear commit local con la convención indicada.
 4. Emitir informe breve con dictamen técnico (**APTO / NO APTO**) y **detenerse inmediatamente**.
+
+---
+
+## 8. Protocolo de Eficiencia y Modos de Trabajo
+
+### 8.1 Reglas de eficiencia
+
+- **Inspección focalizada:** revisar primero los archivos, cambios y evidencias directamente vinculados al incremento activo.
+- **Reutilización de código y pruebas:** extender utilidades, fixtures y suites existentes antes de crear variantes redundantes.
+- **Pruebas según riesgo:** seleccionar verificaciones proporcionales al alcance, criticidad y superficie afectada.
+- **Regresión integral únicamente cuando corresponda:** reservarla para cierres, certificaciones o cambios transversales de riesgo suficiente.
+- **Sin subagentes innecesarios:** delegar solo cuando exista paralelismo real, alcance independiente o beneficio verificable.
+- **Resultados compactos:** comunicar hallazgos, riesgos, evidencia y siguiente acción sin repetir auditorías previas.
+- **Evitar reintentos improductivos:** ante un fallo repetido, detener la repetición, aislar la causa y cambiar de estrategia o solicitar la dependencia faltante.
+
+### 8.2 Modos registrados
+
+- **ECO — Recuperación eficiente:** inspección mínima y focalizada, preservación estricta del avance y documentación del punto de continuidad. No ejecuta regresiones amplias ni inicia funcionalidad sin autorización expresa.
+- **STD — Desarrollo estándar:** implementación del alcance autorizado con verificaciones focalizadas según riesgo; amplía la regresión cuando el cambio afecta contratos o componentes compartidos.
+- **CERT — Certificación formal:** ejecuta en entorno aislado las suites focalizadas y la regresión integral aplicable, conserva evidencia y emite dictamen. Nada se declara aprobado si no fue ejecutado y observado.

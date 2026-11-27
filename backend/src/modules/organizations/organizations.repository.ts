@@ -291,7 +291,7 @@ export class OrganizationsRepository {
     return entity;
   }
 
-  async findMember(orgId: string, userId: string): Promise<OrganizationMemberEntity | null> {
+  async findMember(orgId: string, userId: string, client?: import('pg').PoolClient): Promise<OrganizationMemberEntity | null> {
     if (this.db.getDatabaseMode() === 'postgres') {
       const res = await this.runQuery<OrganizationMemberEntity>(
         `SELECT m.*, u.code as user_code, u.full_name as user_full_name, u.email as user_email
@@ -299,7 +299,8 @@ export class OrganizationsRepository {
          JOIN traceflow.app_user u ON m.user_id = u.id
          WHERE m.organization_id = $1 AND m.user_id = $2
          LIMIT 1`,
-        [orgId, userId]
+        [orgId, userId],
+        client
       );
       return res.rows.length > 0 ? res.rows[0] : null;
     }

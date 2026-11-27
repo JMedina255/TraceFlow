@@ -8,7 +8,7 @@
  * ECS candidatos y estructura WBS) a partir de una plantilla declarativa y parámetros.
  * ============================================================================
  */
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import * as crypto from 'node:crypto';
 import { MethodologyCatalogService } from '../catalog/methodology-catalog.service.js';
 import type {
@@ -80,7 +80,7 @@ export class UtcDateMath {
 
 @Injectable()
 export class ProjectPlanGeneratorService {
-  constructor(private readonly catalogService: MethodologyCatalogService) {}
+  constructor(@Inject(MethodologyCatalogService) private readonly catalogService: MethodologyCatalogService) {}
 
   /**
    * Genera de forma determinista y sin efectos secundarios el plan metodológico completo.

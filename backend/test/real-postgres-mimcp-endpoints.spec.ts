@@ -19,10 +19,7 @@
  * ============================================================================
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
 import pg from 'pg';
-import dotenv from 'dotenv';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 
 import { resetAndMigrateRealPostgres } from './helpers/real-db-helper.js';
@@ -40,12 +37,6 @@ import { ProjectsService } from '../src/modules/projects/projects.service.js';
 import { ProjectsController } from '../src/modules/projects/projects.controller.js';
 import { MethodologiesController } from '../src/modules/projects/mimcp/controllers/methodologies.controller.js';
 import type { AuthenticatedUser } from '../src/common/types/index.js';
-
-// Cargar variables de entorno de certificación
-const certEnvPath = path.resolve(process.cwd(), '.env.cert');
-if (fs.existsSync(certEnvPath)) {
-  dotenv.config({ path: certEnvPath, override: true });
-}
 
 describe(
   'MIMCP — Endpoints y Seguridad en PostgreSQL 17 Real (H02-B1.4)',
@@ -139,7 +130,7 @@ describe(
       // 1. Recrear y migrar traceflow_cert en PostgreSQL 17 (:5433) hasta MVP-H02-B1
       const setup = await resetAndMigrateRealPostgres({
         targetMigration: 'MVP-H02-B1',
-        allowDestructiveReset: true,
+
       });
 
       adminPool = setup.adminPool;
@@ -380,11 +371,11 @@ describe(
         expect(res.message).toContain('Metodología de proyecto configurada exitosamente');
         expect(res.data.wasIdempotent).toBe(false);
         expect(res.data.snapshot).toBeDefined();
-        expect(res.data.snapshot.snapshotVersion).toBe(1);
-        expect(res.data.snapshot.isCurrent).toBe(true);
+        expect(res.data.snapshot!.snapshotVersion).toBe(1);
+        expect(res.data.snapshot!.isCurrent).toBe(true);
 
-        firstSnapshotId = res.data.snapshot.id;
-        firstHash = res.data.snapshot.deterministicHash;
+        firstSnapshotId = res.data.snapshot!.id;
+        firstHash = res.data.snapshot!.deterministicHash;
 
         // Comprobar persistencia física en traceflow.project_methodology
         const methRes = await appPool.query(
@@ -425,8 +416,8 @@ describe(
 
         expect(res.message).toContain('idempotente');
         expect(res.data.wasIdempotent).toBe(true);
-        expect(res.data.snapshot.id).toBe(firstSnapshotId);
-        expect(res.data.snapshot.snapshotVersion).toBe(1);
+        expect(res.data.snapshot!.id).toBe(firstSnapshotId);
+        expect(res.data.snapshot!.snapshotVersion).toBe(1);
 
         // Verificar físicamente en BD que solo existe 1 snapshot
         const countRes = await appPool.query(
@@ -449,9 +440,9 @@ describe(
         );
 
         expect(res.data.wasIdempotent).toBe(false);
-        expect(res.data.snapshot.snapshotVersion).toBe(2);
-        expect(res.data.snapshot.isCurrent).toBe(true);
-        expect(res.data.snapshot.id).not.toBe(firstSnapshotId);
+        expect(res.data.snapshot!.snapshotVersion).toBe(2);
+        expect(res.data.snapshot!.isCurrent).toBe(true);
+        expect(res.data.snapshot!.id).not.toBe(firstSnapshotId);
 
         // Verificar estado de versión 1 en PostgreSQL: is_current = false
         const v1Res = await appPool.query(
@@ -478,8 +469,8 @@ describe(
         expect(res.data).toBeDefined();
         expect(res.data.methodology_type).toBe('SCRUM');
         expect(res.data.snapshot).toBeDefined();
-        expect(res.data.snapshot.snapshotVersion).toBe(2);
-        expect(res.data.snapshot.isCurrent).toBe(true);
+        expect(res.data.snapshot!.snapshotVersion).toBe(2);
+        expect(res.data.snapshot!.isCurrent).toBe(true);
       });
 
       it('TDD-B1.4-13: GET /projects/:id/methodology/history debe listar snapshots ordenados descendentemente (v2, v1)', async () => {

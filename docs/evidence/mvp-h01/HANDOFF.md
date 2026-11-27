@@ -951,6 +951,55 @@ Suite integral automatizada ejecutada en `backend/test/real-postgres-mimcp-endpo
 - **Siguiente sub-incremento autorizado:** **H02-B1.5: Certificación integral** (Verificación global de cierre del paquete backend MIMCP B1, matriz de trazabilidad y preparación para H02-B2).
 - **Restricción estricta:** Detenerse inmediatamente tras el commit local de H02-B1.4, sin iniciar B1.5.
 
+---
+
+## 27. MVP-H02-B1.5 — Cierre y migración controlada a desarrollo (2026-11-27)
+
+### Respaldo y recuperación
+
+- PostgreSQL 17.12 local, 127.0.0.1:5433, base traceflow_mvp_dev. Antes de aplicar, se comprobó la ausencia de las tablas y columnas MIMCP y del registro de migraciones. El estado se determinó mediante el catálogo de PostgreSQL.
+- Archivo privado fuera del repositorio: C:\Users\Admin\Desktop\Proyectos\TraceFlowSCM\backup-r4c-20261127105038840-2f45fa\traceflow_mvp_dev.dump (217077 bytes).
+- SHA-256: df3db7ba4424048cd5bc4b19a28a3d7c71b0973f3f7fc8e463ad3a61e9fb7fe5. La tabla de contenidos fue válida. Una restauración de ensayo en una base temporal local reprodujo el inventario y las huellas de 34 tablas, las ACL y las secuencias. Se eliminó únicamente esa base temporal. verificacion.json conserva el inventario y el dictamen del respaldo.
+- En caso de recuperación, comprobar primero el hash y restaurar en una base nueva de PostgreSQL 17 local. Comparar filas, auditoría y permisos con verificacion.json antes de decidir cualquier sustitución de la base original. La receta de abajo no escribe sobre traceflow_mvp_dev ni usa rollback forzado.
+
+~~~powershell
+$archive = 'C:\Users\Admin\Desktop\Proyectos\TraceFlowSCM\backup-r4c-20261127105038840-2f45fa\traceflow_mvp_dev.dump'
+if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne 'df3db7ba4424048cd5bc4b19a28a3d7c71b0973f3f7fc8e463ad3a61e9fb7fe5') {
+    throw 'Respaldo incorrecto'
+}
+$pgBin = 'C:\Program Files\PostgreSQL\17\bin'
+$recoveryDb = 'traceflow_recovery_r4c_' + [Guid]::NewGuid().ToString('N').Substring(0,12)
+$pgArgs = @('-h','127.0.0.1','-p','5433','-U','postgres','-W')
+$env:PGHOSTADDR = '127.0.0.1'
+$env:PGSSLMODE = 'disable'
+$guard = @'
+DO $$ BEGIN
+  IF inet_server_addr() <> inet '127.0.0.1' OR inet_server_port() <> 5433
+     OR current_database() <> 'postgres' OR current_setting('server_version_num')::integer / 10000 <> 17
+  THEN RAISE EXCEPTION 'Destino no autorizado'; END IF;
+END $$;
+'@
+& (Join-Path $pgBin 'psql.exe') -X @pgArgs -d postgres -v ON_ERROR_STOP=1 -c $guard -c "CREATE DATABASE $recoveryDb TEMPLATE template0"
+if ($LASTEXITCODE) { throw 'No se creó la base de recuperación' }
+& (Join-Path $pgBin 'pg_restore.exe') @pgArgs -d $recoveryDb --single-transaction --exit-on-error $archive
+if ($LASTEXITCODE) { throw 'Restauración fallida' }
+~~~
+
+### Evidencia consolidada
+
+- MIMCP 23/23. MIMCP-03 demuestra separación entre asignación al equipo y autorización de cuenta. MIMCP-17 demuestra 403 DA-06 con membresía suspendida o acceso interorganizacional.
+- Resultados aprobados: backend no físico 299/299, PostgreSQL 160/160, HTTP posterior 31/31, frontend 9/9 suites y 97 escenarios. Lint, build y ciclo DDL aprobados. Se reutilizó esta evidencia.
+
+### Aplicación y verificación
+
+- Se confirmaron en una sola transacción las migraciones 202611270001, 202611270002 y 202611270003. Catálogo activo: CASCADA, DEVSECOPS, SCRUM, SCRUMBAN y SDD. El rol traceflow_app insertó 5, y la repetición preservó 5 sin insertar. Se verificaron dos FK nuevas y cuatro triggers. El rol aplicativo tiene SELECT, INSERT y UPDATE en las nuevas tablas, con DELETE y TRUNCATE denegados.
+- Se compararon huellas de las 34 tablas previas, ACL y secuencias antes y después del DDL. Usuarios 20→20, proyectos 5→5, RFC 0→0, ECS 6→6 y versiones de ECS 0→0. Snapshots y punteros asignados a proyectos históricos: 0.
+- Una instancia temporal de NestJS en loopback, con el trabajador de GitHub deshabilitado para la verificación, confirmó conexión PostgreSQL como traceflow_app. Health, login demo, perfil, catálogo persistido, detalle y logout respondieron 200. La consulta anónima y la sesión cerrada devolvieron 401. El backend temporal se cerró.
+- Después del smoke HTTP, auditoría 155→157 por AUTH_LOGIN_SUCCESS y AUTH_LOGOUT. Los 155 eventos originales permanecieron intactos y la cadena no tiene rupturas. Una sesión nueva quedó revocada. Las demás tablas históricas y los permisos conservaron sus huellas.
+- Advertencia operativa: no se observó un backend de desarrollo activo en 3001 ni respuesta del frontend en 5173. La validación HTTP corresponde a la instancia temporal y la de frontend a la evidencia de suites y build aprobados.
+
+**Dictamen: APTO PARA H02-B2.** El siguiente incremento requiere una instrucción explícita.
+
 
 
 

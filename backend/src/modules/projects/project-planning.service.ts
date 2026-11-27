@@ -188,50 +188,75 @@ export class ProjectPlanningService {
 
   private async assertMethodologyConfigAuthorization(
     project: ProjectEntity,
-    callerUser: AuthenticatedUser
+    caller: AuthenticatedUser,
+    versioned: boolean,
+    initialized: boolean,
+    client?: pg.PoolClient,
   ): Promise<void> {
-    // 1. Validar pertenencia activa a la organización propietaria (DA-06, aislamiento multitenant)
-    if (project.organization_id) {
-      const member = await this.orgRepo.findMember(project.organization_id, callerUser.id);
-      if (!member || member.status !== 'ACTIVE') {
-        throw new ForbiddenException(
-          `Acceso denegado (DA-06): El usuario '${callerUser.code}' no es miembro activo de la organización propietaria.`
-        );
+    if (client) {
+      const member = project.organization_id
+        ? await this.orgRepo.findMember(project.organization_id, caller.id, client)
+        : null;
+      if (member?.status !== 'ACTIVE') {
+        throw new ForbiddenException('Acceso denegado (DA-06): se requiere membresía activa.');
       }
     }
-
-    // 2. Roles puramente operativos o de consulta (PU-01, PU-04, etc.) sin privilegios de gestión
-    const allowedRoles = ['PU-09', 'PU-08', 'PU-02'];
-    const isManagerOrCreator =
-      project.created_by === callerUser.id || project.manager_id === callerUser.id;
-
-    let isOrgAdmin = false;
-    if (project.organization_id) {
-      const member = await this.orgRepo.findMember(project.organization_id, callerUser.id);
-      isOrgAdmin = Boolean(member && ['OWNER', 'ADMIN'].includes(member.role_in_org));
-    }
-
-    if (!allowedRoles.includes(callerUser.activeRoleId) && !isManagerOrCreator && !isOrgAdmin) {
-      throw new ForbiddenException(
-        `Acceso denegado: El rol '${callerUser.activeRoleId}' no cuenta con permisos para inicializar ni configurar metodologías de proyecto.`
-      );
-    }
-
-    // 3. Si opera con rol PU-09 (Jefe de Proyecto), verificar autorización efectiva can_create_projects = true
-    if (callerUser.activeRoleId === 'PU-09') {
-      if (this.authRepo) {
-        const liveUser = await this.authRepo.findById(callerUser.id);
-        if (!liveUser || liveUser.status !== 'ACTIVE' || !Boolean(liveUser.can_create_projects)) {
-          throw new ForbiddenException(
-            `Acceso denegado (MIMCP): La cuenta '${callerUser.code}' no posee autorización formal vigente para configurar proyectos (can_create_projects = true requerido).`
-          );
+    const responsible = (project.manager_id || project.created_by) === caller.id;
+    if (caller.activeRoleId === 'PU-09') {
+      const live = await this.authRepo.findById(caller.id, client);
+      if (live?.status === 'ACTIVE') {
+        if (responsible && (initialized || live.can_create_projects)) return;
+        if (!live.can_create_projects) {
+          throw new ForbiddenException('Acceso denegado (MIMCP): no posee autorización formal vigente (can_create_projects = true requerido para inicializar).');
         }
-      } else if (callerUser.canCreateProjects === false) {
-        throw new ForbiddenException(
-          `Acceso denegado (MIMCP): La cuenta '${callerUser.code}' no posee autorización formal vigente para configurar proyectos (can_create_projects = true).`
-        );
       }
+      throw new ForbiddenException('Acceso denegado (MIMCP): se requiere ser responsable del proyecto.');
     }
+    // H03 conserva la gestión canónica asignada en el esquema previo a MIMCP.
+    if (!versioned && caller.activeRoleId === 'PU-02') {
+      if (responsible) return;
+      const roles = await this.planningRepo.findTeamRolesByProjectId(project.id, client);
+      if (roles.some((role) => role.user_id === caller.id && role.status === 'ACTIVE' &&
+        (role.role_code === 'PU-02' || role.role_id === 2))) return;
+    }
+    throw new ForbiddenException(
+      `Acceso denegado: El rol '${caller.activeRoleId}' no cuenta con permisos para inicializar ni configurar metodologías de proyecto.`
+    );
+  }
+
+  private getAuthorizedMethodologyProject(id: string, caller: AuthenticatedUser): Promise<ProjectEntity> {
+    if (caller.activeRoleId === 'PU-08') {
+      throw new ForbiddenException('Acceso denegado: el perfil administrativo no opera metodologías de proyecto.');
+    }
+    return this.getAuthorizedProject(id, caller);
+  }
+
+  private async hasVersionedMethodology(client?: pg.PoolClient): Promise<boolean> {
+    if (this.db.getDatabaseMode() !== 'postgres') return false;
+    const sql = `SELECT to_regclass('traceflow.methodology_template') IS NOT NULL AS catalog,
+                        to_regclass('traceflow.project_methodology_snapshot') IS NOT NULL AS snapshots`;
+    const { rows: [schema] } = client ? await client.query(sql) : await this.db.query(sql);
+    if (schema.catalog !== schema.snapshots) throw new Error('Esquema MIMCP incompleto.');
+    return schema.snapshots;
+  }
+
+  private resolveMethodologyTemplate(dto: ConfigureMethodologyDto): MethodologyTemplateContract {
+    if (dto.templateId == null && dto.templateCode == null && dto.methodologyType == null) {
+      throw new BadRequestException('Debe especificar al menos uno de: methodologyType, templateId o templateCode.');
+    }
+    const byId = dto.templateId == null ? undefined : this.catalogService.getTemplateById(dto.templateId);
+    const byCode = dto.templateCode == null ? undefined : this.catalogService.getTemplateByCode(dto.templateCode);
+    const historical = dto.methodologyType == null
+      ? undefined : this.catalogService.mapHistoricalMethodology(dto.methodologyType);
+    const template = byId ?? byCode ?? historical;
+    if (!template || byId === null || byCode === null || historical === null) {
+      throw new NotFoundException('Plantilla metodológica no encontrada para los parámetros especificados.');
+    }
+    if ((byId && byCode && byId.id !== byCode.id) ||
+      (historical && historical.id !== template.id && template.historicalMapping !== dto.methodologyType)) {
+      throw new BadRequestException('Los selectores metodológicos identifican plantillas distintas.');
+    }
+    return template;
   }
 
   // ==========================================================================
@@ -443,32 +468,12 @@ export class ProjectPlanningService {
     dto: PreviewMethodologyDto,
     callerUser: AuthenticatedUser
   ): Promise<GeneratedProjectPlan> {
-    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
-    await this.assertMethodologyConfigAuthorization(project, callerUser);
-
-    if (!dto.methodologyType && !dto.templateId && !dto.templateCode) {
-      throw new BadRequestException(
-        'Debe especificar al menos uno de: methodologyType, templateId o templateCode para previsualizar.'
-      );
-    }
-
-    // Resolver plantilla declarativa
-    let template: MethodologyTemplateContract | null = null;
-    if (dto.templateId) {
-      template = this.catalogService.getTemplateById(dto.templateId);
-    }
-    if (!template && dto.templateCode) {
-      template = this.catalogService.getTemplateByCode(dto.templateCode);
-    }
-    if (!template && dto.methodologyType) {
-      template = this.catalogService.mapHistoricalMethodology(dto.methodologyType);
-    }
-
-    if (!template) {
-      throw new NotFoundException(
-        `Plantilla metodológica no encontrada para los parámetros especificados.`
-      );
-    }
+    const project = await this.getAuthorizedMethodologyProject(projectIdOrCode, callerUser);
+    const versioned = await this.hasVersionedMethodology();
+    const existing = await this.planningRepo.findMethodologyByProjectId(project.id);
+    await this.assertMethodologyConfigAuthorization(project, callerUser, versioned, Boolean(existing));
+    const template = this.resolveMethodologyTemplate(dto);
+    if (versioned) await this.persistenceRepo.assertActiveTemplate(template.id);
 
     const sprintWeeks =
       dto.sprintDurationWeeks ??
@@ -498,248 +503,115 @@ export class ProjectPlanningService {
   async configureMethodology(
     projectIdOrCode: string,
     dto: ConfigureMethodologyDto,
-    callerUser: AuthenticatedUser
-  ): Promise<ProjectMethodologyEntity & { snapshot?: any; wasIdempotent?: boolean }> {
-    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
-    await this.assertMethodologyConfigAuthorization(project, callerUser);
+    callerUser: AuthenticatedUser,
+  ) {
+    const project = await this.getAuthorizedMethodologyProject(projectIdOrCode, callerUser);
+    return this.db.transaction((client) => this.applyMethodology(project, dto, callerUser, client));
+  }
 
-    if (!dto.methodologyType && !dto.templateId && !dto.templateCode) {
-      throw new BadRequestException(
-        'Debe especificar al menos uno de: methodologyType, templateId o templateCode.'
+  private async applyMethodology(
+    project: ProjectEntity,
+    dto: ConfigureMethodologyDto,
+    caller: AuthenticatedUser,
+    client: pg.PoolClient | null,
+  ) {
+    if (client) {
+      const lock = await client.query<Pick<ProjectEntity, 'manager_id' | 'created_by' | 'organization_id'>>(
+        'SELECT manager_id, created_by, organization_id FROM traceflow.project WHERE id = $1 FOR UPDATE', [project.id],
       );
+      if (!lock.rowCount) throw new NotFoundException('Proyecto no encontrado.');
+      project = { ...project, ...lock.rows[0] };
     }
-
-    // Validar regla histórica de SCRUM
-    if (dto.methodologyType === 'SCRUM') {
-      const weeks = dto.iterationDurationWeeks ?? dto.sprintDurationWeeks;
-      if (weeks !== undefined && (weeks < 1 || weeks > 8)) {
-        throw new BadRequestException(
-          `La metodología SCRUM exige especificar una duración de iteración (sprint) válida entre 1 y 8 semanas.`
-        );
-      }
-    }
-
-    // Resolver plantilla declarativa
-    let template: MethodologyTemplateContract | null = null;
-    if (dto.templateId) {
-      template = this.catalogService.getTemplateById(dto.templateId);
-    }
-    if (!template && dto.templateCode) {
-      template = this.catalogService.getTemplateByCode(dto.templateCode);
-    }
-    if (!template && dto.methodologyType) {
-      template = this.catalogService.mapHistoricalMethodology(dto.methodologyType);
-    }
-
-    if (!template) {
-      throw new NotFoundException(
-        `Plantilla metodológica no encontrada para los parámetros especificados.`
-      );
-    }
-
-    const sprintWeeks =
-      dto.sprintDurationWeeks ??
-      dto.iterationDurationWeeks ??
-      template.defaultParameters.sprintDurationWeeks ??
-      2;
-    const startDate = dto.startDate || (project as any).start_date || '2026-08-01';
-
-    const planParams: GeneratePlanInputParams = {
+    const versioned = await this.hasVersionedMethodology(client ?? undefined);
+    const existing = await this.planningRepo.findMethodologyByProjectId(project.id, client ?? undefined);
+    await this.assertMethodologyConfigAuthorization(project, caller, versioned, Boolean(existing), client ?? undefined);
+    const template = this.resolveMethodologyTemplate(dto);
+    const sprintWeeks = dto.sprintDurationWeeks ?? dto.iterationDurationWeeks ??
+      template.defaultParameters.sprintDurationWeeks ?? 2;
+    const plan = this.planGenerator.generatePlan({
       projectCode: project.code,
       projectName: project.name,
       templateId: template.id,
       templateCode: template.code,
-      startDate,
+      startDate: dto.startDate || (project as ProjectEntity & { start_date?: string }).start_date || '2026-08-01',
       totalDurationDays: dto.totalDurationDays,
       sprintDurationWeeks: sprintWeeks,
       totalCyclesEstimated: dto.totalCyclesEstimated,
       wipLimitPerDeveloper: dto.wipLimitPerDeveloper,
       estimatedTeamSize: dto.estimatedTeamSize,
       customParameters: dto.customParameters || dto.configurationParams,
-    };
-
-    const generatedPlan = this.planGenerator.generatePlan(planParams);
-
-    if (this.db.getDatabaseMode() === 'postgres') {
-      try {
-        // 1. Verificación de Idempotencia estricta
-        const currentSnapshot = await this.persistenceRepo.getCurrentSnapshot(project.id);
-        if (
-          currentSnapshot &&
-          currentSnapshot.deterministicHash === generatedPlan.metadata.deterministicHash &&
-          currentSnapshot.templateId === generatedPlan.metadata.templateId
-        ) {
-          const existingMethodology = await this.planningRepo.findMethodologyByProjectId(project.id);
-          const result = existingMethodology || {
-            id: `e0000001-${project.id.slice(9)}`,
-            project_id: project.id,
-            methodology_type: template.historicalMapping,
-            iteration_duration_weeks: sprintWeeks,
-            active_phase_code: dto.activePhaseCode || null,
-            configuration_params: dto.configurationParams || {},
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          };
-          return Object.assign(result, {
-            snapshot: currentSnapshot,
-            wasIdempotent: true,
-          });
-        }
-
-        // 2. Persistir snapshot versionado atómicamente
-        const snapshot = await this.persistenceRepo.saveProjectPlanSnapshot({
+    });
+    const configurationParams = dto.configurationParams || dto.customParameters;
+    const result = versioned && client
+      ? await this.persistenceRepo.saveProjectPlanSnapshotInTransaction({
           projectId: project.id,
-          plan: generatedPlan,
-          actorUserId: callerUser.id,
-          actorRole: callerUser.activeRoleId,
-          ipAddress: (callerUser as any).ipAddress,
-          userAgent: (callerUser as any).userAgent,
-        });
+          plan,
+          actorUserId: caller.id,
+          actorRole: caller.activeRoleId,
+        }, client)
+      : { snapshot: undefined, wasIdempotent: false };
 
-        // Actualizar estado del wizard
-        await this.planningRepo.saveSetup(project.id, {
-          methodology_completed: true,
-          last_saved_by: callerUser.id,
-        });
-
-        // Actualizar campos auxiliares en project_methodology si se indicaron explícitamente
-        if (dto.activePhaseCode || dto.iterationDurationWeeks) {
-          await this.db.query(
-            `UPDATE traceflow.project_methodology
-             SET active_phase_code = COALESCE($1, active_phase_code),
-                 iteration_duration_weeks = COALESCE($2, iteration_duration_weeks),
-                 updated_at = NOW()
-             WHERE project_id = $3`,
-            [dto.activePhaseCode || null, dto.iterationDurationWeeks || null, project.id]
-          );
-        }
-
-        // Emitir también evento histórico PROJECT_METHODOLOGY_CONFIGURED para trazabilidad completa
-        await this.auditService.logEvent({
-          eventCode: 'PROJECT_METHODOLOGY_CONFIGURED',
-          actorUserId: callerUser.id,
-          actorRole: callerUser.activeRoleId,
-          operation: 'CONFIGURE_METHODOLOGY',
-          entityName: 'project_methodology',
-          entityId: snapshot.id,
-          projectId: project.id,
-          resultStatus: 'SUCCESS',
-          payloadDiff: {
-            methodologyType: template.historicalMapping,
-            iterationDurationWeeks: sprintWeeks,
-            activePhaseCode: dto.activePhaseCode || null,
-          },
-        });
-
-        const savedMethodology = await this.planningRepo.findMethodologyByProjectId(project.id);
-        return Object.assign(savedMethodology!, {
-          snapshot,
-          wasIdempotent: false,
-        });
-      } catch (err: any) {
-        // Si las tablas MIMCP aún no existen en el esquema físico (ej. migraciones previas a 202611270001 como en test H03),
-        // operar con preservación histórica garantizada en traceflow.project_methodology
-        if (err?.code === '42P01') {
-          return await this.db.transaction(async (client) => {
-            const methodology = await this.planningRepo.saveMethodology(
-              {
-                projectId: project.id,
-                methodologyType: dto.methodologyType || template.historicalMapping,
-                iterationDurationWeeks: dto.iterationDurationWeeks ?? sprintWeeks,
-                activePhaseCode: dto.activePhaseCode,
-                configurationParams: dto.configurationParams || dto.customParameters,
-              },
-              client
-            );
-
-            await this.planningRepo.saveSetup(
-              project.id,
-              {
-                methodology_completed: true,
-                last_saved_by: callerUser.id,
-              },
-              client
-            );
-
-            await this.auditService.logEvent(
-              {
-                eventCode: 'PROJECT_METHODOLOGY_CONFIGURED',
-                actorUserId: callerUser.id,
-                actorRole: callerUser.activeRoleId,
-                operation: 'CONFIGURE_METHODOLOGY',
-                entityName: 'project_methodology',
-                entityId: methodology.id,
-                projectId: project.id,
-                resultStatus: 'SUCCESS',
-                payloadDiff: {
-                  methodologyType: methodology.methodology_type,
-                  iterationDurationWeeks: methodology.iteration_duration_weeks,
-                  activePhaseCode: methodology.active_phase_code,
-                },
-              },
-              client
-            );
-
-            return Object.assign(methodology, {
-              wasIdempotent: false,
-            });
-          });
-        }
-        throw err;
+    let methodology: ProjectMethodologyEntity | null;
+    if (versioned && client) {
+      const legacyFields = [dto.activePhaseCode ?? null, dto.iterationDurationWeeks ?? null,
+        configurationParams ? JSON.stringify(configurationParams) : null, project.id];
+      if (!result.wasIdempotent && legacyFields.slice(0, 3).some((value) => value !== null)) {
+        await client.query(
+          `UPDATE traceflow.project_methodology
+           SET active_phase_code = COALESCE($1, active_phase_code),
+               iteration_duration_weeks = COALESCE($2, iteration_duration_weeks),
+               configuration_params = configuration_params || COALESCE($3::jsonb, '{}'::jsonb),
+               updated_at = NOW()
+           WHERE project_id = $4 AND
+             (($1::varchar IS NOT NULL AND active_phase_code IS DISTINCT FROM $1) OR
+              ($2::int IS NOT NULL AND iteration_duration_weeks IS DISTINCT FROM $2) OR
+              ($3::jsonb IS NOT NULL AND configuration_params IS DISTINCT FROM configuration_params || $3::jsonb))`,
+          legacyFields,
+        );
       }
-    }
-
-    // Modo Mock en memoria
-    const savedMethodology = await this.planningRepo.saveMethodology(
-      {
+      methodology = await this.planningRepo.findMethodologyByProjectId(project.id, client);
+    } else {
+      if (versioned || (client && (dto.templateId || dto.templateCode))) {
+        throw new ConflictException('La configuración versionada requiere el esquema MIMCP.');
+      }
+      methodology = await this.planningRepo.saveMethodology({
         projectId: project.id,
         methodologyType: dto.methodologyType || template.historicalMapping,
         iterationDurationWeeks: dto.iterationDurationWeeks ?? sprintWeeks,
         activePhaseCode: dto.activePhaseCode,
-        configurationParams: dto.configurationParams || dto.customParameters,
-      },
-      null
-    );
-
-    await this.planningRepo.saveSetup(project.id, {
-      methodology_completed: true,
-      last_saved_by: callerUser.id,
-    });
-
-    await this.auditService.logEvent({
-      eventCode: 'PROJECT_METHODOLOGY_CONFIGURED',
-      actorUserId: callerUser.id,
-      actorRole: callerUser.activeRoleId,
-      operation: 'CONFIGURE_METHODOLOGY',
-      entityName: 'project_methodology',
-      entityId: savedMethodology.id,
-      projectId: project.id,
-      resultStatus: 'SUCCESS',
-      payloadDiff: {
-        methodologyType: savedMethodology.methodology_type,
-        iterationDurationWeeks: savedMethodology.iteration_duration_weeks,
-        activePhaseCode: savedMethodology.active_phase_code,
-      },
-    });
-
-    return Object.assign(savedMethodology, {
-      snapshot: {
-        id: `mock-snap-${Date.now()}`,
+        configurationParams,
+      }, client);
+    }
+    if (!methodology) throw new Error('No se encontró la metodología asociada al snapshot.');
+    if (!result.wasIdempotent) {
+      await this.planningRepo.saveSetup(project.id, {
+        methodology_completed: true,
+        last_saved_by: caller.id,
+      }, client);
+      await this.auditService.logEvent({
+        eventCode: 'PROJECT_METHODOLOGY_CONFIGURED',
+        actorUserId: caller.id,
+        actorRole: caller.activeRoleId,
+        operation: 'CONFIGURE_METHODOLOGY',
+        entityName: 'project_methodology',
+        entityId: result.snapshot?.id ?? methodology.id,
         projectId: project.id,
-        templateId: template.id,
-        snapshotVersion: 1,
-        deterministicHash: generatedPlan.metadata.deterministicHash,
-        planSummary: generatedPlan.summary,
-      },
-      wasIdempotent: false,
-    });
+        resultStatus: 'SUCCESS',
+        payloadDiff: {
+          methodologyType: methodology.methodology_type,
+          iterationDurationWeeks: sprintWeeks,
+          activePhaseCode: dto.activePhaseCode || null,
+        },
+      }, client);
+    }
+    return { ...methodology, ...result };
   }
 
   async getMethodology(
     projectIdOrCode: string,
     callerUser: AuthenticatedUser
   ): Promise<ProjectMethodologyEntity | null> {
-    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    const project = await this.getAuthorizedMethodologyProject(projectIdOrCode, callerUser);
     const methodology = await this.planningRepo.findMethodologyByProjectId(project.id);
     if (!methodology) return null;
 
@@ -760,7 +632,7 @@ export class ProjectPlanningService {
     projectIdOrCode: string,
     callerUser: AuthenticatedUser
   ): Promise<any> {
-    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    const project = await this.getAuthorizedMethodologyProject(projectIdOrCode, callerUser);
     const methodology = await this.planningRepo.findMethodologyByProjectId(project.id);
 
     let snapshot: any = null;
@@ -784,7 +656,7 @@ export class ProjectPlanningService {
     projectIdOrCode: string,
     callerUser: AuthenticatedUser
   ): Promise<any[]> {
-    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    const project = await this.getAuthorizedMethodologyProject(projectIdOrCode, callerUser);
     if (this.db.getDatabaseMode() === 'postgres') {
       return await this.persistenceRepo.getSnapshotHistory(project.id);
     }
@@ -796,7 +668,7 @@ export class ProjectPlanningService {
     version: number,
     callerUser: AuthenticatedUser
   ): Promise<any> {
-    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    const project = await this.getAuthorizedMethodologyProject(projectIdOrCode, callerUser);
     if (this.db.getDatabaseMode() === 'postgres') {
       return await this.persistenceRepo.getSnapshotByVersion(project.id, version);
     }
@@ -1156,21 +1028,17 @@ export class ProjectPlanningService {
     deliverables: ProjectDeliverableEntity[];
     setup: ProjectSetupEntity;
   }> {
-    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
-    await this.assertAdminOrManager(project, callerUser);
-
-    return await this.db.transaction(async (client) => {
-      // 1. Guardar Metodología
-      const methodology = await this.planningRepo.saveMethodology(
-        {
-          projectId: project.id,
-          methodologyType: dto.methodology.methodologyType || 'SCRUM',
-          iterationDurationWeeks: dto.methodology.iterationDurationWeeks,
-          activePhaseCode: dto.methodology.activePhaseCode,
-          configurationParams: dto.methodology.configurationParams,
-        },
-        client
-      );
+    const project = await this.getAuthorizedMethodologyProject(projectIdOrCode, callerUser);
+    if (!dto.methodology) throw new BadRequestException('La metodología es obligatoria.');
+    return this.db.transaction(async (client) => {
+      const methodology = await this.applyMethodology(project, {
+        ...dto.methodology,
+        methodologyType: dto.methodology.methodologyType ??
+          (dto.methodology.templateId || dto.methodology.templateCode ? undefined : 'SCRUM'),
+      }, callerUser, client);
+      if (dto.deliverables?.some(({ status }) => status === 'ACCEPTED')) {
+        throw new BadRequestException('El paso metodológico no puede aprobar entregables.');
+      }
 
       // 2. Guardar Fases si fueron proporcionadas
       const createdPhases: ProjectPhaseEntity[] = [];

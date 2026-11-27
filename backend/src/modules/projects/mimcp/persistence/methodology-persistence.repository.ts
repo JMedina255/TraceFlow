@@ -7,7 +7,7 @@
  * de plantillas metodológicas y snapshots del plan de proyecto en PostgreSQL.
  * ============================================================================
  */
-import { Injectable, BadRequestException, NotFoundException, Logger } from '@nestjs/common';
+import { Inject, Injectable, BadRequestException, NotFoundException, Logger } from '@nestjs/common';
 import * as crypto from 'node:crypto';
 import type pg from 'pg';
 import { DatabaseService } from '../../../../database/database.service.js';
@@ -22,7 +22,7 @@ import type {
 export class MethodologyPersistenceRepository {
   private readonly logger = new Logger(MethodologyPersistenceRepository.name);
 
-  constructor(private readonly databaseService: DatabaseService) {}
+  constructor(@Inject(DatabaseService) private readonly databaseService: DatabaseService) {}
 
   /**
    * Calcula el hash criptográfico SHA-256 canónico del contenido de una plantilla declarativa.
@@ -181,160 +181,164 @@ export class MethodologyPersistenceRepository {
       if (!client) {
         throw new Error('Conexión PostgreSQL no disponible para transacción de snapshot.');
       }
-
-      // 1. Bloqueo pesimista a nivel de proyecto para serializar snapshots concurrentes
-      const prjCheck = await client.query(
-        `SELECT id, code, name FROM traceflow.project WHERE id = $1 FOR UPDATE`,
-        [params.projectId],
-      );
-      if (prjCheck.rows.length === 0) {
-        throw new NotFoundException(`Proyecto con ID '${params.projectId}' no existe.`);
-      }
-
-      // 2. Verificar que la plantilla exista en base de datos
-      const tplCheck = await client.query(
-        `SELECT id, code, version FROM traceflow.methodology_template WHERE id = $1`,
-        [params.plan.metadata.templateId],
-      );
-      if (tplCheck.rows.length === 0) {
-        throw new BadRequestException(
-          `La plantilla metodológica '${params.plan.metadata.templateId}' no está registrada en PostgreSQL.`,
-        );
-      }
-
-      // 3. Determinar siguiente versión de snapshot
-      const verRes = await client.query(
-        `SELECT COALESCE(MAX(snapshot_version), 0) + 1 AS next_ver
-         FROM traceflow.project_methodology_snapshot
-         WHERE project_id = $1`,
-        [params.projectId],
-      );
-      const nextVersion = parseInt(verRes.rows[0].next_ver, 10);
-
-      // 4. Retirar vigencia al snapshot activo anterior (permitido por trigger de inmutabilidad)
-      await client.query(
-        `UPDATE traceflow.project_methodology_snapshot
-         SET is_current = FALSE
-         WHERE project_id = $1 AND is_current = TRUE`,
-        [params.projectId],
-      );
-
-      // 5. Insertar nuevo snapshot inmutable
-      const insertSql = `
-        INSERT INTO traceflow.project_methodology_snapshot (
-          project_id,
-          template_id,
-          snapshot_version,
-          project_code,
-          methodology_code,
-          planning_model,
-          parameters,
-          plan_summary,
-          phases_snapshot,
-          cycles_snapshot,
-          milestones_snapshot,
-          deliverables_snapshot,
-          suggested_ecs_snapshot,
-          roles_snapshot,
-          wbs_snapshot,
-          scm_governance_snapshot,
-          deterministic_hash,
-          created_by,
-          is_current
-        ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, TRUE
-        ) RETURNING *;
-      `;
-
-      const insertRes = await client.query(insertSql, [
-        params.projectId,
-        params.plan.metadata.templateId,
-        nextVersion,
-        params.plan.metadata.projectCode,
-        params.plan.metadata.templateCode,
-        params.plan.metadata.planningModel,
-        JSON.stringify(params.plan.parameters),
-        JSON.stringify(params.plan.summary),
-        JSON.stringify(params.plan.phases),
-        params.plan.cycles ? JSON.stringify(params.plan.cycles) : null,
-        JSON.stringify(params.plan.milestones),
-        JSON.stringify(params.plan.deliverables),
-        JSON.stringify(params.plan.suggestedEcs),
-        JSON.stringify(params.plan.roles),
-        JSON.stringify(params.plan.wbs),
-        JSON.stringify(params.plan.scmGovernance),
-        params.plan.metadata.deterministicHash,
-        params.actorUserId || null,
-      ]);
-
-      const snapshotRow = insertRes.rows[0];
-
-      // 6. Vincular o insertar referencia en traceflow.project_methodology
-      await client.query(
-        `INSERT INTO traceflow.project_methodology (
-           project_id,
-           methodology_type,
-           active_template_id,
-           current_snapshot_id,
-           configuration_params,
-           updated_at
-         ) VALUES (
-           $1, $2, $3, $4, $5, NOW()
-         )
-         ON CONFLICT (project_id) DO UPDATE SET
-           active_template_id = EXCLUDED.active_template_id,
-           current_snapshot_id = EXCLUDED.current_snapshot_id,
-           methodology_type = EXCLUDED.methodology_type,
-           configuration_params = EXCLUDED.configuration_params,
-           updated_at = NOW();`,
-        [
-          params.projectId,
-          params.plan.metadata.historicalMapping,
-          params.plan.metadata.templateId,
-          snapshotRow.id,
-          JSON.stringify(params.plan.parameters),
-        ],
-      );
-
-      // 7. Registro de auditoría append-only
-      const actorId = params.actorUserId || null;
-      const actorRole = params.actorRole || 'PU-09';
-      const auditDiff = {
-        templateId: params.plan.metadata.templateId,
-        snapshotVersion: nextVersion,
-        deterministicHash: params.plan.metadata.deterministicHash,
-        totalPhases: params.plan.summary.totalPhases,
-        totalDeliverables: params.plan.summary.totalDeliverables,
-      };
-
-      await client.query(
-        `SELECT traceflow.append_audit_log(
-          'MIMCP_SNAPSHOT_CREATED',
-          $1,
-          $2,
-          'CREATE_METHODOLOGY_SNAPSHOT',
-          'project_methodology_snapshot',
-          $3,
-          $4,
-          NULL,
-          'SUCCESS',
-          $5::jsonb,
-          $6,
-          $7
-        )`,
-        [
-          actorId,
-          actorRole,
-          snapshotRow.id,
-          params.projectId,
-          JSON.stringify(auditDiff),
-          params.ipAddress || '127.0.0.1',
-          params.userAgent || 'TraceFlow-MIMCP/1.0',
-        ],
-      );
-
-      return this.mapSnapshotRow(snapshotRow);
+      return (await this.saveProjectPlanSnapshotInTransaction(params, client)).snapshot;
     });
+  }
+
+  public async saveProjectPlanSnapshotInTransaction(
+    params: SaveProjectPlanSnapshotParams,
+    client: pg.PoolClient,
+  ): Promise<{ snapshot: ProjectMethodologySnapshotEntity; wasIdempotent: boolean }> {
+    // 1. Bloqueo pesimista a nivel de proyecto para serializar snapshots concurrentes
+    const prjCheck = await client.query(
+      `SELECT id, code, name FROM traceflow.project WHERE id = $1 FOR UPDATE`,
+      [params.projectId],
+    );
+    if (prjCheck.rows.length === 0) {
+      throw new NotFoundException(`Proyecto con ID '${params.projectId}' no existe.`);
+    }
+
+    await this.assertActiveTemplate(params.plan.metadata.templateId, client);
+    const current = await this.getCurrentSnapshot(params.projectId, client);
+    if (
+      current?.templateId === params.plan.metadata.templateId &&
+      current.deterministicHash === params.plan.metadata.deterministicHash
+    ) {
+      return { snapshot: current, wasIdempotent: true };
+    }
+
+    // 3. Determinar siguiente versión de snapshot
+    const verRes = await client.query(
+      `SELECT COALESCE(MAX(snapshot_version), 0) + 1 AS next_ver
+       FROM traceflow.project_methodology_snapshot
+       WHERE project_id = $1`,
+      [params.projectId],
+    );
+    const nextVersion = parseInt(verRes.rows[0].next_ver, 10);
+
+    // 4. Retirar vigencia al snapshot activo anterior (permitido por trigger de inmutabilidad)
+    await client.query(
+      `UPDATE traceflow.project_methodology_snapshot
+       SET is_current = FALSE
+       WHERE project_id = $1 AND is_current = TRUE`,
+      [params.projectId],
+    );
+
+    // 5. Insertar nuevo snapshot inmutable
+    const insertSql = `
+      INSERT INTO traceflow.project_methodology_snapshot (
+        project_id,
+        template_id,
+        snapshot_version,
+        project_code,
+        methodology_code,
+        planning_model,
+        parameters,
+        plan_summary,
+        phases_snapshot,
+        cycles_snapshot,
+        milestones_snapshot,
+        deliverables_snapshot,
+        suggested_ecs_snapshot,
+        roles_snapshot,
+        wbs_snapshot,
+        scm_governance_snapshot,
+        deterministic_hash,
+        created_by,
+        is_current
+      ) VALUES (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, TRUE
+      ) RETURNING *;
+    `;
+
+    const insertRes = await client.query(insertSql, [
+      params.projectId,
+      params.plan.metadata.templateId,
+      nextVersion,
+      params.plan.metadata.projectCode,
+      params.plan.metadata.templateCode,
+      params.plan.metadata.planningModel,
+      JSON.stringify(params.plan.parameters),
+      JSON.stringify(params.plan.summary),
+      JSON.stringify(params.plan.phases),
+      params.plan.cycles ? JSON.stringify(params.plan.cycles) : null,
+      JSON.stringify(params.plan.milestones),
+      JSON.stringify(params.plan.deliverables),
+      JSON.stringify(params.plan.suggestedEcs),
+      JSON.stringify(params.plan.roles),
+      JSON.stringify(params.plan.wbs),
+      JSON.stringify(params.plan.scmGovernance),
+      params.plan.metadata.deterministicHash,
+      params.actorUserId || null,
+    ]);
+
+    const snapshotRow = insertRes.rows[0];
+
+    // 6. Vincular o insertar referencia en traceflow.project_methodology
+    await client.query(
+      `INSERT INTO traceflow.project_methodology (
+         project_id,
+         methodology_type,
+         active_template_id,
+         current_snapshot_id,
+         configuration_params,
+         updated_at
+       ) VALUES (
+         $1, $2, $3, $4, $5, NOW()
+       )
+       ON CONFLICT (project_id) DO UPDATE SET
+         active_template_id = EXCLUDED.active_template_id,
+         current_snapshot_id = EXCLUDED.current_snapshot_id,
+         methodology_type = EXCLUDED.methodology_type,
+         configuration_params = EXCLUDED.configuration_params,
+         updated_at = NOW();`,
+      [
+        params.projectId,
+        params.plan.metadata.historicalMapping,
+        params.plan.metadata.templateId,
+        snapshotRow.id,
+        JSON.stringify(params.plan.parameters),
+      ],
+    );
+
+    // 7. Registro de auditoría append-only
+    const actorId = params.actorUserId || null;
+    const actorRole = params.actorRole || 'PU-09';
+    const auditDiff = {
+      templateId: params.plan.metadata.templateId,
+      snapshotVersion: nextVersion,
+      deterministicHash: params.plan.metadata.deterministicHash,
+      totalPhases: params.plan.summary.totalPhases,
+      totalDeliverables: params.plan.summary.totalDeliverables,
+    };
+
+    await client.query(
+      `SELECT traceflow.append_audit_log(
+        'MIMCP_SNAPSHOT_CREATED',
+        $1,
+        $2,
+        'CREATE_METHODOLOGY_SNAPSHOT',
+        'project_methodology_snapshot',
+        $3,
+        $4,
+        NULL,
+        'SUCCESS',
+        $5::jsonb,
+        $6,
+        $7
+      )`,
+      [
+        actorId,
+        actorRole,
+        snapshotRow.id,
+        params.projectId,
+        JSON.stringify(auditDiff),
+        params.ipAddress || '127.0.0.1',
+        params.userAgent || 'TraceFlow-MIMCP/1.0',
+      ],
+    );
+
+    return { snapshot: this.mapSnapshotRow(snapshotRow), wasIdempotent: false };
   }
 
   public async getCurrentSnapshot(
@@ -351,6 +355,16 @@ export class MethodologyPersistenceRepository {
 
     if (res.rows.length === 0) return null;
     return this.mapSnapshotRow(res.rows[0]);
+  }
+
+  public async assertActiveTemplate(templateId: string, client?: pg.PoolClient): Promise<void> {
+    const sql = 'SELECT is_active FROM traceflow.methodology_template WHERE id = $1' +
+      (client ? ' FOR SHARE' : '');
+    const { rows: [template] } = client
+      ? await client.query(sql, [templateId])
+      : await this.databaseService.query(sql, [templateId]);
+    if (!template) throw new BadRequestException('La plantilla metodológica no está registrada en PostgreSQL.');
+    if (!template.is_active) throw new BadRequestException('La plantilla metodológica está inactiva.');
   }
 
   public async getSnapshotHistory(

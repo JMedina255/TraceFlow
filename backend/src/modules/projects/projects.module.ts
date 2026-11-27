@@ -4,6 +4,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { AuditModule } from '../audit/audit.module.js';
 import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { ProjectsController } from './projects.controller.js';
+import { MethodologiesController } from './mimcp/controllers/methodologies.controller.js';
 import { ProjectsService } from './projects.service.js';
 import { ProjectsRepository } from './projects.repository.js';
 import { ProjectPlanningService } from './project-planning.service.js';
@@ -19,7 +20,7 @@ import { MethodologyPersistenceRepository } from './mimcp/persistence/methodolog
     AuditModule,
     forwardRef(() => OrganizationsModule),
   ],
-  controllers: [ProjectsController],
+  controllers: [ProjectsController, MethodologiesController],
   providers: [
     ProjectsService,
     ProjectsRepository,

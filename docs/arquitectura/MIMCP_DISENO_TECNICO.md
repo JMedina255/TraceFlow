@@ -246,7 +246,7 @@ Para soportar el MIMCP completo en H02-B sin alterar las 12 migraciones históri
 | — **B1.1** | *Contratos y Catálogo* | Esquemas tipados `MethodologyTemplateContract`, 5 plantillas prioritarias versionadas, desacople de roles metodológicos vs. SCM, validación de integridad. | ✅ **COMPLETADO** |
 | — **B1.2** | *Motor de Generación* | Algoritmo determinista de cálculo de cronograma, fases, hitos, entregables y ECS sugeridos a partir de parámetros. | ✅ **COMPLETADO** |
 | — **B1.3** | *Persistencia y Migraciones* | Migración incremental `traceflow.methodology_template` y `project_methodology_snapshot` sin tocar migraciones históricas. | ✅ **COMPLETADO** |
-| — **B1.4** | *Endpoints y Seguridad* | Endpoints `GET /methodologies`, `POST /projects/:id/methodology/preview`, `PUT /projects/:id/methodology` con guardas SoD `PU-09`. | ⏳ *Pendiente* |
+| — **B1.4** | *Endpoints y Seguridad* | Endpoints `GET /methodologies`, `POST /projects/:id/methodology/preview`, `PUT /projects/:id/methodology` con guardas SoD `PU-09`, idempotencia y versionado. | ✅ **COMPLETADO** |
 | — **B1.5** | *Certificación Integral* | Suites unitarias y físicas PostgreSQL 17 (:5433), pruebas de no regresión y dictamen de cierre H02-B1. | ⏳ *Pendiente* |
 | **MVP-H02-B2** | Catálogo Visual y Previsualizador UI | Selector visual en asistente (Etapa 2), vista comparativa y previsualizador dinámico de parámetros. | ⏳ *Planificado* |
 | **MVP-H02-B3** | Generador y Editor de Cronogramas UI | Editor interactivo de fases, hitos y fechas (Etapa 4), validación de precedencias temporales. | ⏳ *Planificado* |
@@ -262,3 +262,12 @@ Para soportar el MIMCP completo en H02-B sin alterar las 12 migraciones históri
 3. **Segregación SoD:** Todo rol metodológico especifica explícitamente su perfil canónico SCM sugerido (`PU-01..PU-07`, `PU-09`).
 4. **Compatibilidad Histórica:** Mapeo bidireccional y transparente con los valores históricos `methodologyType` (`SCRUM`, `CASCADA`, `KANBAN`, `HIBRIDA`, `UPT_ACADEMICA`).
 5. **Verificación Automatizada:** Suite de pruebas unitarias que valida ausencia de duplicados, completitud de campos obligatorios y consistencia de orden relativo de fases.
+
+### 8.3 Criterios de Aceptación para B1.4 (Endpoints y Seguridad MIMCP)
+1. **Catálogo REST Expuesto:** `GET /api/v1/methodologies` (listado y filtros `category`, `activeOnly`) y `GET /api/v1/methodologies/:idOrCode` (recuperación por ID o código, soporte de versiones y 404 estricto).
+2. **Previsualización Pura:** `POST /api/v1/projects/:id/methodology/preview` genera el plan determinista sin persistir ninguna fila en PostgreSQL (0 escrituras certificadas).
+3. **Aplicación Transaccional e Idempotencia:** `PUT /api/v1/projects/:id/methodology` genera snapshots incrementales inmutables; reenvíos idénticos devuelven `wasIdempotent = true` sin duplicar versiones.
+4. **Historial Versionado:** `GET /api/v1/projects/:id/methodology/history` y `GET /api/v1/projects/:id/methodology/snapshots/:version` permiten auditoría y recuperación histórica completa.
+5. **Seguridad RBAC, SoD y Multitenant:** Exige rol `PU-09` con `can_create_projects = true` y membresía activa en la organización propietaria. Rechaza roles no autorizados (PU-01) y accesos interorganizacionales con 403 Forbidden.
+6. **Inmutabilidad Estricta (Migración 202611270002):** Bloqueo a nivel de trigger de cualquier mutación de especificaciones de plantillas o eliminación física (`DELETE`) en `traceflow.methodology_template`.
+7. **Preservación de Gobernanza SCM:** El estado del proyecto permanece en `BORRADOR` sin auto-activación prematura a `ACTIVO` ni auto-aprobación de entregables.

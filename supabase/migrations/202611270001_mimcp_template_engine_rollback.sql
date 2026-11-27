@@ -3,7 +3,7 @@
 -- Archivo: 202611270001_mimcp_template_engine_rollback.sql
 -- Motor: PostgreSQL 16+ / PostgreSQL 17.12
 --
--- POLÍTICA DE SEGURIDAD (PITR):
+-- POLÍTICA DE SEGURIDAD (SALVAGUARDA DE ROLLBACK):
 --  Aborta si existen snapshots registrados en traceflow.project_methodology_snapshot,
 --  salvo autorización explícita de rollback:
 --    SET LOCAL traceflow.allow_force_mimcp_rollback = 'true';

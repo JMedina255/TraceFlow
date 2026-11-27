@@ -313,6 +313,11 @@ export async function resetAndMigrateRealPostgres(
       const migMimcp = fs.readFileSync(path.join(migrationsDir, '202611270001_mimcp_template_engine.sql'), 'utf8');
       await adminDbClient.query(migMimcp);
       appliedMigrations.push('202611270001_mimcp_template_engine.sql');
+
+      // Paso 15: Migración MVP-H02-B1.4 (MIMCP: inmutabilidad estricta de contenido de plantillas)
+      const migMimcpImmut = fs.readFileSync(path.join(migrationsDir, '202611270002_mimcp_template_content_immutability.sql'), 'utf8');
+      await adminDbClient.query(migMimcpImmut);
+      appliedMigrations.push('202611270002_mimcp_template_content_immutability.sql');
     }
   } finally {
     await adminDbClient.end();

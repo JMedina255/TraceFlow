@@ -896,5 +896,61 @@ Suite integral automatizada ejecutada en `backend/test/real-postgres-mimcp-persi
 - **Siguiente sub-incremento autorizado:** **H02-B1.4: Endpoints y seguridad** (Endpoints `GET /methodologies`, `POST /projects/:id/methodology/preview`, `PUT /projects/:id/methodology` con guardas SoD `PU-09`).
 - **Restricción estricta:** Detenerse inmediatamente tras el commit local de H02-B1.3, sin iniciar B1.4.
 
+---
+
+## 26. MVP-H02-B1.4: Endpoints y Seguridad MIMCP en PostgreSQL 17 (2026-11-27)
+
+### 26.1 Alcance y Objetivos Ejecutados
+- **Endpoints REST Implementados:**
+  1. `GET /api/v1/methodologies`: Listado del catálogo de plantillas metodológicas con soporte de filtrado por categoría (`category`) y estado (`activeOnly`). Convivencia transparente entre persistencia física y catálogo inmutable.
+  2. `GET /api/v1/methodologies/:idOrCode`: Consulta y recuperación individual de plantilla por ID canónico (`id`) o código nemotécnico (`code`), con soporte de parámetro de versión semántica (`version`) y manejo estricto de `404 NotFoundException`.
+  3. `POST /api/v1/projects/:id/methodology/preview`: Previsualización pura y determinista del plan metodológico completo (fases, ciclos, hitos, entregables, RACI, ECS sugeridos, WBS y gobernanza SCM) con **0 escrituras en base de datos certificadas**.
+  4. `PUT /api/v1/projects/:id/methodology`: Configuración y aplicación metodológica transaccional con generación de instantáneas versionadas (`traceflow.project_methodology_snapshot`), actualización de `project_setup.methodology_completed = true` y emisión de auditoría inmutable SHA-256 (`MIMCP_SNAPSHOT_CREATED` y `PROJECT_METHODOLOGY_CONFIGURED`). Preserva 100% de compatibilidad con llamadas históricas de H03.
+  5. `GET /api/v1/projects/:id/methodology`: Consulta del estado metodológico activo del proyecto y su snapshot actual (`is_current = true`).
+  6. `GET /api/v1/projects/:id/methodology/history`: Recuperación cronológica descendente de la totalidad de snapshots históricos del proyecto.
+  7. `GET /api/v1/projects/:id/methodology/snapshots/:version`: Consulta individual de un snapshot histórico inmutable por número de versión.
+- **Idempotencia Estricta de Aplicación:**
+  - Si un usuario reenvía una solicitud con parámetros idénticos (mismo `deterministicHash` y `templateId` que el snapshot activo actual), el sistema responde inmediatamente con `wasIdempotent: true`, retornando el snapshot vigente y **sin insertar filas redundantes ni incrementar la versión** en PostgreSQL.
+- **Inmutabilidad Estricta de Contenido (Migración 202611270002):**
+  - Implementada la migración `202611270002_mimcp_template_content_immutability.sql` y su rollback `202611270002_mimcp_template_content_immutability_rollback.sql`.
+  - Trigger `trg_prevent_template_divergence` bloquea en PostgreSQL cualquier `UPDATE` sobre columnas de especificación (`code`, `version`, `name`, `category`, `planning_model`, `description`, `roles_spec`, `phases_spec`, `suggested_directory_structure`, `suggested_ecs`, `baseline_rules`, `content_hash`) y bloquea de raíz operaciones `DELETE` sobre `traceflow.methodology_template`. Solo autoriza soft-toggles de `is_active` y actualización de `updated_at`.
+- **Seguridad RBAC, SoD y Aislamiento Multitenant:**
+  - Exclusividad `PU-09`: Operaciones de configuración e inicialización reservadas para usuarios operando con rol canónico `PU-09` (Jefe de Proyecto).
+  - Verificación efectiva `can_create_projects = true`: Se comprueba en tiempo real contra la base de datos relacional; usuarios con autorización revocada son rechazados categóricamente con `403 Forbidden`.
+  - Pertenencia institucional (`organization_id`): Aislamiento multitenant riguroso; un `PU-09` de Organización B intentando configurar o previsualizar un proyecto de Organización A es rechazado con `403 Forbidden`.
+  - Roles no autorizados (como `PU-01` / Stakeholder) son bloqueados con `403 Forbidden`.
+- **Preservación de Gobernanza SCM:**
+  - El estado del proyecto se mantiene estrictamente en `BORRADOR` o `CONFIGURACION`, sin auto-activación prematura a `ACTIVO`.
+  - Los entregables propuestos residen en el snapshot inmutable; no se aprueban automáticamente ni mutan el inventario oficial.
+
+### 26.2 Certificación Física en PostgreSQL 17 Real (`traceflow_cert` :5433)
+Suite integral automatizada ejecutada en `backend/test/real-postgres-mimcp-endpoints.spec.ts`:
+- **24 / 24 pruebas físicas aprobadas** certificando:
+  - Listado y filtrado de plantillas por categoría (`AGILE`, `HIBRIDA`) y detalle por ID/código.
+  - Previsualización determinista con hash SHA-256 canónico y verificación directa en BD de 0 escrituras.
+  - Aplicación transaccional: snapshot versión 1 creado, vinculado a `project_methodology` y auditado.
+  - Idempotencia estricta: reenvío idéntico devuelve `wasIdempotent: true` y conteo de snapshots permanece en 1.
+  - Segunda versión: modificación de duración de sprint genera versión 2 y desactiva versión 1 (`is_current = false`).
+  - Consulta de historial (v2, v1) y recuperación individual por versión específica.
+  - Bloqueo 403 Forbidden a `PU-01` (Stakeholder).
+  - Bloqueo 403 Forbidden a `PU-09` con `can_create_projects = false`.
+  - Bloqueo 403 Forbidden a `PU-09` de otra organización (multitenant).
+  - Bloqueo 404 NotFoundException ante proyectos o plantillas inexistentes.
+  - Inmutabilidad PostgreSQL: trigger aborta `UPDATE` de contenido y aborta `DELETE` en `methodology_template`.
+  - Preservación de gobernanza: proyecto permanece en `BORRADOR` y 0 entregables auto-aprobados.
+
+### 26.3 Regresión Técnica Completa Post-Implementación
+- **PostgreSQL Real (`npm run test:real-postgres`):** ✅ **7 / 7 suites aprobadas, 131 / 131 pruebas físicas aprobadas** en PostgreSQL 17 (:5433).
+- **Backend Unitario (`npm test`):** ✅ **19 / 19 suites aprobadas, 328 / 328 pruebas aprobadas** (incremento neto de 24 pruebas sin regresión sobre las 304 previas).
+- **Lint Backend (`npm run lint`):** ✅ Exit 0, 0 errores.
+- **Compilación Backend (`npm run build`):** ✅ Exit 0, 0 errores.
+- **Compilación Frontend Prototype (`tsc -b && vite build`):** ✅ Exit 0, 0 errores.
+
+### 26.4 Dictamen y Punto de Continuidad
+- **Veredicto:** **APTO PARA B1.5**.
+- **Siguiente sub-incremento autorizado:** **H02-B1.5: Certificación integral** (Verificación global de cierre del paquete backend MIMCP B1, matriz de trazabilidad y preparación para H02-B2).
+- **Restricción estricta:** Detenerse inmediatamente tras el commit local de H02-B1.4, sin iniciar B1.5.
+
+
 
 

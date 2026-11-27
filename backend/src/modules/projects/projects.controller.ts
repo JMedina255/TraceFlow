@@ -9,6 +9,8 @@ import {
   Body,
   UseGuards,
   Inject,
+  BadRequestException,
+  NotFoundException,
 } from '@nestjs/common';
 import { ProjectsService } from './projects.service.js';
 import { ProjectPlanningService } from './project-planning.service.js';
@@ -20,6 +22,7 @@ import type { AuthenticatedUser } from '../../common/types/index.js';
 import { CreateProjectDto } from './dtos/create-project.dto.js';
 import { AssignTeamRoleDto } from './dtos/assign-team-role.dto.js';
 import { ConfigureMethodologyDto } from './dtos/configure-methodology.dto.js';
+import { PreviewMethodologyDto } from './mimcp/dtos/preview-methodology.dto.js';
 import { CreatePhaseDto } from './dtos/create-phase.dto.js';
 import { CreateMilestoneDto } from './dtos/create-milestone.dto.js';
 import { CreateDeliverableDto } from './dtos/create-deliverable.dto.js';
@@ -117,8 +120,21 @@ export class ProjectsController {
   }
 
   // ==========================================================================
-  // H03.2 — METODOLOGÍA (project_methodology)
+  // H03.2 — METODOLOGÍA Y SNAPSHOTS MIMCP (project_methodology, snapshots)
   // ==========================================================================
+  @Post(':id/methodology/preview')
+  async previewMethodology(
+    @Param('id') id: string,
+    @Body() dto: PreviewMethodologyDto,
+    @CurrentUser() user: AuthenticatedUser
+  ) {
+    const data = await this.planningService.previewMethodology(id, dto, user);
+    return {
+      message: 'Previsualización metodológica generada exitosamente (0 escrituras en BD)',
+      data,
+    };
+  }
+
   @Put(':id/methodology')
   async configureMethodology(
     @Param('id') id: string,
@@ -127,7 +143,9 @@ export class ProjectsController {
   ) {
     const data = await this.planningService.configureMethodology(id, dto, user);
     return {
-      message: 'Metodología de proyecto configurada exitosamente',
+      message: data.wasIdempotent
+        ? 'Configuración metodológica sin cambios (idempotente)'
+        : 'Metodología de proyecto configurada exitosamente',
       data,
     };
   }
@@ -137,7 +155,38 @@ export class ProjectsController {
     @Param('id') id: string,
     @CurrentUser() user: AuthenticatedUser
   ) {
-    const data = await this.planningService.getMethodology(id, user);
+    const data = await this.planningService.getMethodologyWithSnapshot(id, user);
+    return {
+      data,
+    };
+  }
+
+  @Get(':id/methodology/history')
+  async getMethodologyHistory(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser
+  ) {
+    const data = await this.planningService.getMethodologyHistory(id, user);
+    return {
+      total: data.length,
+      data,
+    };
+  }
+
+  @Get(':id/methodology/snapshots/:version')
+  async getMethodologySnapshot(
+    @Param('id') id: string,
+    @Param('version') versionStr: string,
+    @CurrentUser() user: AuthenticatedUser
+  ) {
+    const version = parseInt(versionStr, 10);
+    if (isNaN(version) || version < 1) {
+      throw new BadRequestException('El número de versión de snapshot debe ser un entero positivo.');
+    }
+    const data = await this.planningService.getMethodologySnapshotByVersion(id, version, user);
+    if (!data) {
+      throw new NotFoundException(`Snapshot versión ${version} no encontrado para el proyecto.`);
+    }
     return {
       data,
     };

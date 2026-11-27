@@ -68,7 +68,8 @@ describe(
       process.env.DATABASE_MODE = 'postgres';
       process.env.DATABASE_SSL = 'false';
       const appPwd = process.env.TEST_DB_APP_PASSWORD || 'TestAppPassword123!';
-      process.env.TEST_DATABASE_URL = `postgresql://traceflow_app:${encodeURIComponent(appPwd)}@127.0.0.1:5432/traceflow_cert`;
+      const testPort = process.env.TEST_DB_PORT || '5432';
+      process.env.TEST_DATABASE_URL = `postgresql://traceflow_app:${encodeURIComponent(appPwd)}@127.0.0.1:${testPort}/traceflow_cert`;
 
       const setupResult = await resetAndMigrateRealPostgres({
         allowDestructiveReset: process.env.ALLOW_DESTRUCTIVE_DATABASE_RESET === 'true',

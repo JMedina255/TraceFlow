@@ -23,3 +23,13 @@ Thumbs.db
 .idea/
 .vscode/
 *.tsbuildinfo
+
+# Respaldos y credenciales locales
+backup-*/
+*.dump
+*.bundle
+*.backup
+*.p12
+*.pfx
+.pgpass
+pgpass.conf

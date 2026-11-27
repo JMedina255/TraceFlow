@@ -637,3 +637,64 @@ Suite ejecutada contra Vite (`http://localhost:5173`), Backend NestJS (`http://l
 ### 20.3 Paquete de portabilidad generado (fuera de Git)
 - Directorio local: `C:\Users\HP\Desktop\Proyecto\TraceFlow_Portabilidad_2026-11-26\` (incluye `TraceFlow.bundle`, `traceflow_mvp_dev.dump` verificado con restauración de prueba en `traceflow_restore_test`, `configuracion_privada/`, `restauracion/*.ps1`, `GUIA_RESTAURACION.md`, `ESTADO_ACTUAL.md` y `MANIFEST_SHA256.csv`).
 - Ninguna credencial, contraseña ni dump fue incorporado a Git.
+
+---
+
+## 21. ENV-04 / ENV-04-R: Restauración Definitiva y Continuidad Operativa en Nueva Estación (2026-11-27)
+
+### 21.1 Identificación del Entorno y Versiones Instaladas
+- **Fecha de restauración:** 2026-11-27T02:10:00-05:00
+- **Sistema Operativo:** Windows 11 Pro 64-bit
+- **Motor de Base de Datos:** PostgreSQL 17.12 (compilado por MSVC, 64-bit), Servicio Windows `postgresql-x64-17`
+- **Puerto definitivo de TraceFlow:** `5433` (aislado estrictamente a `127.0.0.1` y `::1`). Coexiste de forma independiente con un servidor PostgreSQL 16.14 preexistente en el puerto `5432`, el cual permanece inalterado y no utilizado por TraceFlow.
+- **Directorio de datos PostgreSQL 17:** `C:\Program Files\PostgreSQL\17\data`
+- **Node.js:** `v22.17.1` | **npm:** `10.9.2` | **Git:** `2.51.0.windows.2`
+
+### 21.2 Integridad Criptográfica, Estado de la Base de Datos y Hallazgos
+- **Paquete de portabilidad:** 15 de 15 archivos verificados contra `MANIFEST_SHA256.csv` (100% íntegros).
+- **Rol aplicativo:** `traceflow_app` creado bajo mínimo privilegio (`NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`).
+- **Base de datos de desarrollo (`traceflow_mvp_dev`):** Restaurada desde `base_datos/traceflow_mvp_dev.dump` sin sobrescritura destructiva.
+- **Inventario canónico verificado e investigación de diferencias:**
+  - Perfiles: `9` (`PU-01` a `PU-09`).
+  - Usuarios totales: `20` (18 provenientes del dump de SESSION-01 + 2 generados y suspendidos de forma legítima durante la certificación E2E Playwright en esta estación: `USR-019` `mi04.e2e.mwyj326o` y `USR-020` `mi04.e2e.mwyn2qou`).
+  - Usuarios activos: `13` (4 fundadores `USR-001..USR-004` + 9 cuentas `DEMO-01` `USR-005..USR-013`).
+  - Usuarios suspendidos: `7` (5 de auditoría E2E del laboratorio `USR-014..USR-018` + 2 de auditoría E2E de esta estación `USR-019..USR-020`).
+  - Cuentas de demostración: `9` (`usuario@exodo.pe` a `jefeproyecto@exodo.pe`).
+  - Autorización PU-09 en USR-001: Se investigó en `traceflow.audit_log` (evento #123, `2026-11-27 02:11:08`, operación `ADMIN_AUTHORIZE_PROJECT_MANAGER`, actor `PU-08`), confirmándose que corresponde a la concesión legítima efectuada por el responsable durante las pruebas manuales en el navegador.
+  - Jefes de proyecto autorizados: `2` (`jefeproyecto@exodo.pe` original + `jmedina@exodo.pe` autorizado en prueba manual).
+  - Proyectos: `3` (`PRJ-001`, `PRJ-002`, `PRJ-003`).
+  - Elementos de Configuración (ECS): `6` (`traceflow.config_item`).
+  - Triggers canónicos únicos: `15` triggers en esquema `traceflow`.
+  - Migraciones aplicadas: `12` (`202611250001..0003` y `202611260001..0009`).
+- **Autenticación DEMO-01:** Verificadas físicamente las **9 cuentas de demostración** (`usuario@exodo.pe` a `jefeproyecto@exodo.pe`) contra la API HTTP activa con la credencial de `DEMO_PROVISION_PASSWORD`.
+- **Etiqueta en `/health`:** Se investigó la etiqueta `"engine": "PostgreSQL (Supabase)"` devolviéndose en el endpoint `GET /api/v1/health`, confirmando que es una descripción estática hardcoded en línea 33 de `HealthController` (`isDbConnected ? 'PostgreSQL (Supabase)' : 'Local Resilient Adapter'`), mientras que la conexión física efectiva es 100% local a PostgreSQL 17 en el puerto `5433` (`latencyMs: 1`).
+
+### 21.3 Configuraciones y Adaptación de Puerto 5433
+- `backend/.env` (ignorado por Git): `DATABASE_URL`, `ALLOW_MOCK_GITHUB=true`, `DATABASE_SSL=false`.
+- `backend/.env.cert` (ignorado por Git): `TEST_DB_HOST=127.0.0.1`, `TEST_DB_PORT=5433`, `TEST_DATABASE_URL`.
+- `prototype/.env.local` (ignorado por Git): `VITE_SERVICE_MODE=api`, `VITE_API_BASE_URL=http://localhost:3001/api/v1`.
+- **Parametrización dinámica en repositorio:**
+  - `backend/test/real-postgres-*.spec.ts`: Adaptados para tomar `process.env.TEST_DB_PORT || '5432'` dinámicamente, asegurando compatibilidad cruzada entre entornos con puerto 5432 y 5433.
+  - `scripts/e2e-mvp-h01-mi04.mjs`: Adaptado para tomar `process.env.TEST_DB_PORT || '5432'`.
+- **Modificaciones de scripts fuera de Git (Paquete de portabilidad):**
+  - `TraceFlow_Portabilidad_2026-11-26/restauracion/restaurar-base-datos.ps1`: Parametrizado con `-Port 5433`.
+  - `TraceFlow_Portabilidad_2026-11-26/restauracion/verificar-entorno.ps1`: Parametrizado con `-Port 5433`.
+
+### 21.4 Regresión Completa en la Nueva Estación
+- **PostgreSQL Real (`npm run test:real-postgres`):** `86 / 86` pruebas aprobadas en 5 suites sobre `traceflow_cert` (:5433).
+- **Backend Unitario (`npm test`):** `203 / 203` pruebas aprobadas en 15 suites.
+- **Frontend Linter (`oxlint`):** `0` errores y `0` advertencias en 77 archivos.
+- **Frontend Compilación (`tsc -b && vite build`):** Exit code 0 en 1.38s.
+- **Frontend Suites (`npm test`):** `9 / 9` suites aprobadas.
+- **Playwright E2E (`node scripts/e2e-mvp-h01-mi04.mjs`):** `11 / 11` flujos aprobados en vivo (`pageErrors=0`, `consoleErrors=0`, `server5xx=0`).
+
+### 21.5 Servicios Activos y Comandos de Inicio
+- **Backend Core NestJS:** Escuchando en `http://localhost:3001/api/v1` (`GET /health` responde `status: "ok"`, `latencyMs: 1`).
+  - Comando manual: `cd backend && npm run start:dev` (o `node dist/main.js`).
+- **Frontend React SPA:** Escuchando en `http://localhost:5173` en modo API (`VITE_SERVICE_MODE=api`).
+  - Comando manual: `cd prototype && npm run dev`.
+
+### 21.6 Estado Git y Próximo Incremento
+- **Rama:** `feat/mvp-integral-traceflow`
+- **Commit base:** `c76120aa9645dc0343da3a7d3d69257e23a0c59f`
+- **Siguiente incremento autorizado:** Inicio de `MVP-H02` (módulos UI de proyectos `CU-02`/`CU-03`, conformación de equipos, metodología, planificación e integración GitHub). **No iniciar sin autorización expresa.**

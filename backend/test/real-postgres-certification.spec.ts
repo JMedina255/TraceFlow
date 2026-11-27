@@ -113,7 +113,8 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H02-V)'
     process.env.DATABASE_MODE = 'postgres';
     process.env.DATABASE_SSL = 'false';
     const appPwd = process.env.TEST_DB_APP_PASSWORD || 'TestAppPassword123!';
-    process.env.TEST_DATABASE_URL = `postgresql://traceflow_app:${encodeURIComponent(appPwd)}@127.0.0.1:5432/traceflow_cert`;
+    const testPort = process.env.TEST_DB_PORT || '5432';
+    process.env.TEST_DATABASE_URL = `postgresql://traceflow_app:${encodeURIComponent(appPwd)}@127.0.0.1:${testPort}/traceflow_cert`;
 
     // 2. Ejecutar reinicio y migraciones reales completas en orden con autorización explícita (H02)
     const setupResult = await resetAndMigrateRealPostgres({

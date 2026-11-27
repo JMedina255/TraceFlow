@@ -116,7 +116,8 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H04A / 
     process.env.DATABASE_SSL = 'false';
     process.env.ALLOW_MOCK_GITHUB = 'true';
     const appPwd = process.env.TEST_DB_APP_PASSWORD || 'TestAppPassword123!';
-    process.env.TEST_DATABASE_URL = `postgresql://traceflow_app:${encodeURIComponent(appPwd)}@127.0.0.1:5432/traceflow_cert`;
+    const testPort = process.env.TEST_DB_PORT || '5432';
+    process.env.TEST_DATABASE_URL = `postgresql://traceflow_app:${encodeURIComponent(appPwd)}@127.0.0.1:${testPort}/traceflow_cert`;
 
     // 2. Reiniciar y migrar base de datos real con las 7 migraciones oficiales (hasta H04A-R)
     const setupResult = await resetAndMigrateRealPostgres({

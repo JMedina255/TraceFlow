@@ -18,7 +18,7 @@ export interface RealDbSetupOptions {
   appPassword?: string;
   database?: string;
   allowDestructiveReset?: boolean;
-  targetMigration?: 'H02' | 'H03' | 'H04A' | 'H04A-R' | 'H04B-PRE' | 'H04B' | 'H04B-R' | 'H04B-C' | 'MVP-H01';
+  targetMigration?: 'H02' | 'H03' | 'H04A' | 'H04A-R' | 'H04B-PRE' | 'H04B' | 'H04B-R' | 'H04B-C' | 'MVP-H01' | 'MVP-H02-B1';
 }
 
 export const DEFAULT_REAL_DB_OPTIONS: Required<RealDbSetupOptions> = {
@@ -302,10 +302,17 @@ export async function resetAndMigrateRealPostgres(
     }
 
     // Paso 13: Migración MVP-H01 (roles PU-08/PU-09, can_create_projects, revocación lógica e invitaciones)
-    if (opts.targetMigration === 'MVP-H01') {
+    if (opts.targetMigration === 'MVP-H01' || opts.targetMigration === 'MVP-H02-B1') {
       const migMvpH01 = fs.readFileSync(path.join(migrationsDir, '202611260009_mvp_roles_pu08_pu09_and_admin.sql'), 'utf8');
       await adminDbClient.query(migMvpH01);
       appliedMigrations.push('202611260009_mvp_roles_pu08_pu09_and_admin.sql');
+    }
+
+    // Paso 14: Migración MVP-H02-B1 (MIMCP: catálogo persistido y snapshots inmutables)
+    if (opts.targetMigration === 'MVP-H02-B1') {
+      const migMimcp = fs.readFileSync(path.join(migrationsDir, '202611270001_mimcp_template_engine.sql'), 'utf8');
+      await adminDbClient.query(migMimcp);
+      appliedMigrations.push('202611270001_mimcp_template_engine.sql');
     }
   } finally {
     await adminDbClient.end();

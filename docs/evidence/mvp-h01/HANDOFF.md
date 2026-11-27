@@ -848,4 +848,53 @@ Suite automatizada ejecutada mediante Playwright + consultas relacionales direct
 - **Siguiente sub-incremento autorizado:** **H02-B1.3: Persistencia y migraciones** (Migración incremental `202611270001_mimcp_template_engine.sql` para tablas `traceflow.methodology_template` y `traceflow.project_methodology_snapshot`, sin tocar las 12 migraciones históricas).
 - **Restricción estricta:** Detenerse inmediatamente tras el commit local de H02-B1.2, sin iniciar B1.3.
 
+---
+
+## 25. MVP-H02-B1.3: Persistencia y Migraciones MIMCP en PostgreSQL 17 (2026-11-27)
+
+### 25.1 Alcance y Objetivos Ejecutados
+- **Migración Incremental e Inmutabilidad Histórica:**
+  - Diseñada y creada la migración `supabase/migrations/202611270001_mimcp_template_engine.sql` y su rollback `202611270001_mimcp_template_engine_rollback.sql`.
+  - Las 12 migraciones históricas (`202611250001..202611260009`) se conservaron 100% inalteradas.
+  - La base de datos persistente `traceflow_mvp_dev` permanece intacta sin modificaciones anticipadas.
+- **Tablas Relacionales Implementadas:**
+  1. `traceflow.methodology_template`: Catálogo persistido de plantillas versionadas con clave primaria `id`, clave única `(code, version)`, `content_hash` (SHA-256), tipos enum/check para categoría y modelo de planificación, y especificaciones completas en JSONB (`roles_spec`, `phases_spec`, `suggested_ecs`, `baseline_rules`, etc.).
+  2. `traceflow.project_methodology_snapshot`: Almacenamiento append-only de instantáneas metodológicas por proyecto, con `snapshot_version` incremental, `deterministic_hash`, payload JSONB íntegro de fases, entregables, hitos, roles y WBS, autor y marca `is_current`.
+  3. Extensión de `traceflow.project_methodology`: Vinculación de `active_template_id` y `current_snapshot_id` con claves foráneas e índices.
+- **Triggers y Reglas de Integridad en PostgreSQL:**
+  - `trg_prevent_template_divergence`: Rechaza cualquier mutación de `content_hash` en plantillas existentes con la misma versión semántica (`[MIMCP_INTEGRITY_ERROR]`).
+  - `trg_project_methodology_snapshot_immutability`: Bloquea estrictamente `DELETE` y cualquier `UPDATE` que altere los datos del snapshot (solo autoriza la desactivación de `is_current = TRUE -> FALSE` al publicar una nueva versión).
+  - Mínimo privilegio de `traceflow_app`: Dispone de `SELECT`, `INSERT`, `UPDATE` y carece de permisos `DELETE` sobre ambas tablas.
+- **Repositorio de Persistencia (`MethodologyPersistenceRepository`):**
+  - Implementado en `backend/src/modules/projects/mimcp/persistence/methodology-persistence.repository.ts`.
+  - Exportado en `mimcp/index.ts` y registrado en `ProjectsModule`.
+  - Sembrado idempotente con validación estricta de divergencias: `seedTemplates()`.
+  - Persistencia transaccional de snapshots con serialización pesimista (`FOR UPDATE`) a nivel de proyecto: `saveProjectPlanSnapshot()`.
+  - Emisión atómica de auditoría criptográfica `MIMCP_SNAPSHOT_CREATED` en `traceflow.audit_log`.
+
+### 25.2 Certificación Física en PostgreSQL 17 Real (`traceflow_cert` :5433)
+Suite integral automatizada ejecutada en `backend/test/real-postgres-mimcp-persistence.spec.ts`:
+- **21 / 21 pruebas físicas aprobadas** certificando:
+  - Aplicación de migración, columnas, restricciones UNIQUE y grants.
+  - Ciclo completo de rollback controlado (DDL) y reaplicación limpia sin errores.
+  - Sembrado de las 5 plantillas prioritarias (`inserted: 5`) e idempotencia estricta en segunda ejecución (`inserted: 0, skipped: 5`).
+  - Rechazo inmediato de divergencia si se intenta mutar el contenido de una versión existente con el mismo código.
+  - Convivencia independiente entre versiones semánticas distintas (`v1.0.0` y `v1.1.0`).
+  - Guardado transaccional de snapshot v1 para `PRJ-001`, vinculación en `project_methodology` y emisión de `curr_log_hash` en `audit_log`.
+  - Incremento automático a `snapshot_version = 2` para `PRJ-001`, retirando vigencia a v1 y preservando el historial ordenado.
+  - Inmutabilidad: bloqueo de `UPDATE` de datos de snapshot y bloqueo de `DELETE` tanto por privilegios (`traceflow_app`) como por trigger (`adminPool`).
+  - Ausencia de duplicados concurrentes: dos solicitudes simultáneas (`Promise.all`) sobre el mismo proyecto se serializan ordenadamente produciendo versiones consecutivas ($v3$ y $v4$) con exactamente un snapshot activo.
+  - Rollback transaccional íntegro ante fallos simulados sin filas huérfanas.
+
+### 25.3 Regresión Técnica Completa Post-Implementación
+- **PostgreSQL Real (`npm run test:real-postgres`):** ✅ **6 / 6 suites aprobadas, 107 / 107 pruebas físicas aprobadas** (incremento de 21 pruebas físicas sobre PostgreSQL 17 real :5433).
+- **Backend Unitario (`npm test`):** ✅ **18 / 18 suites aprobadas, 304 / 304 pruebas aprobadas** (incremento neto de 21 pruebas sin regresión sobre las 283 previas).
+- **Frontend Compilación (`tsc -b && vite build`):** ✅ Exit 0, 0 errores.
+
+### 25.4 Dictamen y Punto de Continuidad
+- **Veredicto:** **APTO PARA B1.4**.
+- **Siguiente sub-incremento autorizado:** **H02-B1.4: Endpoints y seguridad** (Endpoints `GET /methodologies`, `POST /projects/:id/methodology/preview`, `PUT /projects/:id/methodology` con guardas SoD `PU-09`).
+- **Restricción estricta:** Detenerse inmediatamente tras el commit local de H02-B1.3, sin iniciar B1.4.
+
+
 

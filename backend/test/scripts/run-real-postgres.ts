@@ -32,6 +32,7 @@ const result = spawnSync(
     'test/real-postgres-h04a-certification.spec.ts',
     'test/real-postgres-h04b-certification.spec.ts',
     'test/real-postgres-mvp-h01-certification.spec.ts',
+    'test/real-postgres-mimcp-persistence.spec.ts',
   ],
   {
     stdio: 'inherit',

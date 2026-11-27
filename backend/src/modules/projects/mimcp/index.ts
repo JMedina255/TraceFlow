@@ -13,3 +13,6 @@ export * from './templates/devsecops.template.js';
 export * from './templates/sdd.template.js';
 export * from './catalog/methodology-catalog.service.js';
 export * from './generator/project-plan-generator.service.js';
+export * from './persistence/methodology-persistence.types.js';
+export * from './persistence/methodology-persistence.repository.js';
+

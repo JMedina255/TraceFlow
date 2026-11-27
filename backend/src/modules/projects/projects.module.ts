@@ -10,6 +10,7 @@ import { ProjectPlanningService } from './project-planning.service.js';
 import { ProjectPlanningRepository } from './project-planning.repository.js';
 import { MethodologyCatalogService } from './mimcp/catalog/methodology-catalog.service.js';
 import { ProjectPlanGeneratorService } from './mimcp/generator/project-plan-generator.service.js';
+import { MethodologyPersistenceRepository } from './mimcp/persistence/methodology-persistence.repository.js';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { ProjectPlanGeneratorService } from './mimcp/generator/project-plan-gene
     ProjectPlanningRepository,
     MethodologyCatalogService,
     ProjectPlanGeneratorService,
+    MethodologyPersistenceRepository,
   ],
   exports: [
     ProjectsService,
@@ -34,6 +36,7 @@ import { ProjectPlanGeneratorService } from './mimcp/generator/project-plan-gene
     ProjectPlanningRepository,
     MethodologyCatalogService,
     ProjectPlanGeneratorService,
+    MethodologyPersistenceRepository,
   ],
 })
 export class ProjectsModule {}

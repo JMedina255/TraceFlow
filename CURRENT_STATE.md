@@ -53,3 +53,27 @@ if ($LASTEXITCODE) { throw 'No se creó la base de recuperación' }
 & (Join-Path $pgBin 'pg_restore.exe') @pgArgs -d $recoveryDb --single-transaction --exit-on-error $archive
 if ($LASTEXITCODE) { throw 'Restauración fallida' }
 ~~~
+
+## SEC-01 — Saneamiento local en modo CERT (2026-11-27)
+
+- Base remota verificada: `c76120a`. HEAD saneado: `5105299`. Se reconstruyeron los ocho commits conservando orden, autoría, fechas y mensajes.
+- Respaldo con ACL privada en `..\backup-sec01-20261127-061002-e1299071\`. Bundle completo y parche de los cinco JSON verificados con SHA-256. Las huellas de los JSON se conservaron byte a byte.
+- El escaneo del historial saliente cubrió blobs de texto e imágenes (OCR de 17 capturas). Se retiraron los valores activos de HANDOFF y del arnés H02-A. Los literales de fixtures sintéticos se conservaron. `.gitignore` protege configuraciones y respaldos.
+
+| Original | Saneado |
+|---|---|
+| `7be786a` | `f4d5b8d` |
+| `268ed93` | `0a1d70c` |
+| `045078b` | `e6619df` |
+| `1a725f2` | `7bdfc0c` |
+| `2f5da81` | `694dabb` |
+| `d28b4e4` | `244640e` |
+| `1bc2ace` | `b3e0599` |
+| `6f9f79f` | `5105299` |
+
+### Rotación y validación focalizada
+
+- DEMO-01: coordinar con el responsable la sustitución de la contraseña compartida por credenciales individuales y la revocación de las sesiones demo.
+- PostgreSQL 17 local: coordinar la rotación de `traceflow_app` y la actualización de `DATABASE_URL`, `TEST_DATABASE_URL` y `TEST_DB_APP_PASSWORD` donde correspondan. Requiere autorización específica para PostgreSQL. Los runners actuales de CERT usan roles efímeros.
+- Sintaxis y configuración del arnés verificadas de forma local, incluyendo la falta de variables. Tras la rotación, comprobar conexión y login/catálogo MIMCP con las credenciales nuevas en una ventana autorizada. La equivalencia del resto del árbol preserva las certificaciones de las 160 pruebas y de DDL.
+- **NO APTO PARA PUBLICACIÓN** hasta confirmar la rotación y las verificaciones focalizadas. La correspondencia queda registrada como cambio documental local.

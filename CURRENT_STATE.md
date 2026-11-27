@@ -16,4 +16,40 @@
 - Usuarios 20→20, proyectos 5→5, RFC 0→0, ECS 6→6 y versiones de ECS 0→0. Datos históricos y ACL íntegros. Auditoría 155→157 exclusivamente por login y logout de la verificación, con una sesión nueva ya revocada y cadena íntegra.
 - HTTP en backend temporal de loopback: health, login, perfil, catálogo, detalle y logout 200. Catálogo anónimo y sesión cerrada 401. Instancia temporal finalizada. Sin listener de desarrollo observado en 3001 ni frontend activo en 5173. La verificación frontend se apoya en las suites y el build acreditados.
 
-**APTO PARA H02-B2.** Siguiente incremento sujeto a instrucción explícita.
+**APTO PARA H02-B2.** Su inicio requiere una instrucción explícita.
+
+## SESSION-02 — Cierre de jornada en modo ECO (2026-11-27)
+
+- HEAD certificado: `1bc2ace7`. Rama adelantada siete commits respecto a su upstream local.
+- Pendientes de publicación, de más antiguo a más reciente: `7be786a`, `268ed93`, `045078b`, `1a725f2`, `2f5da81`, `d28b4e4`, `1bc2ace`.
+- Los cinco JSON de evidencia difieren únicamente en `metadata.generatedAt`. Se conservaron los cambios locales.
+- La inspección de procesos y la consulta de solo lectura a PostgreSQL 17 no detectaron procesos temporales, sesiones de certificación o desarrollo, bases de restauración, roles efímeros ni bloqueos de certificación o migración.
+- Respaldo privado de 217077 bytes en `..\backup-r4c-20261127105038840-2f45fa\traceflow_mvp_dev.dump`, relativo a la raíz del repositorio. Su SHA-256 coincide con el registro de la restauración verificada.
+- Siguiente incremento registrado: **ECO-02**, pendiente de instrucción. Las configuraciones locales y los respaldos se preservaron.
+
+### Recuperación (referencia para una sesión futura)
+
+Ejecutar solo con autorización en PostgreSQL 17 local. La restauración apunta a una base nueva. Comparar los datos, ACL y auditoría con `verificacion.json` antes de considerar cualquier sustitución.
+
+~~~powershell
+$archive = 'C:\Users\Admin\Desktop\Proyectos\TraceFlowSCM\backup-r4c-20261127105038840-2f45fa\traceflow_mvp_dev.dump'
+if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne 'df3db7ba4424048cd5bc4b19a28a3d7c71b0973f3f7fc8e463ad3a61e9fb7fe5') {
+    throw 'Respaldo incorrecto'
+}
+$pgBin = 'C:\Program Files\PostgreSQL\17\bin'
+$recoveryDb = 'traceflow_recovery_r4c_' + [Guid]::NewGuid().ToString('N').Substring(0,12)
+$pgArgs = @('-h','127.0.0.1','-p','5433','-U','postgres','-W')
+$env:PGHOSTADDR = '127.0.0.1'
+$env:PGSSLMODE = 'disable'
+$guard = @'
+DO $$ BEGIN
+  IF inet_server_addr() <> inet '127.0.0.1' OR inet_server_port() <> 5433
+     OR current_database() <> 'postgres' OR current_setting('server_version_num')::integer / 10000 <> 17
+  THEN RAISE EXCEPTION 'Destino no autorizado'; END IF;
+END $$;
+'@
+& (Join-Path $pgBin 'psql.exe') -X @pgArgs -d postgres -v ON_ERROR_STOP=1 -c $guard -c "CREATE DATABASE $recoveryDb TEMPLATE template0"
+if ($LASTEXITCODE) { throw 'No se creó la base de recuperación' }
+& (Join-Path $pgBin 'pg_restore.exe') @pgArgs -d $recoveryDb --single-transaction --exit-on-error $archive
+if ($LASTEXITCODE) { throw 'Restauración fallida' }
+~~~

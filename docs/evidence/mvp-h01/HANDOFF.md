@@ -697,4 +697,62 @@ Suite ejecutada contra Vite (`http://localhost:5173`), Backend NestJS (`http://l
 ### 21.6 Estado Git y Próximo Incremento
 - **Rama:** `feat/mvp-integral-traceflow`
 - **Commit base:** `c76120aa9645dc0343da3a7d3d69257e23a0c59f`
-- **Siguiente incremento autorizado:** Inicio de `MVP-H02` (módulos UI de proyectos `CU-02`/`CU-03`, conformación de equipos, metodología, planificación e integración GitHub). **No iniciar sin autorización expresa.**
+- **Siguiente incremento autorizado:** Inicio de `MVP-H02` (módulos UI de proyectos `CU-02`/`CU-03`, conformación de equipos, metodología, planificación e integración GitHub).
+
+---
+
+## 22. MVP-H02-A: Inicialización metodológica de proyectos — Directorio, ficha y registro inicial (2026-11-27)
+
+### 22.1 Alcance y Objetivos Ejecutados
+- **Diseño Técnico Formal:** Documento maestro elaborado en `docs/arquitectura/MIMCP_DISENO_TECNICO.md` definiendo el contrato declarativo de plantillas metodológicas (`MethodologyTemplateContract`), el catálogo inicial (Cascada Clásica, Scrum Ágil, Scrumban Híbrido, DevSecOps Continuo, SDD Guiado por Especificaciones), la segregación estricta de roles canónicos SCM (`PU-01..PU-09`) vs. roles de proyecto/metodológicos, el modelo snapshot inmutable (`traceflow.project_methodology_snapshot`) y la matriz de transición hacia el motor generativo de cronogramas.
+- **Refinamiento de Salud Backend:** Corrección de la etiqueta estática de motor en `HealthController` (`backend/src/modules/health/health.controller.ts`), reflejando verazmente `"engine": "PostgreSQL"` en lugar de `"PostgreSQL (Supabase)"`.
+- **Directorio General de Proyectos (`/projects`):** Conectado al backend real (`projectsApi.getProjects()`), eliminando dependencias de `localStorage`. Incluye barra de estado de conexión a PostgreSQL 17 (:5433), 4 tarjetas KPI (Total, Borrador, En Configuración, Activo), búsqueda y filtrado reactivo multifacético, y botón "+ Nuevo Proyecto" gobernado por SoD (exclusivo para `PU-09` con `canCreateProjects = true`).
+- **Ficha Integral de Proyecto (`/projects/:projectId`):** Conectada a la API real (`projectsApi.getProjectById()`), mostrando datos generales de la organización y cliente, badge semántico de estado, progreso de 4 pasos del asistente MIMCP, y estados vacíos legítimos informativos para equipo, estructura WBS y repositorio GitHub.
+- **Asistente de Registro Inicial Paso 1 (`/projects/new`):** Registro formal de nuevos proyectos en estado `BORRADOR` con selector de organización institucional (`organizationsApi.getOrganizations()`), validaciones inline cliente, manejo amigable de conflictos de unicidad (409 Conflict), control de acceso por SoD (403 Forbidden para usuarios sin `PU-09`), y emisión atómica del evento de auditoría `PRJ_CREATED_DRAFT` con hash SHA-256 inmutable.
+
+### 22.2 Certificación Funcional Integral (14/14 Escenarios Aprobados)
+Suite automatizada ejecutada mediante Playwright + consultas relacionales directas a PostgreSQL 17 (:5433) en `scripts/cert-mvp-h02-a.mjs`:
+- `PRJ-A01`: Acceso al directorio con `PU-09` (`jefeproyecto@exodo.pe`) con botón "Nuevo Proyecto" activo. ✅
+- `PRJ-A02`: Carga y renderizado de proyectos reales desde PostgreSQL (`PRJ-001`, `PRJ-002`, `PRJ-003`). ✅
+- `PRJ-A03`: Búsqueda reactiva por código/nombre y filtrado de estado. ✅
+- `PRJ-A04`: Consulta de ficha integral y estados vacíos legítimos de metodología y equipo. ✅
+- `PRJ-A05`: Acceso al asistente de nuevo proyecto Paso 1. ✅
+- `PRJ-A06`: Validaciones inline de obligatoriedad y formato de código/clave nemotécnica. ✅
+- `PRJ-A07`: Registro exitoso en PostgreSQL como `BORRADOR` (Paso 1 completado). ✅
+- `PRJ-A08`: Detección y rechazo de código/clave duplicada con alerta 409 Conflict. ✅
+- `PRJ-A09`: Recuperación de proyecto borrador en directorio y consulta detallada en ficha. ✅
+- `PRJ-A10`: Restricción de creación por Segregación de Funciones (SoD) con usuario `PU-01` (`usuario@exodo.pe`). ✅
+- `PRJ-A11`: Aislamiento multitenant y organización verificados en base de datos. ✅
+- `PRJ-A12`: Gobernanza de activación: imposibilidad de pasar a `ACTIVO` sin completar fases MIMCP. ✅
+- `PRJ-A13`: Registro inmutable de auditoría SHA-256 (`PRJ_CREATED_DRAFT`) en `traceflow.audit_log`. ✅
+- `PRJ-A14`: Preservación íntegra de proyectos preexistentes (3) y usuarios originales (20). ✅
+
+### 22.3 Evidencias Gráficas Capturadas (`docs/evidence/mvp-h02/h02-a/`)
+- `PRJ-A01_directorio_pu09.png`: Directorio con KPI cards, indicador de BD y botón "Nuevo Proyecto".
+- `PRJ-A02_proyectos_reales.png`: Tabla de proyectos poblada desde PostgreSQL físico.
+- `PRJ-A03_busqueda_filtrado.png`: Filtrado reactivo en tiempo real por identificador.
+- `PRJ-A04_ficha_proyecto.png`: Ficha integral con datos y estados vacíos legítimos de MIMCP.
+- `PRJ-A05_asistente_nuevo_proyecto.png`: Formulario Paso 1 del asistente de inicialización.
+- `PRJ-A06_validaciones_asistente.png`: Mensajes de validación inline ante omisión de campos.
+- `PRJ-A07_registro_borrador_exitoso.png`: Confirmación de proyecto persistido en estado BORRADOR.
+- `PRJ-A08_rechazo_duplicado.png`: Alerta de conflicto 409 por identificador duplicado.
+- `PRJ-A09_borrador_en_directorio_y_ficha.png`: Proyecto borrador recuperado en directorio y ficha con Paso 1 en verde.
+- `PRJ-A10_acceso_denegado_no_pu09.png`: Bloqueo por SoD ante intento de acceso con rol PU-01.
+
+### 22.4 Regresión Técnica Post-Implementación
+- **Backend Core NestJS (`backend/`):**
+  - `npm run lint`: ✅ Exit 0, 0 errores.
+  - `npm run build`: ✅ Exit 0, 0 errores.
+  - `npm test`: ✅ **15/15 suites aprobadas, 203/203 pruebas aprobadas**.
+  - `npm run test:real-postgres`: ✅ **5/5 suites aprobadas, 86/86 pruebas aprobadas** sobre PostgreSQL 17 real (:5433).
+- **Frontend React + Vite (`prototype/`):**
+  - `npm run build` (`tsc -b && vite build`): ✅ Exit 0, 0 errores TypeScript.
+  - `npm test`: ✅ **9/9 suites aprobadas**.
+- **Servicios en Ejecución:**
+  - Backend NestJS en `http://localhost:3001/api/v1` (`engine: PostgreSQL`, `database: connected`, `latencyMs: 1`).
+  - Frontend Vite SPA en `http://localhost:5173` (`VITE_SERVICE_MODE=api`).
+
+### 22.5 Dictamen y Punto de Continuidad
+- **Veredicto:** **APTO PARA H02-B1**.
+- **Siguiente hito autorizado:** Incremento **MVP-H02-B1** (Selección de plantillas metodológicas MIMCP, conformación de equipo y generación de estructura WBS/cronograma).
+- **Restricción estricta:** Detenerse obligatoriamente antes de iniciar H02-B1.

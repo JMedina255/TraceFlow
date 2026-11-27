@@ -13,7 +13,7 @@ import {
 import { authService } from '../auth.service';
 import { projectService } from '../project.service';
 import { rfcService } from '../rfc.service';
-import type { User, UserAccount, CanonicalRoleId, Project, RFC, CreateRfcDTO } from '../../types';
+import type { User, UserAccount, CanonicalRoleId, RFC, CreateRfcDTO } from '../../types';
 
 export const serviceMode = SERVICE_MODE;
 
@@ -57,7 +57,7 @@ export const traceFlowAdapter = {
 
   // Flujo 2: Proyectos (Multitenant)
   projects: {
-    async getAll(user?: UserAccount | User): Promise<Project[]> {
+    async getAll(user?: UserAccount | User): Promise<any[]> {
       if (SERVICE_MODE === 'api') {
         const res = await projectsApi.getProjects();
         return res.data;
@@ -65,12 +65,28 @@ export const traceFlowAdapter = {
       return projectService.getAll(user);
     },
 
-    async getById(id: string, user?: UserAccount | User): Promise<Project | undefined> {
+    async getById(id: string, user?: UserAccount | User): Promise<any | undefined> {
       if (SERVICE_MODE === 'api') {
         const res = await projectsApi.getProjectById(id);
         return res.data;
       }
       return projectService.getById(id, user);
+    },
+
+    async create(dto: any): Promise<any> {
+      if (SERVICE_MODE === 'api') {
+        const res = await projectsApi.createProject(dto);
+        return res.data;
+      }
+      throw new Error('Creación no soportada en modo offline.');
+    },
+
+    async getSetup(id: string): Promise<any> {
+      if (SERVICE_MODE === 'api') {
+        const res = await projectsApi.getProjectSetup(id);
+        return res.data;
+      }
+      return null;
     },
   },
 

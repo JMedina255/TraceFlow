@@ -13,6 +13,9 @@ import { RfcImpactAnalysisView } from '../features/rfcs/RfcImpactAnalysisView';
 import { RfcMinorApprovalView } from '../features/rfcs/RfcMinorApprovalView';
 import { RfcCcbDeliberationView } from '../features/rfcs/RfcCcbDeliberationView';
 import { AdminUsersView } from '../features/admin/AdminUsersView';
+import { ProjectsDirectoryView } from '../features/projects/ProjectsDirectoryView';
+import { ProjectDetailView } from '../features/projects/ProjectDetailView';
+import { ProjectCreateWizard } from '../features/projects/ProjectCreateWizard';
 import { ScreenPlaceholder } from '../components/common/ScreenPlaceholder';
 import { NotFoundView } from '../features/notFound/NotFoundView';
 import { ROUTES_METADATA } from './navigation';
@@ -31,30 +34,15 @@ export const AppRouter: React.FC = () => {
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="/dashboard" element={<DashboardView />} />
 
-            {/* 2. Gestión de Proyectos (PU-02, PU-03, PU-04, PU-05, PU-09) */}
-            <Route element={<RoleGuard allowedRoles={['PU-02', 'PU-03', 'PU-04', 'PU-05', 'PU-09']} moduleName="Gestión de Proyectos" />}>
-              <Route
-                path="/projects"
-                element={
-                  <ScreenPlaceholder
-                    meta={ROUTES_METADATA['/projects']}
-                    relatedRoutes={[
-                      { label: 'Ver Ficha de Proyecto (PRJ-001)', path: '/projects/PRJ-001' },
-                    ]}
-                  />
-                }
-              />
-              <Route
-                path="/projects/:projectId"
-                element={
-                  <ScreenPlaceholder
-                    meta={ROUTES_METADATA['/projects/:projectId']}
-                    relatedRoutes={[
-                      { label: 'Volver a Directorio de Proyectos', path: '/projects' },
-                    ]}
-                  />
-                }
-              />
+            {/* 2. Gestión de Proyectos (PU-02, PU-03, PU-04, PU-05, PU-08, PU-09) */}
+            <Route element={<RoleGuard allowedRoles={['PU-02', 'PU-03', 'PU-04', 'PU-05', 'PU-08', 'PU-09']} moduleName="Gestión de Proyectos" />}>
+              <Route path="/projects" element={<ProjectsDirectoryView />} />
+              <Route path="/projects/:projectId" element={<ProjectDetailView />} />
+            </Route>
+
+            {/* Asistente Nuevo Proyecto: Exclusivo Jefe de Proyecto (PU-09) */}
+            <Route element={<RoleGuard allowedRoles={['PU-09']} moduleName="Inicialización de Proyectos (MIMCP)" />}>
+              <Route path="/projects/new" element={<ProjectCreateWizard />} />
             </Route>
 
             {/* 5. Control de Cambios: Bandeja y Expediente de RFCs (Abierto a perfiles autorizados con control contextual) */}

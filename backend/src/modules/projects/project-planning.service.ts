@@ -82,8 +82,12 @@ export class ProjectPlanningService {
     // 2. Validar autorización específica sobre el proyecto (H03-R04 / H04A Precondición de Seguridad)
     let isAuthorizedForProject = false;
 
-    // Roles institucionales globales de la organización (OWNER, ADMIN, AUDITOR)
-    if (member && ['OWNER', 'ADMIN', 'AUDITOR'].includes(member.role_in_org)) {
+    // Roles institucionales globales de la organización (OWNER, ADMIN, AUDITOR, PU-08, PU-09)
+    if (
+      (member && ['OWNER', 'ADMIN', 'AUDITOR'].includes(member.role_in_org)) ||
+      callerUser.activeRoleId === 'PU-08' ||
+      callerUser.activeRoleId === 'PU-09'
+    ) {
       isAuthorizedForProject = true;
     }
 

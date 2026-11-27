@@ -112,3 +112,154 @@ export interface MethodologyTemplateContract {
   suggestedDirectoryStructure: string[];
   suggestedEcs: SuggestedEcsSpec[];
 }
+
+export interface GeneratePlanInputParams {
+  projectCode: string;
+  projectName?: string;
+  templateId?: string;
+  templateCode?: string;
+  startDate: string;
+  totalDurationDays?: number;
+  sprintDurationWeeks?: number;
+  totalCyclesEstimated?: number;
+  wipLimitPerDeveloper?: number;
+  estimatedTeamSize?: number;
+  customParameters?: Record<string, unknown>;
+}
+
+export interface WbsNode {
+  id: string;
+  code: string;
+  name: string;
+  level: number;
+  type: 'PROJECT' | 'PHASE' | 'CYCLE' | 'DELIVERABLE' | 'MILESTONE';
+  startDate: string;
+  endDate: string;
+  durationDays: number;
+  parentCode?: string;
+  isMilestoneGate?: boolean;
+}
+
+export interface GeneratedMilestoneInstance {
+  id: string;
+  milestoneCode: string;
+  milestoneName: string;
+  description: string;
+  phaseCode: string;
+  targetDate: string;
+  isFormalGate: boolean;
+  requiredDeliverables: string[];
+  dependencies: string[];
+}
+
+export interface RaciAssignment {
+  accountable: string;
+  responsible: string[];
+  consulted: string[];
+  informed: string[];
+}
+
+export interface GeneratedDeliverableInstance {
+  id: string;
+  deliverableCode: string;
+  deliverableName: string;
+  description: string;
+  phaseCode: string;
+  candidateEcsType: EcsCandidateType;
+  suggestedPath: string;
+  isBaselineItem: boolean;
+  estimatedDueDate: string;
+  responsibleRole: string;
+  raci: RaciAssignment;
+}
+
+export interface GeneratedPhaseInstance {
+  id: string;
+  phaseCode: string;
+  phaseName: string;
+  description: string;
+  relativeOrder: number;
+  startDate: string;
+  endDate: string;
+  durationDays: number;
+  durationPercentage: number;
+  isConcurrent: boolean;
+  dependencies: string[];
+  milestones: GeneratedMilestoneInstance[];
+  deliverables: GeneratedDeliverableInstance[];
+}
+
+export interface GeneratedCycleInstance {
+  id: string;
+  cycleCode: string;
+  name: string;
+  cycleNumber: number;
+  startDate: string;
+  endDate: string;
+  durationDays: number;
+  associatedPhaseCode: string;
+  goal?: string;
+  dependencies: string[];
+}
+
+export interface GeneratedEcsInstance {
+  id: string;
+  ecsCode: string;
+  name: string;
+  type: EcsCandidateType;
+  defaultPath: string;
+  description: string;
+  originDeliverableCode?: string;
+  initialStatus: 'PROPOSED';
+}
+
+export interface GeneratedProjectPlan {
+  metadata: {
+    generatedAt: string;
+    generatorVersion: string;
+    deterministicHash: string;
+    projectCode: string;
+    projectName?: string;
+    templateId: string;
+    templateCode: string;
+    templateVersion: string;
+    methodologyCategory: MethodologyCategory;
+    planningModel: PlanningModelType;
+    historicalMapping: string;
+  };
+  parameters: {
+    startDate: string;
+    endDate: string;
+    totalDurationDays: number;
+    sprintDurationWeeks?: number;
+    totalCyclesEstimated?: number;
+    wipLimitPerDeveloper?: number;
+    teamSize: number;
+    requiresFormalCCB: boolean;
+  };
+  wbs: WbsNode[];
+  phases: GeneratedPhaseInstance[];
+  cycles?: GeneratedCycleInstance[];
+  milestones: GeneratedMilestoneInstance[];
+  deliverables: GeneratedDeliverableInstance[];
+  suggestedEcs: GeneratedEcsInstance[];
+  roles: MethodologicalRoleSpec[];
+  scmGovernance: {
+    branchingStrategy: BranchingStrategy;
+    suggestedBranches: string[];
+    requiresFormalCCB: boolean;
+    baselineRules: any[];
+    suggestedDirectoryStructure: string[];
+    wipLimitTotal?: number;
+  };
+  summary: {
+    totalDays: number;
+    totalPhases: number;
+    totalMilestones: number;
+    totalDeliverables: number;
+    totalEcs: number;
+    totalCycles?: number;
+    formalGatesCount: number;
+  };
+}
+

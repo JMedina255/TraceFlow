@@ -801,3 +801,51 @@ Suite automatizada ejecutada mediante Playwright + consultas relacionales direct
 - **Siguiente sub-incremento autorizado:** **H02-B1.2: Motor de generación** (`ProjectPlanGeneratorService`, derivación de fases a fechas concretas de calendario, cálculo de sprints, cronograma WBS e instancias de entregables a partir de fecha de inicio).
 - **Restricción estricta:** Detenerse inmediatamente tras el commit local de H02-B1.1, sin iniciar B1.2.
 
+---
+
+## 24. MVP-H02-B1.2: Motor de Generación Metodológica (2026-11-27)
+
+### 24.1 Alcance y Objetivos Ejecutados
+- **Motor Puro y Determinista (`ProjectPlanGeneratorService`):**
+  - Implementado en `backend/src/modules/projects/mimcp/generator/project-plan-generator.service.ts` como un servicio puro, sin efectos secundarios, sin dependencias de base de datos ni llamadas de red.
+  - Exportado en `mimcp/index.ts` y registrado en `ProjectsModule`.
+- **Aritmética de Fechas UTC Pura (`UtcDateMath`):**
+  - Parser estricto `YYYY-MM-DD` insensible a husos horarios, soporte bisiesto (e.g. 29 de febrero de 2028), validación de fechas imposibles y cálculo exacto de adición y diferencia de días.
+- **Diferenciación de los Cinco Modelos de Planificación:**
+  1. **Cascada (`SEQUENTIAL_PHASES`):** Fases lineales contiguas con suma exacta de duración ($100\%$), dependencias secuenciales ($N \rightarrow N-1$), compuertas formales de hitos y estrategia `GIT_FLOW`.
+  2. **Scrum (`TIMEBOXED_SPRINTS`):** Sprints de duración fija consistente ($14$ días), distribución en fases (Inception, Desarrollo, Hardening/Release), encadenamiento de sprints y estrategia `GITHUB_FLOW`.
+  3. **Scrumban (`HYBRID_GATES`):** Flujo continuo con límite WIP total ($WIP = \text{wipLimitPerDev} \times \text{teamSize}$), cadencias de revisión y reposición cada $14$ días, compuertas formales y ramas cortas.
+  4. **DevSecOps (`CONTINUOUS_FLOW`):** Fase inicial secuencial de setup + Fases concurrentes (`isConcurrent: true`) de Entrega Continua y Gobernanza que corren simultáneamente hasta el fin del proyecto, con compuertas automáticas (SAST, SCA, SBOM) y estrategia `TRUNK_BASED`.
+  5. **SDD (`SPEC_CYCLE`):** Ciclo guiado por especificaciones con compuerta formal estricta de verificación (`M-SPEC-VERIFIED`), trazabilidad a axiomas y estrategia `SPEC_BRANCH`.
+- **Estructura WBS Jerárquica:**
+  - Nivel 1: Proyecto (`WBS-1`).
+  - Nivel 2: Fases (`WBS-1.1`, `WBS-1.2`, ...).
+  - Nivel 3: Entregables (`WBS-1.1.1`) e Hitos de control (`WBS-1.1.M1`).
+- **Instancias de Entregables, RACI y ECS Candidatos:**
+  - Asignación de matriz RACI completa por entregable (Accountable, Responsible, Consulted, Informed) según la naturaleza técnica y perfiles SCM sugeridos.
+  - Generación de ECS candidatos deduplicados con estado inicial `PROPOSED`.
+- **Hash Determinista:**
+  - Cálculo SHA-256 sobre la firma canónica del plan, garantizando idempotencia matemática e identificadores estables sin colisiones.
+- **Evidencias JSON Generadas (`docs/evidence/mvp-h02/h02-b1/`):**
+  - `waterfall.generated.json` (37.3 KB)
+  - `scrum.generated.json` (27.0 KB)
+  - `scrumban.generated.json` (28.0 KB)
+  - `devsecops.generated.json` (25.9 KB)
+  - `sdd.generated.json` (25.0 KB)
+
+### 24.2 Pruebas Automatizadas y Verificación
+- **Suite Unitaria Específica (`backend/test/project-plan-generator.spec.ts`):**
+  - **28 / 28 pruebas aprobadas** verificando UtcDateMath, validación de parámetros, los 5 modelos de planificación, concurrencia en DevSecOps, determinismo de hash, ausencia de duplicados, casos límite de calendario (1 día, año bisiesto, 365 días) y persistencia física de los 5 archivos JSON de evidencia.
+- **Regresión Backend Completa:**
+  - `npm run lint` (`tsc --noEmit`): ✅ Exit 0, 0 errores.
+  - `npm run build` (`tsc -p tsconfig.build.json`): ✅ Exit 0, 0 errores.
+  - `npm test` (`vitest run`): ✅ **17 / 17 suites aprobadas, 283 / 283 pruebas aprobadas** (incremento de 28 pruebas unitarias sin regresión).
+- **Compilación Frontend Prototype:**
+  - `npm run build` (`tsc -b && vite build`): ✅ Exit 0, 0 errores.
+
+### 24.3 Dictamen y Punto de Continuidad
+- **Veredicto:** **APTO PARA B1.3**.
+- **Siguiente sub-incremento autorizado:** **H02-B1.3: Persistencia y migraciones** (Migración incremental `202611270001_mimcp_template_engine.sql` para tablas `traceflow.methodology_template` y `traceflow.project_methodology_snapshot`, sin tocar las 12 migraciones históricas).
+- **Restricción estricta:** Detenerse inmediatamente tras el commit local de H02-B1.2, sin iniciar B1.3.
+
+

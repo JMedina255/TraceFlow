@@ -1,0 +1,835 @@
+{
+  "metadata": {
+    "generatedAt": "2026-11-27T08:17:15.060Z",
+    "generatorVersion": "1.0.0",
+    "deterministicHash": "a034401b798bd032a325ec182cf5eb80b7db96116b3a4fb243fd61d289295df8",
+    "projectCode": "PRJ-EVD-SCRUMBAN",
+    "projectName": "Proyecto Demostrativo SCRUMBAN",
+    "templateId": "tpl-scrumban-enterprise-v1",
+    "templateCode": "SCRUMBAN",
+    "templateVersion": "1.0.0",
+    "methodologyCategory": "HIBRIDA",
+    "planningModel": "HYBRID_GATES",
+    "historicalMapping": "HIBRIDA"
+  },
+  "parameters": {
+    "startDate": "2026-12-01",
+    "endDate": "2027-02-28",
+    "totalDurationDays": 90,
+    "totalCyclesEstimated": 3,
+    "wipLimitPerDeveloper": 2,
+    "teamSize": 4,
+    "requiresFormalCCB": true
+  },
+  "wbs": [
+    {
+      "id": "PRJ-EVD-SCRUMBAN-WBS-1",
+      "code": "WBS-1",
+      "name": "Proyecto Demostrativo SCRUMBAN (PRJ-EVD-SCRUMBAN)",
+      "level": 1,
+      "type": "PROJECT",
+      "startDate": "2026-12-01",
+      "endDate": "2027-02-28",
+      "durationDays": 90
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-WBS-1.1",
+      "code": "WBS-1.1",
+      "name": "Definición de Políticas y Arquitectura Base",
+      "level": 2,
+      "type": "PHASE",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-18",
+      "durationDays": 18,
+      "parentCode": "WBS-1"
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-WBS-1.1.1",
+      "code": "WBS-1.1.1",
+      "name": "Políticas Explícitas del Tablero y Límites WIP",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-18",
+      "durationDays": 18,
+      "parentCode": "WBS-1.1"
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-WBS-1.1.2",
+      "code": "WBS-1.1.2",
+      "name": "Arquitectura de Referencia y Componentes",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-18",
+      "durationDays": 18,
+      "parentCode": "WBS-1.1"
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-WBS-1.1.M1",
+      "code": "WBS-1.1.M1",
+      "name": "Hito: Tablero y Arquitectura Operativa Aprobada",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2026-12-18",
+      "endDate": "2026-12-18",
+      "durationDays": 1,
+      "parentCode": "WBS-1.1",
+      "isMilestoneGate": true
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-WBS-1.2",
+      "code": "WBS-1.2",
+      "name": "Flujo Continuo con Puertas de Control SCM",
+      "level": 2,
+      "type": "PHASE",
+      "startDate": "2026-12-19",
+      "endDate": "2027-02-10",
+      "durationDays": 54,
+      "parentCode": "WBS-1"
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-WBS-1.2.1",
+      "code": "WBS-1.2.1",
+      "name": "Paquete Incrementable de Software",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-19",
+      "endDate": "2027-01-15",
+      "durationDays": 28,
+      "parentCode": "WBS-1.2"
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-WBS-1.2.2",
+      "code": "WBS-1.2.2",
+      "name": "Reporte de Métricas de Flujo (CFD / Lead Time)",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-19",
+      "endDate": "2027-02-10",
+      "durationDays": 54,
+      "parentCode": "WBS-1.2"
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-WBS-1.2.M1",
+      "code": "WBS-1.2.M1",
+      "name": "Hito: Auditoría de Configuración de Mitad de Ciclo",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2027-01-15",
+      "endDate": "2027-01-15",
+      "durationDays": 1,
+      "parentCode": "WBS-1.2",
+      "isMilestoneGate": true
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-WBS-1.2.M2",
+      "code": "WBS-1.2.M2",
+      "name": "Hito: Estabilidad de Flujo y Madurez de Entrega",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2027-02-10",
+      "endDate": "2027-02-10",
+      "durationDays": 1,
+      "parentCode": "WBS-1.2",
+      "isMilestoneGate": false
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-WBS-1.3",
+      "code": "WBS-1.3",
+      "name": "Consolidación de Versión y Certificación Formal",
+      "level": 2,
+      "type": "PHASE",
+      "startDate": "2027-02-11",
+      "endDate": "2027-02-28",
+      "durationDays": 18,
+      "parentCode": "WBS-1"
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-WBS-1.3.1",
+      "code": "WBS-1.3.1",
+      "name": "Informe de Auditoría de Configuración SCM",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2027-02-11",
+      "endDate": "2027-02-28",
+      "durationDays": 18,
+      "parentCode": "WBS-1.3"
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-WBS-1.3.2",
+      "code": "WBS-1.3.2",
+      "name": "Paquete de Despliegue Consolidado",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2027-02-11",
+      "endDate": "2027-02-28",
+      "durationDays": 18,
+      "parentCode": "WBS-1.3"
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-WBS-1.3.M1",
+      "code": "WBS-1.3.M1",
+      "name": "Hito: Dictamen de Aprobación de Entrega SCM",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2027-02-28",
+      "endDate": "2027-02-28",
+      "durationDays": 1,
+      "parentCode": "WBS-1.3",
+      "isMilestoneGate": true
+    }
+  ],
+  "phases": [
+    {
+      "id": "PRJ-EVD-SCRUMBAN-FASE-SB-DEF",
+      "phaseCode": "FASE-SB-DEF",
+      "phaseName": "Definición de Políticas y Arquitectura Base",
+      "description": "Diseño del tablero, acuerdos de servicio (SLA/SLO), límites WIP y arquitectura inicial del sistema.",
+      "relativeOrder": 1,
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-18",
+      "durationDays": 18,
+      "durationPercentage": 20,
+      "isConcurrent": false,
+      "dependencies": [],
+      "milestones": [
+        {
+          "id": "PRJ-EVD-SCRUMBAN-M-SB-SETUP-GATE",
+          "milestoneCode": "M-SB-SETUP-GATE",
+          "milestoneName": "Tablero y Arquitectura Operativa Aprobada",
+          "description": "Políticas de extracción (pull), límites WIP y arquitectura base formalizada.",
+          "phaseCode": "FASE-SB-DEF",
+          "targetDate": "2026-12-18",
+          "isFormalGate": true,
+          "requiredDeliverables": [
+            "DEL-KANBAN-POLICIES",
+            "DEL-SB-ARCH"
+          ],
+          "dependencies": []
+        }
+      ],
+      "deliverables": [
+        {
+          "id": "PRJ-EVD-SCRUMBAN-DEL-KANBAN-POLICIES",
+          "deliverableCode": "DEL-KANBAN-POLICIES",
+          "deliverableName": "Políticas Explícitas del Tablero y Límites WIP",
+          "description": "Definición de estados de flujo, reglas de transición y criterios de salida.",
+          "phaseCode": "FASE-SB-DEF",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/scrumban/POLITICAS_FLUJO.md",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2026-12-18",
+          "responsibleRole": "PRODUCT_MANAGER",
+          "raci": {
+            "accountable": "SERVICE_DELIVERY_MANAGER",
+            "responsible": [
+              "PRODUCT_MANAGER"
+            ],
+            "consulted": [
+              "SOLUTION_ARCHITECT"
+            ],
+            "informed": []
+          }
+        },
+        {
+          "id": "PRJ-EVD-SCRUMBAN-DEL-SB-ARCH",
+          "deliverableCode": "DEL-SB-ARCH",
+          "deliverableName": "Arquitectura de Referencia y Componentes",
+          "description": "Estructura modular del sistema y contratos entre capas.",
+          "phaseCode": "FASE-SB-DEF",
+          "candidateEcsType": "DISENO",
+          "suggestedPath": "docs/arquitectura/ARQUITECTURA_BASE.md",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2026-12-18",
+          "responsibleRole": "SOLUTION_ARCHITECT",
+          "raci": {
+            "accountable": "SERVICE_DELIVERY_MANAGER",
+            "responsible": [
+              "SOLUTION_ARCHITECT"
+            ],
+            "consulted": [
+              "SOLUTION_ARCHITECT"
+            ],
+            "informed": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-FASE-SB-FLO",
+      "phaseCode": "FASE-SB-FLO",
+      "phaseName": "Flujo Continuo con Puertas de Control SCM",
+      "description": "Ciclo continuo de desarrollo guiado por demanda (pull), con revisiones periódicas y validación SCM por paquete.",
+      "relativeOrder": 2,
+      "startDate": "2026-12-19",
+      "endDate": "2027-02-10",
+      "durationDays": 54,
+      "durationPercentage": 60,
+      "isConcurrent": false,
+      "dependencies": [
+        "FASE-SB-DEF"
+      ],
+      "milestones": [
+        {
+          "id": "PRJ-EVD-SCRUMBAN-M-SB-MID-AUDIT",
+          "milestoneCode": "M-SB-MID-AUDIT",
+          "milestoneName": "Auditoría de Configuración de Mitad de Ciclo",
+          "description": "Verificación del libro de cambios (RFC/ECN) y alineamiento de la biblioteca maestra.",
+          "phaseCode": "FASE-SB-FLO",
+          "targetDate": "2027-01-15",
+          "isFormalGate": true,
+          "requiredDeliverables": [
+            "DEL-SB-BUILD-PACKAGE"
+          ],
+          "dependencies": []
+        },
+        {
+          "id": "PRJ-EVD-SCRUMBAN-M-SB-FLOW-STABLE",
+          "milestoneCode": "M-SB-FLOW-STABLE",
+          "milestoneName": "Estabilidad de Flujo y Madurez de Entrega",
+          "description": "Métricas de Throughput y Lead Time dentro de los objetivos de calidad esperados.",
+          "phaseCode": "FASE-SB-FLO",
+          "targetDate": "2027-02-10",
+          "isFormalGate": false,
+          "requiredDeliverables": [
+            "DEL-SB-BUILD-PACKAGE",
+            "DEL-SB-METRICS"
+          ],
+          "dependencies": []
+        }
+      ],
+      "deliverables": [
+        {
+          "id": "PRJ-EVD-SCRUMBAN-DEL-SB-BUILD-PACKAGE",
+          "deliverableCode": "DEL-SB-BUILD-PACKAGE",
+          "deliverableName": "Paquete Incrementable de Software",
+          "description": "Conjunto de cambios implementados y certificados bajo órdenes de cambio.",
+          "phaseCode": "FASE-SB-FLO",
+          "candidateEcsType": "CODIGO_FUENTE",
+          "suggestedPath": "src/",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-01-15",
+          "responsibleRole": "CORE_DEVELOPER",
+          "raci": {
+            "accountable": "SERVICE_DELIVERY_MANAGER",
+            "responsible": [
+              "CORE_DEVELOPER",
+              "SCM_RELEASE_GATEKEEPER"
+            ],
+            "consulted": [
+              "SOLUTION_ARCHITECT"
+            ],
+            "informed": []
+          }
+        },
+        {
+          "id": "PRJ-EVD-SCRUMBAN-DEL-SB-METRICS",
+          "deliverableCode": "DEL-SB-METRICS",
+          "deliverableName": "Reporte de Métricas de Flujo (CFD / Lead Time)",
+          "description": "Diagrama de flujo acumulado y tiempos de ciclo de los requerimientos.",
+          "phaseCode": "FASE-SB-FLO",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/scrumban/METRICAS_FLUJO.md",
+          "isBaselineItem": false,
+          "estimatedDueDate": "2027-02-10",
+          "responsibleRole": "PRODUCT_MANAGER",
+          "raci": {
+            "accountable": "SERVICE_DELIVERY_MANAGER",
+            "responsible": [
+              "PRODUCT_MANAGER",
+              "CORE_DEVELOPER",
+              "QA_VALIDATION_LEAD",
+              "SCM_RELEASE_GATEKEEPER"
+            ],
+            "consulted": [
+              "SOLUTION_ARCHITECT"
+            ],
+            "informed": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-FASE-SB-CON",
+      "phaseCode": "FASE-SB-CON",
+      "phaseName": "Consolidación de Versión y Certificación Formal",
+      "description": "Cierre del bloque de entregas, pruebas de regresión completa y publicación de la versión formal.",
+      "relativeOrder": 3,
+      "startDate": "2027-02-11",
+      "endDate": "2027-02-28",
+      "durationDays": 18,
+      "durationPercentage": 20,
+      "isConcurrent": false,
+      "dependencies": [
+        "FASE-SB-FLO"
+      ],
+      "milestones": [
+        {
+          "id": "PRJ-EVD-SCRUMBAN-M-SB-RELEASE-PASS",
+          "milestoneCode": "M-SB-RELEASE-PASS",
+          "milestoneName": "Dictamen de Aprobación de Entrega SCM",
+          "description": "Aprobación definitiva del CCB y emisión de la nueva línea base versionada.",
+          "phaseCode": "FASE-SB-CON",
+          "targetDate": "2027-02-28",
+          "isFormalGate": true,
+          "requiredDeliverables": [
+            "DEL-SB-AUDIT-REPORT",
+            "DEL-SB-RELEASE-PKG"
+          ],
+          "dependencies": []
+        }
+      ],
+      "deliverables": [
+        {
+          "id": "PRJ-EVD-SCRUMBAN-DEL-SB-AUDIT-REPORT",
+          "deliverableCode": "DEL-SB-AUDIT-REPORT",
+          "deliverableName": "Informe de Auditoría de Configuración SCM",
+          "description": "Trazabilidad completa entre RFCs, cambios en código, ECS y aprobaciones.",
+          "phaseCode": "FASE-SB-CON",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/auditoria/INFORME_AUDITORIA_SCM.md",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-02-28",
+          "responsibleRole": "PRODUCT_MANAGER",
+          "raci": {
+            "accountable": "SERVICE_DELIVERY_MANAGER",
+            "responsible": [
+              "PRODUCT_MANAGER",
+              "CORE_DEVELOPER",
+              "QA_VALIDATION_LEAD",
+              "SCM_RELEASE_GATEKEEPER"
+            ],
+            "consulted": [
+              "SOLUTION_ARCHITECT"
+            ],
+            "informed": []
+          }
+        },
+        {
+          "id": "PRJ-EVD-SCRUMBAN-DEL-SB-RELEASE-PKG",
+          "deliverableCode": "DEL-SB-RELEASE-PKG",
+          "deliverableName": "Paquete de Despliegue Consolidado",
+          "description": "Artefactos compilados listos para distribución y puesta en operación.",
+          "phaseCode": "FASE-SB-CON",
+          "candidateEcsType": "CODIGO_FUENTE",
+          "suggestedPath": "dist/",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-02-28",
+          "responsibleRole": "CORE_DEVELOPER",
+          "raci": {
+            "accountable": "SERVICE_DELIVERY_MANAGER",
+            "responsible": [
+              "CORE_DEVELOPER",
+              "SCM_RELEASE_GATEKEEPER"
+            ],
+            "consulted": [
+              "SOLUTION_ARCHITECT"
+            ],
+            "informed": []
+          }
+        }
+      ]
+    }
+  ],
+  "cycles": [
+    {
+      "id": "PRJ-EVD-SCRUMBAN-CADENCE-01",
+      "cycleCode": "CADENCE-01",
+      "name": "Cadencia 1: Revisión de Flujo y Reposición de Backlog",
+      "cycleNumber": 1,
+      "startDate": "2026-12-19",
+      "endDate": "2027-01-01",
+      "durationDays": 14,
+      "associatedPhaseCode": "FASE-SB-FLO",
+      "dependencies": []
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-CADENCE-02",
+      "cycleCode": "CADENCE-02",
+      "name": "Cadencia 2: Revisión de Flujo y Reposición de Backlog",
+      "cycleNumber": 2,
+      "startDate": "2027-01-02",
+      "endDate": "2027-01-15",
+      "durationDays": 14,
+      "associatedPhaseCode": "FASE-SB-FLO",
+      "dependencies": [
+        "CADENCE-01"
+      ]
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-CADENCE-03",
+      "cycleCode": "CADENCE-03",
+      "name": "Cadencia 3: Revisión de Flujo y Reposición de Backlog",
+      "cycleNumber": 3,
+      "startDate": "2027-01-16",
+      "endDate": "2027-01-29",
+      "durationDays": 14,
+      "associatedPhaseCode": "FASE-SB-FLO",
+      "dependencies": [
+        "CADENCE-02"
+      ]
+    }
+  ],
+  "milestones": [
+    {
+      "id": "PRJ-EVD-SCRUMBAN-M-SB-SETUP-GATE",
+      "milestoneCode": "M-SB-SETUP-GATE",
+      "milestoneName": "Tablero y Arquitectura Operativa Aprobada",
+      "description": "Políticas de extracción (pull), límites WIP y arquitectura base formalizada.",
+      "phaseCode": "FASE-SB-DEF",
+      "targetDate": "2026-12-18",
+      "isFormalGate": true,
+      "requiredDeliverables": [
+        "DEL-KANBAN-POLICIES",
+        "DEL-SB-ARCH"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-M-SB-MID-AUDIT",
+      "milestoneCode": "M-SB-MID-AUDIT",
+      "milestoneName": "Auditoría de Configuración de Mitad de Ciclo",
+      "description": "Verificación del libro de cambios (RFC/ECN) y alineamiento de la biblioteca maestra.",
+      "phaseCode": "FASE-SB-FLO",
+      "targetDate": "2027-01-15",
+      "isFormalGate": true,
+      "requiredDeliverables": [
+        "DEL-SB-BUILD-PACKAGE"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-M-SB-FLOW-STABLE",
+      "milestoneCode": "M-SB-FLOW-STABLE",
+      "milestoneName": "Estabilidad de Flujo y Madurez de Entrega",
+      "description": "Métricas de Throughput y Lead Time dentro de los objetivos de calidad esperados.",
+      "phaseCode": "FASE-SB-FLO",
+      "targetDate": "2027-02-10",
+      "isFormalGate": false,
+      "requiredDeliverables": [
+        "DEL-SB-BUILD-PACKAGE",
+        "DEL-SB-METRICS"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-M-SB-RELEASE-PASS",
+      "milestoneCode": "M-SB-RELEASE-PASS",
+      "milestoneName": "Dictamen de Aprobación de Entrega SCM",
+      "description": "Aprobación definitiva del CCB y emisión de la nueva línea base versionada.",
+      "phaseCode": "FASE-SB-CON",
+      "targetDate": "2027-02-28",
+      "isFormalGate": true,
+      "requiredDeliverables": [
+        "DEL-SB-AUDIT-REPORT",
+        "DEL-SB-RELEASE-PKG"
+      ],
+      "dependencies": []
+    }
+  ],
+  "deliverables": [
+    {
+      "id": "PRJ-EVD-SCRUMBAN-DEL-KANBAN-POLICIES",
+      "deliverableCode": "DEL-KANBAN-POLICIES",
+      "deliverableName": "Políticas Explícitas del Tablero y Límites WIP",
+      "description": "Definición de estados de flujo, reglas de transición y criterios de salida.",
+      "phaseCode": "FASE-SB-DEF",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/scrumban/POLITICAS_FLUJO.md",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2026-12-18",
+      "responsibleRole": "PRODUCT_MANAGER",
+      "raci": {
+        "accountable": "SERVICE_DELIVERY_MANAGER",
+        "responsible": [
+          "PRODUCT_MANAGER"
+        ],
+        "consulted": [
+          "SOLUTION_ARCHITECT"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-DEL-SB-ARCH",
+      "deliverableCode": "DEL-SB-ARCH",
+      "deliverableName": "Arquitectura de Referencia y Componentes",
+      "description": "Estructura modular del sistema y contratos entre capas.",
+      "phaseCode": "FASE-SB-DEF",
+      "candidateEcsType": "DISENO",
+      "suggestedPath": "docs/arquitectura/ARQUITECTURA_BASE.md",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2026-12-18",
+      "responsibleRole": "SOLUTION_ARCHITECT",
+      "raci": {
+        "accountable": "SERVICE_DELIVERY_MANAGER",
+        "responsible": [
+          "SOLUTION_ARCHITECT"
+        ],
+        "consulted": [
+          "SOLUTION_ARCHITECT"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-DEL-SB-BUILD-PACKAGE",
+      "deliverableCode": "DEL-SB-BUILD-PACKAGE",
+      "deliverableName": "Paquete Incrementable de Software",
+      "description": "Conjunto de cambios implementados y certificados bajo órdenes de cambio.",
+      "phaseCode": "FASE-SB-FLO",
+      "candidateEcsType": "CODIGO_FUENTE",
+      "suggestedPath": "src/",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-01-15",
+      "responsibleRole": "CORE_DEVELOPER",
+      "raci": {
+        "accountable": "SERVICE_DELIVERY_MANAGER",
+        "responsible": [
+          "CORE_DEVELOPER",
+          "SCM_RELEASE_GATEKEEPER"
+        ],
+        "consulted": [
+          "SOLUTION_ARCHITECT"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-DEL-SB-METRICS",
+      "deliverableCode": "DEL-SB-METRICS",
+      "deliverableName": "Reporte de Métricas de Flujo (CFD / Lead Time)",
+      "description": "Diagrama de flujo acumulado y tiempos de ciclo de los requerimientos.",
+      "phaseCode": "FASE-SB-FLO",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/scrumban/METRICAS_FLUJO.md",
+      "isBaselineItem": false,
+      "estimatedDueDate": "2027-02-10",
+      "responsibleRole": "PRODUCT_MANAGER",
+      "raci": {
+        "accountable": "SERVICE_DELIVERY_MANAGER",
+        "responsible": [
+          "PRODUCT_MANAGER",
+          "CORE_DEVELOPER",
+          "QA_VALIDATION_LEAD",
+          "SCM_RELEASE_GATEKEEPER"
+        ],
+        "consulted": [
+          "SOLUTION_ARCHITECT"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-DEL-SB-AUDIT-REPORT",
+      "deliverableCode": "DEL-SB-AUDIT-REPORT",
+      "deliverableName": "Informe de Auditoría de Configuración SCM",
+      "description": "Trazabilidad completa entre RFCs, cambios en código, ECS y aprobaciones.",
+      "phaseCode": "FASE-SB-CON",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/auditoria/INFORME_AUDITORIA_SCM.md",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-02-28",
+      "responsibleRole": "PRODUCT_MANAGER",
+      "raci": {
+        "accountable": "SERVICE_DELIVERY_MANAGER",
+        "responsible": [
+          "PRODUCT_MANAGER",
+          "CORE_DEVELOPER",
+          "QA_VALIDATION_LEAD",
+          "SCM_RELEASE_GATEKEEPER"
+        ],
+        "consulted": [
+          "SOLUTION_ARCHITECT"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-DEL-SB-RELEASE-PKG",
+      "deliverableCode": "DEL-SB-RELEASE-PKG",
+      "deliverableName": "Paquete de Despliegue Consolidado",
+      "description": "Artefactos compilados listos para distribución y puesta en operación.",
+      "phaseCode": "FASE-SB-CON",
+      "candidateEcsType": "CODIGO_FUENTE",
+      "suggestedPath": "dist/",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-02-28",
+      "responsibleRole": "CORE_DEVELOPER",
+      "raci": {
+        "accountable": "SERVICE_DELIVERY_MANAGER",
+        "responsible": [
+          "CORE_DEVELOPER",
+          "SCM_RELEASE_GATEKEEPER"
+        ],
+        "consulted": [
+          "SOLUTION_ARCHITECT"
+        ],
+        "informed": []
+      }
+    }
+  ],
+  "suggestedEcs": [
+    {
+      "id": "PRJ-EVD-SCRUMBAN-ECS-CORE-SVC",
+      "ecsCode": "PRJ-EVD-SCRUMBAN-ECS-CORE-SVC",
+      "name": "Servicios Core de la Aplicación",
+      "type": "CODIGO_FUENTE",
+      "defaultPath": "src/services/",
+      "description": "Lógica transaccional sujeta a límites de flujo y control SCM.",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-ECS-CONFIG-POL",
+      "ecsCode": "PRJ-EVD-SCRUMBAN-ECS-CONFIG-POL",
+      "name": "Políticas de Flujo y Control",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/scrumban/POLITICAS_FLUJO.md",
+      "description": "Gobernanza operativa del equipo.",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-ECS-DEL-SB-ARCH",
+      "ecsCode": "PRJ-EVD-SCRUMBAN-ECS-DEL-SB-ARCH",
+      "name": "Arquitectura de Referencia y Componentes",
+      "type": "DISENO",
+      "defaultPath": "docs/arquitectura/ARQUITECTURA_BASE.md",
+      "description": "Estructura modular del sistema y contratos entre capas.",
+      "originDeliverableCode": "DEL-SB-ARCH",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-ECS-DEL-SB-BUILD-PACKAGE",
+      "ecsCode": "PRJ-EVD-SCRUMBAN-ECS-DEL-SB-BUILD-PACKAGE",
+      "name": "Paquete Incrementable de Software",
+      "type": "CODIGO_FUENTE",
+      "defaultPath": "src/",
+      "description": "Conjunto de cambios implementados y certificados bajo órdenes de cambio.",
+      "originDeliverableCode": "DEL-SB-BUILD-PACKAGE",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-ECS-DEL-SB-METRICS",
+      "ecsCode": "PRJ-EVD-SCRUMBAN-ECS-DEL-SB-METRICS",
+      "name": "Reporte de Métricas de Flujo (CFD / Lead Time)",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/scrumban/METRICAS_FLUJO.md",
+      "description": "Diagrama de flujo acumulado y tiempos de ciclo de los requerimientos.",
+      "originDeliverableCode": "DEL-SB-METRICS",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-ECS-DEL-SB-AUDIT-REPORT",
+      "ecsCode": "PRJ-EVD-SCRUMBAN-ECS-DEL-SB-AUDIT-REPORT",
+      "name": "Informe de Auditoría de Configuración SCM",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/auditoria/INFORME_AUDITORIA_SCM.md",
+      "description": "Trazabilidad completa entre RFCs, cambios en código, ECS y aprobaciones.",
+      "originDeliverableCode": "DEL-SB-AUDIT-REPORT",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-SCRUMBAN-ECS-DEL-SB-RELEASE-PKG",
+      "ecsCode": "PRJ-EVD-SCRUMBAN-ECS-DEL-SB-RELEASE-PKG",
+      "name": "Paquete de Despliegue Consolidado",
+      "type": "CODIGO_FUENTE",
+      "defaultPath": "dist/",
+      "description": "Artefactos compilados listos para distribución y puesta en operación.",
+      "originDeliverableCode": "DEL-SB-RELEASE-PKG",
+      "initialStatus": "PROPOSED"
+    }
+  ],
+  "roles": [
+    {
+      "roleIdentifier": "SERVICE_DELIVERY_MANAGER",
+      "roleName": "Gestor de Entrega y Proyecto (SDM)",
+      "description": "Supervisa el flujo del tablero Kanban, cuellos de botella, métricas de ciclo y gobernanza del proyecto.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-09",
+      "canBeShared": false,
+      "raciDefault": "ACCOUNTABLE"
+    },
+    {
+      "roleIdentifier": "PRODUCT_MANAGER",
+      "roleName": "Gestor del Producto / Negocio",
+      "description": "Prioriza las columnas de entrada, clasifica requerimientos y aprueba entregables de valor.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-02",
+      "canBeShared": false,
+      "raciDefault": "RESPONSIBLE"
+    },
+    {
+      "roleIdentifier": "SOLUTION_ARCHITECT",
+      "roleName": "Arquitecto de Solución Técnica",
+      "description": "Garantiza la consistencia arquitectónica y evalúa el impacto técnico de cambios complejos.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-03",
+      "canBeShared": false,
+      "raciDefault": "CONSULTED"
+    },
+    {
+      "roleIdentifier": "CORE_DEVELOPER",
+      "roleName": "Ingeniero de Desarrollo",
+      "description": "Ejecuta ítems de trabajo respetando los límites WIP establecidos en cada columna.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-06",
+      "canBeShared": true,
+      "raciDefault": "RESPONSIBLE"
+    },
+    {
+      "roleIdentifier": "QA_VALIDATION_LEAD",
+      "roleName": "Líder de Calidad y Validación",
+      "description": "Gestiona la compuerta de testing previo al paso a la columna de Despliegue.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-07",
+      "canBeShared": false,
+      "raciDefault": "RESPONSIBLE"
+    },
+    {
+      "roleIdentifier": "SCM_RELEASE_GATEKEEPER",
+      "roleName": "Comisario SCM / Bibliotecario",
+      "description": "Valida que cada paquete cuente con su RFC aprobada y bloqueo formal antes de integrarse a la rama principal.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-05",
+      "canBeShared": false,
+      "raciDefault": "RESPONSIBLE"
+    }
+  ],
+  "scmGovernance": {
+    "branchingStrategy": "GIT_FLOW",
+    "suggestedBranches": [
+      "main",
+      "develop",
+      "release/*",
+      "feature/*",
+      "hotfix/*"
+    ],
+    "requiresFormalCCB": true,
+    "baselineRules": [
+      {
+        "baselineAtMilestone": true,
+        "autoTagPattern": "v{major}.{minor}.{patch}-scrumban",
+        "strictLocking": true,
+        "requiresQaPassForRelease": true
+      }
+    ],
+    "suggestedDirectoryStructure": [
+      "docs/scrumban/",
+      "docs/arquitectura/",
+      "docs/auditoria/",
+      "backend/src/",
+      "prototype/src/"
+    ],
+    "wipLimitTotal": 8
+  },
+  "summary": {
+    "totalDays": 90,
+    "totalPhases": 3,
+    "totalMilestones": 4,
+    "totalDeliverables": 6,
+    "totalEcs": 7,
+    "totalCycles": 3,
+    "formalGatesCount": 3
+  }
+}

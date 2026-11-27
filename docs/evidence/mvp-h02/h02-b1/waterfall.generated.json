@@ -1,0 +1,1156 @@
+{
+  "metadata": {
+    "generatedAt": "2026-11-27T08:17:15.055Z",
+    "generatorVersion": "1.0.0",
+    "deterministicHash": "c236c001e291d25d855d1f20048d0b641de8c406bd3f35f58a93578ed96bf62a",
+    "projectCode": "PRJ-EVD-CASCADA",
+    "projectName": "Proyecto Demostrativo CASCADA",
+    "templateId": "tpl-waterfall-v1",
+    "templateCode": "CASCADA",
+    "templateVersion": "1.0.0",
+    "methodologyCategory": "TRADICIONAL",
+    "planningModel": "SEQUENTIAL_PHASES",
+    "historicalMapping": "CASCADA"
+  },
+  "parameters": {
+    "startDate": "2026-12-01",
+    "endDate": "2027-03-30",
+    "totalDurationDays": 120,
+    "teamSize": 4,
+    "requiresFormalCCB": true
+  },
+  "wbs": [
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1",
+      "code": "WBS-1",
+      "name": "Proyecto Demostrativo CASCADA (PRJ-EVD-CASCADA)",
+      "level": 1,
+      "type": "PROJECT",
+      "startDate": "2026-12-01",
+      "endDate": "2027-03-30",
+      "durationDays": 120
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.1",
+      "code": "WBS-1.1",
+      "name": "Requerimientos y Análisis del Negocio",
+      "level": 2,
+      "type": "PHASE",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-24",
+      "durationDays": 24,
+      "parentCode": "WBS-1"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.1.1",
+      "code": "WBS-1.1.1",
+      "name": "Especificación de Requerimientos de Software (SRS)",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-24",
+      "durationDays": 24,
+      "parentCode": "WBS-1.1"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.1.2",
+      "code": "WBS-1.1.2",
+      "name": "Matriz de Trazabilidad de Requerimientos",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-24",
+      "durationDays": 24,
+      "parentCode": "WBS-1.1"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.1.M1",
+      "code": "WBS-1.1.M1",
+      "name": "Hito: Aprobación Formal del SRS",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2026-12-24",
+      "endDate": "2026-12-24",
+      "durationDays": 1,
+      "parentCode": "WBS-1.1",
+      "isMilestoneGate": true
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.2",
+      "code": "WBS-1.2",
+      "name": "Diseño y Arquitectura del Sistema",
+      "level": 2,
+      "type": "PHASE",
+      "startDate": "2026-12-25",
+      "endDate": "2027-01-17",
+      "durationDays": 24,
+      "parentCode": "WBS-1"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.2.1",
+      "code": "WBS-1.2.1",
+      "name": "Documento de Arquitectura de Software (SAD)",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-25",
+      "endDate": "2027-01-17",
+      "durationDays": 24,
+      "parentCode": "WBS-1.2"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.2.2",
+      "code": "WBS-1.2.2",
+      "name": "Script de Definición de Base de Datos (DDL)",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-25",
+      "endDate": "2027-01-17",
+      "durationDays": 24,
+      "parentCode": "WBS-1.2"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.2.M1",
+      "code": "WBS-1.2.M1",
+      "name": "Hito: Aprobación de la Arquitectura Base",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2027-01-17",
+      "endDate": "2027-01-17",
+      "durationDays": 1,
+      "parentCode": "WBS-1.2",
+      "isMilestoneGate": true
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.3",
+      "code": "WBS-1.3",
+      "name": "Construcción e Implementación",
+      "level": 2,
+      "type": "PHASE",
+      "startDate": "2027-01-18",
+      "endDate": "2027-02-28",
+      "durationDays": 42,
+      "parentCode": "WBS-1"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.3.1",
+      "code": "WBS-1.3.1",
+      "name": "Código Fuente Core del Sistema",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2027-01-18",
+      "endDate": "2027-02-28",
+      "durationDays": 42,
+      "parentCode": "WBS-1.3"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.3.2",
+      "code": "WBS-1.3.2",
+      "name": "Batería de Pruebas Unitarias Automatizadas",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2027-01-18",
+      "endDate": "2027-02-28",
+      "durationDays": 42,
+      "parentCode": "WBS-1.3"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.3.M1",
+      "code": "WBS-1.3.M1",
+      "name": "Hito: Congelamiento de Código para Pruebas (Code Freeze)",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2027-02-28",
+      "endDate": "2027-02-28",
+      "durationDays": 1,
+      "parentCode": "WBS-1.3",
+      "isMilestoneGate": true
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.4",
+      "code": "WBS-1.4",
+      "name": "Integración, Calidad y Certificación QA",
+      "level": 2,
+      "type": "PHASE",
+      "startDate": "2027-03-01",
+      "endDate": "2027-03-18",
+      "durationDays": 18,
+      "parentCode": "WBS-1"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.4.1",
+      "code": "WBS-1.4.1",
+      "name": "Plan de Pruebas Formal (IEEE 829)",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2027-03-01",
+      "endDate": "2027-03-18",
+      "durationDays": 18,
+      "parentCode": "WBS-1.4"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.4.2",
+      "code": "WBS-1.4.2",
+      "name": "Informe de Certificación de Pruebas QA",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2027-03-01",
+      "endDate": "2027-03-18",
+      "durationDays": 18,
+      "parentCode": "WBS-1.4"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.4.M1",
+      "code": "WBS-1.4.M1",
+      "name": "Hito: Certificado de Conformidad Técnica QA",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2027-03-18",
+      "endDate": "2027-03-18",
+      "durationDays": 1,
+      "parentCode": "WBS-1.4",
+      "isMilestoneGate": true
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.5",
+      "code": "WBS-1.5",
+      "name": "Despliegue y Aceptación Formal (UAT)",
+      "level": 2,
+      "type": "PHASE",
+      "startDate": "2027-03-19",
+      "endDate": "2027-03-30",
+      "durationDays": 12,
+      "parentCode": "WBS-1"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.5.1",
+      "code": "WBS-1.5.1",
+      "name": "Manual de Despliegue y Operación",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2027-03-19",
+      "endDate": "2027-03-30",
+      "durationDays": 12,
+      "parentCode": "WBS-1.5"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.5.2",
+      "code": "WBS-1.5.2",
+      "name": "Acta de Aceptación UAT Firmada",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2027-03-19",
+      "endDate": "2027-03-30",
+      "durationDays": 12,
+      "parentCode": "WBS-1.5"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-WBS-1.5.M1",
+      "code": "WBS-1.5.M1",
+      "name": "Hito: Acta de Aceptación Definitiva del Cliente",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2027-03-30",
+      "endDate": "2027-03-30",
+      "durationDays": 1,
+      "parentCode": "WBS-1.5",
+      "isMilestoneGate": true
+    }
+  ],
+  "phases": [
+    {
+      "id": "PRJ-EVD-CASCADA-FASE-01-REQ",
+      "phaseCode": "FASE-01-REQ",
+      "phaseName": "Requerimientos y Análisis del Negocio",
+      "description": "Captura y formalización del pliego completo de requerimientos funcionales y no funcionales.",
+      "relativeOrder": 1,
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-24",
+      "durationDays": 24,
+      "durationPercentage": 20,
+      "isConcurrent": false,
+      "dependencies": [],
+      "milestones": [
+        {
+          "id": "PRJ-EVD-CASCADA-M-REQ-GATE",
+          "milestoneCode": "M-REQ-GATE",
+          "milestoneName": "Aprobación Formal del SRS",
+          "description": "Revisión colegiada y congelamiento de la Especificación de Requerimientos de Software.",
+          "phaseCode": "FASE-01-REQ",
+          "targetDate": "2026-12-24",
+          "isFormalGate": true,
+          "requiredDeliverables": [
+            "DEL-SRS-01",
+            "DEL-TRACE-01"
+          ],
+          "dependencies": []
+        }
+      ],
+      "deliverables": [
+        {
+          "id": "PRJ-EVD-CASCADA-DEL-SRS-01",
+          "deliverableCode": "DEL-SRS-01",
+          "deliverableName": "Especificación de Requerimientos de Software (SRS)",
+          "description": "Documento formal de requerimientos según estándar IEEE 830.",
+          "phaseCode": "FASE-01-REQ",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/srs/SRS_OFICIAL.md",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2026-12-24",
+          "responsibleRole": "BUSINESS_ANALYST",
+          "raci": {
+            "accountable": "PROJECT_MANAGER",
+            "responsible": [
+              "BUSINESS_ANALYST"
+            ],
+            "consulted": [
+              "SOFTWARE_ARCHITECT"
+            ],
+            "informed": []
+          }
+        },
+        {
+          "id": "PRJ-EVD-CASCADA-DEL-TRACE-01",
+          "deliverableCode": "DEL-TRACE-01",
+          "deliverableName": "Matriz de Trazabilidad de Requerimientos",
+          "description": "Mapeo bidireccional entre requerimientos de usuario y casos de uso.",
+          "phaseCode": "FASE-01-REQ",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/srs/MATRIZ_TRAZABILIDAD.md",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2026-12-24",
+          "responsibleRole": "BUSINESS_ANALYST",
+          "raci": {
+            "accountable": "PROJECT_MANAGER",
+            "responsible": [
+              "BUSINESS_ANALYST"
+            ],
+            "consulted": [
+              "SOFTWARE_ARCHITECT"
+            ],
+            "informed": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-FASE-02-DIS",
+      "phaseCode": "FASE-02-DIS",
+      "phaseName": "Diseño y Arquitectura del Sistema",
+      "description": "Elaboración del diseño arquitectónico, diagramas de componentes y modelo de datos.",
+      "relativeOrder": 2,
+      "startDate": "2026-12-25",
+      "endDate": "2027-01-17",
+      "durationDays": 24,
+      "durationPercentage": 20,
+      "isConcurrent": false,
+      "dependencies": [
+        "FASE-01-REQ"
+      ],
+      "milestones": [
+        {
+          "id": "PRJ-EVD-CASCADA-M-ARCH-GATE",
+          "milestoneCode": "M-ARCH-GATE",
+          "milestoneName": "Aprobación de la Arquitectura Base",
+          "description": "Visto bueno del Arquitecto y CCB para iniciar la construcción.",
+          "phaseCode": "FASE-02-DIS",
+          "targetDate": "2027-01-17",
+          "isFormalGate": true,
+          "requiredDeliverables": [
+            "DEL-SAD-01",
+            "DEL-DB-DDL"
+          ],
+          "dependencies": []
+        }
+      ],
+      "deliverables": [
+        {
+          "id": "PRJ-EVD-CASCADA-DEL-SAD-01",
+          "deliverableCode": "DEL-SAD-01",
+          "deliverableName": "Documento de Arquitectura de Software (SAD)",
+          "description": "Vista lógica, de procesos y despliegue del sistema.",
+          "phaseCode": "FASE-02-DIS",
+          "candidateEcsType": "DISENO",
+          "suggestedPath": "docs/arquitectura/SAD_ARQUITECTURA.md",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-01-17",
+          "responsibleRole": "SOFTWARE_ARCHITECT",
+          "raci": {
+            "accountable": "PROJECT_MANAGER",
+            "responsible": [
+              "SOFTWARE_ARCHITECT"
+            ],
+            "consulted": [
+              "SOFTWARE_ARCHITECT"
+            ],
+            "informed": []
+          }
+        },
+        {
+          "id": "PRJ-EVD-CASCADA-DEL-DB-DDL",
+          "deliverableCode": "DEL-DB-DDL",
+          "deliverableName": "Script de Definición de Base de Datos (DDL)",
+          "description": "Esquema relacional físico y tablas iniciales.",
+          "phaseCode": "FASE-02-DIS",
+          "candidateEcsType": "SCRIPT_BD",
+          "suggestedPath": "backend/src/database/schema.sql",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-01-17",
+          "responsibleRole": "LEAD_DEVELOPER",
+          "raci": {
+            "accountable": "PROJECT_MANAGER",
+            "responsible": [
+              "LEAD_DEVELOPER",
+              "SCM_LIBRARIAN"
+            ],
+            "consulted": [
+              "SOFTWARE_ARCHITECT"
+            ],
+            "informed": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-FASE-03-IMP",
+      "phaseCode": "FASE-03-IMP",
+      "phaseName": "Construcción e Implementación",
+      "description": "Desarrollo de módulos funcionales en la biblioteca de trabajo y pruebas unitarias.",
+      "relativeOrder": 3,
+      "startDate": "2027-01-18",
+      "endDate": "2027-02-28",
+      "durationDays": 42,
+      "durationPercentage": 35,
+      "isConcurrent": false,
+      "dependencies": [
+        "FASE-02-DIS"
+      ],
+      "milestones": [
+        {
+          "id": "PRJ-EVD-CASCADA-M-CODE-FREEZE",
+          "milestoneCode": "M-CODE-FREEZE",
+          "milestoneName": "Congelamiento de Código para Pruebas (Code Freeze)",
+          "description": "Cierre de la rama de desarrollo para someter el build a pruebas formales QA.",
+          "phaseCode": "FASE-03-IMP",
+          "targetDate": "2027-02-28",
+          "isFormalGate": true,
+          "requiredDeliverables": [
+            "DEL-SRC-CORE",
+            "DEL-UNIT-TESTS"
+          ],
+          "dependencies": []
+        }
+      ],
+      "deliverables": [
+        {
+          "id": "PRJ-EVD-CASCADA-DEL-SRC-CORE",
+          "deliverableCode": "DEL-SRC-CORE",
+          "deliverableName": "Código Fuente Core del Sistema",
+          "description": "Módulos backend y frontend construidos.",
+          "phaseCode": "FASE-03-IMP",
+          "candidateEcsType": "CODIGO_FUENTE",
+          "suggestedPath": "src/",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-02-28",
+          "responsibleRole": "LEAD_DEVELOPER",
+          "raci": {
+            "accountable": "PROJECT_MANAGER",
+            "responsible": [
+              "LEAD_DEVELOPER",
+              "SCM_LIBRARIAN"
+            ],
+            "consulted": [
+              "SOFTWARE_ARCHITECT"
+            ],
+            "informed": []
+          }
+        },
+        {
+          "id": "PRJ-EVD-CASCADA-DEL-UNIT-TESTS",
+          "deliverableCode": "DEL-UNIT-TESTS",
+          "deliverableName": "Batería de Pruebas Unitarias Automatizadas",
+          "description": "Suites de prueba unitaria con cobertura mínima garantizada.",
+          "phaseCode": "FASE-03-IMP",
+          "candidateEcsType": "CODIGO_FUENTE",
+          "suggestedPath": "test/",
+          "isBaselineItem": false,
+          "estimatedDueDate": "2027-02-28",
+          "responsibleRole": "LEAD_DEVELOPER",
+          "raci": {
+            "accountable": "PROJECT_MANAGER",
+            "responsible": [
+              "LEAD_DEVELOPER",
+              "SCM_LIBRARIAN"
+            ],
+            "consulted": [
+              "SOFTWARE_ARCHITECT"
+            ],
+            "informed": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-FASE-04-PRU",
+      "phaseCode": "FASE-04-PRU",
+      "phaseName": "Integración, Calidad y Certificación QA",
+      "description": "Ejecución rigurosa de pruebas funcionales, de rendimiento y verificación de conformidad.",
+      "relativeOrder": 4,
+      "startDate": "2027-03-01",
+      "endDate": "2027-03-18",
+      "durationDays": 18,
+      "durationPercentage": 15,
+      "isConcurrent": false,
+      "dependencies": [
+        "FASE-03-IMP"
+      ],
+      "milestones": [
+        {
+          "id": "PRJ-EVD-CASCADA-M-QA-PASS",
+          "milestoneCode": "M-QA-PASS",
+          "milestoneName": "Certificado de Conformidad Técnica QA",
+          "description": "Aprobación sin discrepancias críticas antes de pasar a aceptación.",
+          "phaseCode": "FASE-04-PRU",
+          "targetDate": "2027-03-18",
+          "isFormalGate": true,
+          "requiredDeliverables": [
+            "DEL-QA-CERT"
+          ],
+          "dependencies": []
+        }
+      ],
+      "deliverables": [
+        {
+          "id": "PRJ-EVD-CASCADA-DEL-QA-PLAN",
+          "deliverableCode": "DEL-QA-PLAN",
+          "deliverableName": "Plan de Pruebas Formal (IEEE 829)",
+          "description": "Estrategia y matrices de prueba técnica.",
+          "phaseCode": "FASE-04-PRU",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/qa/PLAN_PRUEBAS.md",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-03-18",
+          "responsibleRole": "QA_ENGINEER",
+          "raci": {
+            "accountable": "PROJECT_MANAGER",
+            "responsible": [
+              "QA_ENGINEER"
+            ],
+            "consulted": [
+              "SOFTWARE_ARCHITECT"
+            ],
+            "informed": []
+          }
+        },
+        {
+          "id": "PRJ-EVD-CASCADA-DEL-QA-CERT",
+          "deliverableCode": "DEL-QA-CERT",
+          "deliverableName": "Informe de Certificación de Pruebas QA",
+          "description": "Evidencia de ejecución de casos de prueba y dictamen.",
+          "phaseCode": "FASE-04-PRU",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/qa/INFORME_CERTIFICACION_QA.md",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-03-18",
+          "responsibleRole": "QA_ENGINEER",
+          "raci": {
+            "accountable": "PROJECT_MANAGER",
+            "responsible": [
+              "QA_ENGINEER"
+            ],
+            "consulted": [
+              "SOFTWARE_ARCHITECT"
+            ],
+            "informed": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-FASE-05-DES",
+      "phaseCode": "FASE-05-DES",
+      "phaseName": "Despliegue y Aceptación Formal (UAT)",
+      "description": "Puesta en producción controlada y firma del acta de recepción formal con el cliente.",
+      "relativeOrder": 5,
+      "startDate": "2027-03-19",
+      "endDate": "2027-03-30",
+      "durationDays": 12,
+      "durationPercentage": 10,
+      "isConcurrent": false,
+      "dependencies": [
+        "FASE-04-PRU"
+      ],
+      "milestones": [
+        {
+          "id": "PRJ-EVD-CASCADA-M-UAT-SIGN",
+          "milestoneCode": "M-UAT-SIGN",
+          "milestoneName": "Acta de Aceptación Definitiva del Cliente",
+          "description": "Cierre del proyecto y entrega de la línea base operativa.",
+          "phaseCode": "FASE-05-DES",
+          "targetDate": "2027-03-30",
+          "isFormalGate": true,
+          "requiredDeliverables": [
+            "DEL-UAT-ACTA"
+          ],
+          "dependencies": []
+        }
+      ],
+      "deliverables": [
+        {
+          "id": "PRJ-EVD-CASCADA-DEL-MAN-DEPLOY",
+          "deliverableCode": "DEL-MAN-DEPLOY",
+          "deliverableName": "Manual de Despliegue y Operación",
+          "description": "Instrucciones paso a paso para la puesta en marcha.",
+          "phaseCode": "FASE-05-DES",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/despliegue/MANUAL_DESPLIEGUE.md",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-03-30",
+          "responsibleRole": "BUSINESS_ANALYST",
+          "raci": {
+            "accountable": "PROJECT_MANAGER",
+            "responsible": [
+              "BUSINESS_ANALYST",
+              "SOFTWARE_ARCHITECT",
+              "LEAD_DEVELOPER",
+              "QA_ENGINEER",
+              "SCM_LIBRARIAN"
+            ],
+            "consulted": [
+              "SOFTWARE_ARCHITECT"
+            ],
+            "informed": []
+          }
+        },
+        {
+          "id": "PRJ-EVD-CASCADA-DEL-UAT-ACTA",
+          "deliverableCode": "DEL-UAT-ACTA",
+          "deliverableName": "Acta de Aceptación UAT Firmada",
+          "description": "Documento formal de conformidad firmado por el destinatario.",
+          "phaseCode": "FASE-05-DES",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/uat/ACTA_ACEPTACION.md",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-03-30",
+          "responsibleRole": "BUSINESS_ANALYST",
+          "raci": {
+            "accountable": "PROJECT_MANAGER",
+            "responsible": [
+              "BUSINESS_ANALYST",
+              "SOFTWARE_ARCHITECT",
+              "LEAD_DEVELOPER",
+              "QA_ENGINEER",
+              "SCM_LIBRARIAN"
+            ],
+            "consulted": [
+              "SOFTWARE_ARCHITECT"
+            ],
+            "informed": []
+          }
+        }
+      ]
+    }
+  ],
+  "milestones": [
+    {
+      "id": "PRJ-EVD-CASCADA-M-REQ-GATE",
+      "milestoneCode": "M-REQ-GATE",
+      "milestoneName": "Aprobación Formal del SRS",
+      "description": "Revisión colegiada y congelamiento de la Especificación de Requerimientos de Software.",
+      "phaseCode": "FASE-01-REQ",
+      "targetDate": "2026-12-24",
+      "isFormalGate": true,
+      "requiredDeliverables": [
+        "DEL-SRS-01",
+        "DEL-TRACE-01"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-M-ARCH-GATE",
+      "milestoneCode": "M-ARCH-GATE",
+      "milestoneName": "Aprobación de la Arquitectura Base",
+      "description": "Visto bueno del Arquitecto y CCB para iniciar la construcción.",
+      "phaseCode": "FASE-02-DIS",
+      "targetDate": "2027-01-17",
+      "isFormalGate": true,
+      "requiredDeliverables": [
+        "DEL-SAD-01",
+        "DEL-DB-DDL"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-M-CODE-FREEZE",
+      "milestoneCode": "M-CODE-FREEZE",
+      "milestoneName": "Congelamiento de Código para Pruebas (Code Freeze)",
+      "description": "Cierre de la rama de desarrollo para someter el build a pruebas formales QA.",
+      "phaseCode": "FASE-03-IMP",
+      "targetDate": "2027-02-28",
+      "isFormalGate": true,
+      "requiredDeliverables": [
+        "DEL-SRC-CORE",
+        "DEL-UNIT-TESTS"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-M-QA-PASS",
+      "milestoneCode": "M-QA-PASS",
+      "milestoneName": "Certificado de Conformidad Técnica QA",
+      "description": "Aprobación sin discrepancias críticas antes de pasar a aceptación.",
+      "phaseCode": "FASE-04-PRU",
+      "targetDate": "2027-03-18",
+      "isFormalGate": true,
+      "requiredDeliverables": [
+        "DEL-QA-CERT"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-M-UAT-SIGN",
+      "milestoneCode": "M-UAT-SIGN",
+      "milestoneName": "Acta de Aceptación Definitiva del Cliente",
+      "description": "Cierre del proyecto y entrega de la línea base operativa.",
+      "phaseCode": "FASE-05-DES",
+      "targetDate": "2027-03-30",
+      "isFormalGate": true,
+      "requiredDeliverables": [
+        "DEL-UAT-ACTA"
+      ],
+      "dependencies": []
+    }
+  ],
+  "deliverables": [
+    {
+      "id": "PRJ-EVD-CASCADA-DEL-SRS-01",
+      "deliverableCode": "DEL-SRS-01",
+      "deliverableName": "Especificación de Requerimientos de Software (SRS)",
+      "description": "Documento formal de requerimientos según estándar IEEE 830.",
+      "phaseCode": "FASE-01-REQ",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/srs/SRS_OFICIAL.md",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2026-12-24",
+      "responsibleRole": "BUSINESS_ANALYST",
+      "raci": {
+        "accountable": "PROJECT_MANAGER",
+        "responsible": [
+          "BUSINESS_ANALYST"
+        ],
+        "consulted": [
+          "SOFTWARE_ARCHITECT"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-DEL-TRACE-01",
+      "deliverableCode": "DEL-TRACE-01",
+      "deliverableName": "Matriz de Trazabilidad de Requerimientos",
+      "description": "Mapeo bidireccional entre requerimientos de usuario y casos de uso.",
+      "phaseCode": "FASE-01-REQ",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/srs/MATRIZ_TRAZABILIDAD.md",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2026-12-24",
+      "responsibleRole": "BUSINESS_ANALYST",
+      "raci": {
+        "accountable": "PROJECT_MANAGER",
+        "responsible": [
+          "BUSINESS_ANALYST"
+        ],
+        "consulted": [
+          "SOFTWARE_ARCHITECT"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-DEL-SAD-01",
+      "deliverableCode": "DEL-SAD-01",
+      "deliverableName": "Documento de Arquitectura de Software (SAD)",
+      "description": "Vista lógica, de procesos y despliegue del sistema.",
+      "phaseCode": "FASE-02-DIS",
+      "candidateEcsType": "DISENO",
+      "suggestedPath": "docs/arquitectura/SAD_ARQUITECTURA.md",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-01-17",
+      "responsibleRole": "SOFTWARE_ARCHITECT",
+      "raci": {
+        "accountable": "PROJECT_MANAGER",
+        "responsible": [
+          "SOFTWARE_ARCHITECT"
+        ],
+        "consulted": [
+          "SOFTWARE_ARCHITECT"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-DEL-DB-DDL",
+      "deliverableCode": "DEL-DB-DDL",
+      "deliverableName": "Script de Definición de Base de Datos (DDL)",
+      "description": "Esquema relacional físico y tablas iniciales.",
+      "phaseCode": "FASE-02-DIS",
+      "candidateEcsType": "SCRIPT_BD",
+      "suggestedPath": "backend/src/database/schema.sql",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-01-17",
+      "responsibleRole": "LEAD_DEVELOPER",
+      "raci": {
+        "accountable": "PROJECT_MANAGER",
+        "responsible": [
+          "LEAD_DEVELOPER",
+          "SCM_LIBRARIAN"
+        ],
+        "consulted": [
+          "SOFTWARE_ARCHITECT"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-DEL-SRC-CORE",
+      "deliverableCode": "DEL-SRC-CORE",
+      "deliverableName": "Código Fuente Core del Sistema",
+      "description": "Módulos backend y frontend construidos.",
+      "phaseCode": "FASE-03-IMP",
+      "candidateEcsType": "CODIGO_FUENTE",
+      "suggestedPath": "src/",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-02-28",
+      "responsibleRole": "LEAD_DEVELOPER",
+      "raci": {
+        "accountable": "PROJECT_MANAGER",
+        "responsible": [
+          "LEAD_DEVELOPER",
+          "SCM_LIBRARIAN"
+        ],
+        "consulted": [
+          "SOFTWARE_ARCHITECT"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-DEL-UNIT-TESTS",
+      "deliverableCode": "DEL-UNIT-TESTS",
+      "deliverableName": "Batería de Pruebas Unitarias Automatizadas",
+      "description": "Suites de prueba unitaria con cobertura mínima garantizada.",
+      "phaseCode": "FASE-03-IMP",
+      "candidateEcsType": "CODIGO_FUENTE",
+      "suggestedPath": "test/",
+      "isBaselineItem": false,
+      "estimatedDueDate": "2027-02-28",
+      "responsibleRole": "LEAD_DEVELOPER",
+      "raci": {
+        "accountable": "PROJECT_MANAGER",
+        "responsible": [
+          "LEAD_DEVELOPER",
+          "SCM_LIBRARIAN"
+        ],
+        "consulted": [
+          "SOFTWARE_ARCHITECT"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-DEL-QA-PLAN",
+      "deliverableCode": "DEL-QA-PLAN",
+      "deliverableName": "Plan de Pruebas Formal (IEEE 829)",
+      "description": "Estrategia y matrices de prueba técnica.",
+      "phaseCode": "FASE-04-PRU",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/qa/PLAN_PRUEBAS.md",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-03-18",
+      "responsibleRole": "QA_ENGINEER",
+      "raci": {
+        "accountable": "PROJECT_MANAGER",
+        "responsible": [
+          "QA_ENGINEER"
+        ],
+        "consulted": [
+          "SOFTWARE_ARCHITECT"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-DEL-QA-CERT",
+      "deliverableCode": "DEL-QA-CERT",
+      "deliverableName": "Informe de Certificación de Pruebas QA",
+      "description": "Evidencia de ejecución de casos de prueba y dictamen.",
+      "phaseCode": "FASE-04-PRU",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/qa/INFORME_CERTIFICACION_QA.md",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-03-18",
+      "responsibleRole": "QA_ENGINEER",
+      "raci": {
+        "accountable": "PROJECT_MANAGER",
+        "responsible": [
+          "QA_ENGINEER"
+        ],
+        "consulted": [
+          "SOFTWARE_ARCHITECT"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-DEL-MAN-DEPLOY",
+      "deliverableCode": "DEL-MAN-DEPLOY",
+      "deliverableName": "Manual de Despliegue y Operación",
+      "description": "Instrucciones paso a paso para la puesta en marcha.",
+      "phaseCode": "FASE-05-DES",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/despliegue/MANUAL_DESPLIEGUE.md",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-03-30",
+      "responsibleRole": "BUSINESS_ANALYST",
+      "raci": {
+        "accountable": "PROJECT_MANAGER",
+        "responsible": [
+          "BUSINESS_ANALYST",
+          "SOFTWARE_ARCHITECT",
+          "LEAD_DEVELOPER",
+          "QA_ENGINEER",
+          "SCM_LIBRARIAN"
+        ],
+        "consulted": [
+          "SOFTWARE_ARCHITECT"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-DEL-UAT-ACTA",
+      "deliverableCode": "DEL-UAT-ACTA",
+      "deliverableName": "Acta de Aceptación UAT Firmada",
+      "description": "Documento formal de conformidad firmado por el destinatario.",
+      "phaseCode": "FASE-05-DES",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/uat/ACTA_ACEPTACION.md",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-03-30",
+      "responsibleRole": "BUSINESS_ANALYST",
+      "raci": {
+        "accountable": "PROJECT_MANAGER",
+        "responsible": [
+          "BUSINESS_ANALYST",
+          "SOFTWARE_ARCHITECT",
+          "LEAD_DEVELOPER",
+          "QA_ENGINEER",
+          "SCM_LIBRARIAN"
+        ],
+        "consulted": [
+          "SOFTWARE_ARCHITECT"
+        ],
+        "informed": []
+      }
+    }
+  ],
+  "suggestedEcs": [
+    {
+      "id": "PRJ-EVD-CASCADA-ECS-SRS",
+      "ecsCode": "PRJ-EVD-CASCADA-ECS-SRS",
+      "name": "Especificación de Requerimientos de Software",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/srs/SRS_OFICIAL.md",
+      "description": "Línea base de requerimientos contractuales.",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-ECS-SAD",
+      "ecsCode": "PRJ-EVD-CASCADA-ECS-SAD",
+      "name": "Arquitectura de Software y Modelado C4",
+      "type": "DISENO",
+      "defaultPath": "docs/arquitectura/SAD_ARQUITECTURA.md",
+      "description": "Diseño estructural del sistema.",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-ECS-BACKEND",
+      "ecsCode": "PRJ-EVD-CASCADA-ECS-BACKEND",
+      "name": "Módulo Central Backend",
+      "type": "CODIGO_FUENTE",
+      "defaultPath": "backend/src/",
+      "description": "Lógica de negocio y persistencia.",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-ECS-DEL-TRACE-01",
+      "ecsCode": "PRJ-EVD-CASCADA-ECS-DEL-TRACE-01",
+      "name": "Matriz de Trazabilidad de Requerimientos",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/srs/MATRIZ_TRAZABILIDAD.md",
+      "description": "Mapeo bidireccional entre requerimientos de usuario y casos de uso.",
+      "originDeliverableCode": "DEL-TRACE-01",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-ECS-DEL-DB-DDL",
+      "ecsCode": "PRJ-EVD-CASCADA-ECS-DEL-DB-DDL",
+      "name": "Script de Definición de Base de Datos (DDL)",
+      "type": "SCRIPT_BD",
+      "defaultPath": "backend/src/database/schema.sql",
+      "description": "Esquema relacional físico y tablas iniciales.",
+      "originDeliverableCode": "DEL-DB-DDL",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-ECS-DEL-SRC-CORE",
+      "ecsCode": "PRJ-EVD-CASCADA-ECS-DEL-SRC-CORE",
+      "name": "Código Fuente Core del Sistema",
+      "type": "CODIGO_FUENTE",
+      "defaultPath": "src/",
+      "description": "Módulos backend y frontend construidos.",
+      "originDeliverableCode": "DEL-SRC-CORE",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-ECS-DEL-UNIT-TESTS",
+      "ecsCode": "PRJ-EVD-CASCADA-ECS-DEL-UNIT-TESTS",
+      "name": "Batería de Pruebas Unitarias Automatizadas",
+      "type": "CODIGO_FUENTE",
+      "defaultPath": "test/",
+      "description": "Suites de prueba unitaria con cobertura mínima garantizada.",
+      "originDeliverableCode": "DEL-UNIT-TESTS",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-ECS-DEL-QA-PLAN",
+      "ecsCode": "PRJ-EVD-CASCADA-ECS-DEL-QA-PLAN",
+      "name": "Plan de Pruebas Formal (IEEE 829)",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/qa/PLAN_PRUEBAS.md",
+      "description": "Estrategia y matrices de prueba técnica.",
+      "originDeliverableCode": "DEL-QA-PLAN",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-ECS-DEL-QA-CERT",
+      "ecsCode": "PRJ-EVD-CASCADA-ECS-DEL-QA-CERT",
+      "name": "Informe de Certificación de Pruebas QA",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/qa/INFORME_CERTIFICACION_QA.md",
+      "description": "Evidencia de ejecución de casos de prueba y dictamen.",
+      "originDeliverableCode": "DEL-QA-CERT",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-ECS-DEL-MAN-DEPLOY",
+      "ecsCode": "PRJ-EVD-CASCADA-ECS-DEL-MAN-DEPLOY",
+      "name": "Manual de Despliegue y Operación",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/despliegue/MANUAL_DESPLIEGUE.md",
+      "description": "Instrucciones paso a paso para la puesta en marcha.",
+      "originDeliverableCode": "DEL-MAN-DEPLOY",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-CASCADA-ECS-DEL-UAT-ACTA",
+      "ecsCode": "PRJ-EVD-CASCADA-ECS-DEL-UAT-ACTA",
+      "name": "Acta de Aceptación UAT Firmada",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/uat/ACTA_ACEPTACION.md",
+      "description": "Documento formal de conformidad firmado por el destinatario.",
+      "originDeliverableCode": "DEL-UAT-ACTA",
+      "initialStatus": "PROPOSED"
+    }
+  ],
+  "roles": [
+    {
+      "roleIdentifier": "PROJECT_MANAGER",
+      "roleName": "Jefe de Proyecto",
+      "description": "Lidera la planificación, cronograma, cumplimiento y aprobación de hitos contractuales.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-09",
+      "canBeShared": false,
+      "raciDefault": "ACCOUNTABLE"
+    },
+    {
+      "roleIdentifier": "BUSINESS_ANALYST",
+      "roleName": "Analista de Requerimientos",
+      "description": "Levanta, documenta y formaliza el pliego de requerimientos y especificaciones SRS.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-02",
+      "canBeShared": true,
+      "raciDefault": "RESPONSIBLE"
+    },
+    {
+      "roleIdentifier": "SOFTWARE_ARCHITECT",
+      "roleName": "Arquitecto de Software",
+      "description": "Define la arquitectura del sistema, especificación técnica y evaluación de impacto de cambios.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-03",
+      "canBeShared": false,
+      "raciDefault": "RESPONSIBLE"
+    },
+    {
+      "roleIdentifier": "LEAD_DEVELOPER",
+      "roleName": "Líder Técnico de Desarrollo",
+      "description": "Supervisa la codificación e integración en la biblioteca de trabajo.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-06",
+      "canBeShared": false,
+      "raciDefault": "RESPONSIBLE"
+    },
+    {
+      "roleIdentifier": "QA_ENGINEER",
+      "roleName": "Responsable de Calidad y Pruebas",
+      "description": "Diseña y ejecuta el plan formal de pruebas y emite certificados de conformidad.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-07",
+      "canBeShared": true,
+      "raciDefault": "RESPONSIBLE"
+    },
+    {
+      "roleIdentifier": "SCM_LIBRARIAN",
+      "roleName": "Custodio SCM / Bibliotecario",
+      "description": "Custodia bibliotecas maestra y de respaldo, congela líneas base y administra locks.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-05",
+      "canBeShared": false,
+      "raciDefault": "RESPONSIBLE"
+    }
+  ],
+  "scmGovernance": {
+    "branchingStrategy": "GIT_FLOW",
+    "suggestedBranches": [
+      "main",
+      "develop",
+      "release/*",
+      "feature/*",
+      "hotfix/*"
+    ],
+    "requiresFormalCCB": true,
+    "baselineRules": [
+      {
+        "baselineAtMilestone": true,
+        "autoTagPattern": "v{major}.{minor}.{patch}-waterfall",
+        "strictLocking": true,
+        "requiresQaPassForRelease": true
+      }
+    ],
+    "suggestedDirectoryStructure": [
+      "docs/srs/",
+      "docs/arquitectura/",
+      "docs/qa/",
+      "docs/despliegue/",
+      "backend/src/",
+      "prototype/src/"
+    ]
+  },
+  "summary": {
+    "totalDays": 120,
+    "totalPhases": 5,
+    "totalMilestones": 5,
+    "totalDeliverables": 10,
+    "totalEcs": 11,
+    "formalGatesCount": 5
+  }
+}

@@ -243,8 +243,8 @@ Para soportar el MIMCP completo en H02-B sin alterar las 12 migraciones históri
 |---|---|---|:---:|
 | **MVP-H02-A** | Directorio, Ficha y Registro Inicial | API real `/projects`, `/projects/:id`, asistente `/projects/new` (Paso 1, estado `BORRADOR`), SoD `PU-09`, 14 pruebas certificadas. | ✅ **COMPLETADO** |
 | **MVP-H02-B1** | Motor y Catálogo Backend del MIMCP | Descompuesto en 5 microincrementos secuenciales (**B1.1** a **B1.5**). | 🔄 **EN EJECUCIÓN** |
-| — **B1.1** | *Contratos y Catálogo* | Esquemas tipados `MethodologyTemplateContract`, 5 plantillas prioritarias versionadas, desacople de roles metodológicos vs. SCM, validación de integridad. | 🟡 *Autorizado* |
-| — **B1.2** | *Motor de Generación* | Algoritmo determinista de cálculo de cronograma, fases, hitos, entregables y ECS sugeridos a partir de parámetros. | ⏳ *Pendiente* |
+| — **B1.1** | *Contratos y Catálogo* | Esquemas tipados `MethodologyTemplateContract`, 5 plantillas prioritarias versionadas, desacople de roles metodológicos vs. SCM, validación de integridad. | ✅ **COMPLETADO** |
+| — **B1.2** | *Motor de Generación* | Algoritmo determinista de cálculo de cronograma, fases, hitos, entregables y ECS sugeridos a partir de parámetros. | ✅ **COMPLETADO** |
 | — **B1.3** | *Persistencia y Migraciones* | Migración incremental `traceflow.methodology_template` y `project_methodology_snapshot` sin tocar migraciones históricas. | ⏳ *Pendiente* |
 | — **B1.4** | *Endpoints y Seguridad* | Endpoints `GET /methodologies`, `POST /projects/:id/methodology/preview`, `PUT /projects/:id/methodology` con guardas SoD `PU-09`. | ⏳ *Pendiente* |
 | — **B1.5** | *Certificación Integral* | Suites unitarias y físicas PostgreSQL 17 (:5433), pruebas de no regresión y dictamen de cierre H02-B1. | ⏳ *Pendiente* |

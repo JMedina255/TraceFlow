@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { AlertCircle, ArrowLeft, BookmarkCheck, FolderGit2 } from 'lucide-react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { AdminModal } from '../../components/common/AdminModal';
 import { authApi, methodologiesApi, projectsApi, TraceFlowApiError } from '../../services/api/apiClient';
 import type { ProjectRecord, ProjectSetupData } from '../../services/api/apiClient';
@@ -12,6 +12,7 @@ import { MethodologyCatalog } from './MethodologyCatalog';
 import { MethodologyParametersForm } from './MethodologyParametersForm';
 import { MethodologyPlanView } from './MethodologyPlanView';
 import { ProjectWizardSteps } from './ProjectWizardSteps';
+import { ProjectTeamDirectory } from './ProjectTeamDirectory';
 import {
   canEditMethodology, defaultForm, fieldsForModel, formFromSnapshot, makeMethodologyDraft, normalizeTemplate,
   planFromSnapshot, restoreMethodologyDraft, serializeParameters, shortTemplateName,
@@ -40,6 +41,10 @@ type LoadState = { kind: 'loading' | 'denied' | 'expired' | 'missing' }
 export function MethodologySetupView() {
   const { projectId } = useParams<{ projectId: string }>();
   const userId = useAuthStore(state => state.currentUser?.id);
+  const [search] = useSearchParams();
+  if (projectId && search.get('paso') === '2') {
+    return <ProjectTeamDirectory key={`${projectId}:${userId}`} projectId={projectId} wizard />;
+  }
   return <MethodologySetup key={`${projectId}:${userId}`} projectId={projectId ?? ''} />;
 }
 
@@ -380,13 +385,18 @@ function Workspace({ data, onRestricted }: { data: WorkspaceData; onRestricted: 
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
-      <Link to={`/projects/${encodeURIComponent(project.id)}`}
-        onClick={event => {
-          if (dirty && !window.confirm('Hay cambios sin guardar. ¿Volver a la ficha?')) event.preventDefault();
-        }}
-        className="inline-flex items-center gap-2 rounded-md text-sm font-medium text-gray-600 hover:text-indigo-800">
-        <ArrowLeft aria-hidden="true" className="size-4" /> Volver a la ficha
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link to={`/projects/${encodeURIComponent(project.id)}`}
+          onClick={event => {
+            if (dirty && !window.confirm('Hay cambios sin guardar. ¿Volver a la ficha?')) event.preventDefault();
+          }}
+          className="inline-flex items-center gap-2 rounded-md text-sm font-medium text-gray-600 hover:text-indigo-800">
+          <ArrowLeft aria-hidden="true" className="size-4" /> Volver a la ficha
+        </Link>
+        <Link to="?paso=2" onClick={event => {
+          if (dirty && !window.confirm('Hay cambios sin guardar. ¿Volver al equipo?')) event.preventDefault();
+        }} className={button}>Paso 2 · Equipo y roles</Link>
+      </div>
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-200 pb-4">
         <div className="flex items-start gap-3">
           <div className="grid size-11 shrink-0 place-items-center rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700">

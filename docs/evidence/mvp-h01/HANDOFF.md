@@ -1052,6 +1052,34 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Las comprobaciones HTTP de solo lectura devolvieron health, cinco plantillas MIMCP y planificación vacía en la ficha histórica consultada. [CURRENT_STATE.md](../../../CURRENT_STATE.md#h02-b33-r--migración-controlada-a-desarrollo-2026-12-01) recoge el inventario y la huella del respaldo.
 - **APTO PARA PUBLICACIÓN.** H02-B4 queda pendiente de instrucción expresa.
 
+## 37. H02-B4.1 — Directorio y selección de integrantes (2026-12-01)
+
+- Directorio de solo lectura en el Paso 2 y la ficha. La selección de candidatos se mantiene en memoria y las sugerencias MIMCP conservan su carácter metodológico.
+- Para reproducir las pruebas y [capturas sintéticas](../mvp-h02/h02-b4.1), usar `pwsh -File scripts/ops/operar.ps1 -Accion Certificar -Perfil B41 -Plan` y ejecutar con `-Autorizado` en la ventana aprobada.
+- Validación completada en H02-B4.1-R tras corregir el enlace accesible del selector `Perfil`: 3/3 pruebas físicas `B41` en `traceflow_cert` y Chromium (búsqueda, filtros, selección temporal, retiro, permisos, aislamiento y cero escrituras), 83 pruebas focalizadas de backend, 9 suites de frontend, lint y build aprobados.
+- **APTO PARA REVISIÓN VISUAL.** H02-B4.2 queda pendiente de aprobación.
+
+## 38. H02-B4.2 — Roles y responsabilidades del equipo (2026-12-01)
+
+- Configuración temporal en memoria para integrantes actuales y candidatos seleccionados (`ProjectTeamConfigurator.tsx`, `teamRoleConfig.ts`), con sugerencias MIMCP, vinculación a actividades y matriz RACI, validación RBAC/SoD, duplicidades y cobertura, preservación entre pestañas y avisos antes de descartar.
+- Funciona sin metodología confirmada y reserva persistencia, invitaciones y confirmación definitiva para H02-B4.3.
+- Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-b4.2), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B42` y `-Accion Certificar -Perfil B42 -Plan` (con `-Autorizado` en `traceflow_cert`).
+- **APTO PARA REVISIÓN VISUAL.** H02-B4.3 queda pendiente de aprobación.
+
+## 39. H02-B4.3 — Persistencia y confirmación del equipo (2026-12-01)
+
+- Migración incremental reversible `202612010002_mimcp_team_versions.sql` (`traceflow.project_team_revision`), persistencia/recuperación del borrador (`PATCH /setup/progress` `{ teamDraft }`) y confirmación transaccional (`PUT /setup/step-2` `{ teamConfirmation }`) con conciliación de roles activos e invitaciones H01 `PENDING` sin envío externo ni escalamiento.
+- Bloqueo de bypass en rutas históricas, control de concurrencia, rollback ante fallo de auditoría y revalidación de Paso 2 al cambiar metodología, planificación o permisos; soporte completo sin metodología (`NOT_EVALUABLE_NO_METHODOLOGY`).
+- Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-b4.3), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B43` y `-Accion Certificar -Perfil B43 -Plan` (con `-Autorizado` en `traceflow_cert`).
+- **APTO PARA H02-B5.** H02-B5 queda pendiente de autorización.
+
+## 40. H02-B4.3-R — Migración controlada a desarrollo (2026-12-01)
+
+- Completadas en `traceflow_cert` las comprobaciones DDL faltantes de `202612010002_mimcp_team_versions.sql` (rollback doble, reaplicación doble, 4 FK `RESTRICT`, 4 `CHECK`, `uq_team_one_draft`, inmutabilidad `UPDATE`/`DELETE` `23514` y privilegios mínimos de `traceflow_app`).
+- Tras respaldo privado ECO-02 verificado (256266 bytes, SHA-256 `b3d7540e3d47ae28e359a9ff41a89fc83603f450f31b9936a436700a91be701c`), se aplicó `202612010002_mimcp_team_versions.sql` en transacción única sobre `127.0.0.1:5433/traceflow_mvp_dev`. El contraste de las 37 tablas previas, ACL, permisos y `187` filas de `audit_log` coincidió íntegramente; `traceflow.project_team_revision` quedó vacía.
+- Las comprobaciones API de solo lectura verificaron `health` (`200`), catálogo (`5`), `setup` (`200`) y `team-directory` (`200`, `401` anónimo) sin escrituras ni alteración de auditoría. [CURRENT_STATE.md](../../../CURRENT_STATE.md#h02-b43-r--migración-controlada-a-desarrollo-2026-12-01) registra inventario y huella del respaldo.
+- **APTO PARA PUBLICACIÓN.** El inicio de H02-B5 requiere instrucción expresa.
+
 
 
 

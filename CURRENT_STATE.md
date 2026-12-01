@@ -157,3 +157,42 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - ECO-02 escaneó los siete commits de entrada desde `46a06d9`, con OCR de 19 capturas y cero hallazgos. El alcance de publicación incluye el commit documental de cierre.
 
 **APTO PARA PUBLICACIÓN.** El inicio de H02-B4 requiere instrucción expresa.
+
+## H02-B4.1 — Directorio y selección de integrantes (2026-12-01)
+
+- Modo STD sobre `c6893b7`. `origin/master` en `103a1cc` añade tres commits de fusión con el mismo árbol que `46a06d9`. Su árbol carece de las pantallas de H02-B2 y la persistencia de H02-B3, incluida `202612010001`. No hay cambios de contenido exclusivos de master que requieran adaptación.
+- El Paso 2 y la ficha consultan `GET /projects/:id/team-directory`. El responsable PU-09 puede revisar integrantes registrados, candidatos activos con perfiles operativos de la organización e invitaciones vigentes del proyecto. La selección múltiple y los retiros viven en memoria.
+- El directorio utiliza el cargo y los perfiles registrados, y las responsabilidades sugeridas del snapshot MIMCP. La API indica que el esquema carece de competencias individuales registradas.
+- Recuperación H02-B4.1-R: respaldados los 18 archivos en `..\backup-h02-b41-interrumpido-20261201-0610` y corregida la asociación `htmlFor`/`id` del filtro `Perfil` en `ProjectTeamDirectory.tsx`. ECO-02 `B41` aprobó 3/3 pruebas físicas en `traceflow_cert` y Chromium (búsqueda, filtros, selección temporal, retiro de candidatos, permisos, aislamiento y cero escrituras). Pasaron 83 pruebas focalizadas de backend, 9 suites de frontend, lint y build de backend y frontend (con los 2 avisos preexistentes de hooks y tamaño de bundle).
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-b4.1) del Paso 2, las invitaciones y los integrantes de la ficha.
+
+**APTO PARA REVISIÓN VISUAL.** H02-B4.2 queda pendiente de aprobación.
+
+## H02-B4.2 — Roles y responsabilidades del equipo (2026-12-01)
+
+- Modo STD sobre `cf61bb3`. El configurador temporal (`Roles y RACI`) en el Paso 2 y la ficha permite proponer roles de proyecto (`PU-01..PU-07`), funciones, responsabilidades metodológicas, actividades y vínculos RACI en memoria, sin persistir asignaciones, enviar invitaciones ni conceder perfiles globales.
+- `GET /projects/:id/team-directory` entrega de solo lectura el snapshot vigente (`methodology`, `responsibilities`, `deliverables`, `activities`). Permite configurar el equipo sin metodología confirmada y muestra sugerencias MIMCP cuando está disponible.
+- Valida perfiles elegibles (`PU-01..PU-07` efectivos), duplicidades (roles, responsabilidades únicas `canBeShared: false`, múltiples `A` en RACI), cobertura pendiente y segregación de funciones (`PU-06`/`PU-07`, `PU-01` vs `PU-02..PU-04`, `PU-05`/`PU-06`, `PU-08`). Preserva la selección entre pestañas internas y advierte antes de descartar cambios.
+- ECO-02 `Validar -Perfil B42` (3/3 pruebas unitarias de reglas y 8/8 de navegación) y `Certificar -Perfil B42` (`3/3` en `traceflow_cert` y Chromium sin escrituras ni concesión de privilegios), más 83 pruebas focalizadas de backend, 9 suites de frontend, lint y build aprobados.
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-b4.2) de sugerencias RACI, validación SoD/pendientes y equipo sin metodología.
+
+**APTO PARA REVISIÓN VISUAL.** H02-B4.3 queda pendiente de aprobación.
+
+## H02-B4.3 — Persistencia y confirmación del equipo (2026-12-01)
+
+- Migración incremental y reversible (`202612010002_mimcp_team_versions.sql` / rollback) para `traceflow.project_team_revision`, vinculada a `snapshot_id` y `planning_revision_id`, borrador único parcial, trigger inmutable para revisiones confirmadas y privilegios mínimos (`SELECT`, `INSERT`, `UPDATE`).
+- Borrador (`PATCH /projects/:id/setup/progress` `{ teamDraft }`), recuperación (`GET /setup` y `GET /team-directory`) y confirmación transaccional (`PUT /projects/:id/setup/step-2` `{ teamConfirmation }`) con auditoría SHA-256 (`PROJECT_TEAM_DRAFT_SAVED`, `PROJECT_TEAM_CONFIRMED`), idempotencia, bloqueo `FOR UPDATE`, conciliación de `project_team_role` + `user_project_assignment` e invitaciones H01 `PENDING` sin envío real ni concesión de perfiles.
+- Validador backend (`validate-team.ts`) para perfiles efectivos (`PU-01..PU-07`), responsabilidad `PU-09`, SoD, duplicidades, referencias, cobertura pendiente vs no evaluable sin metodología, bloqueo de bypass en rutas históricas y revalidación ante cambios de metodología, planificación o permisos.
+- ECO-02 `Validar -Perfil B43` (`4/4` y `8/8`) y `Certificar -Perfil B43 -Autorizado` (`4/4` en `traceflow_cert` PG 17 y Chromium), más `5` archivos / `83` pruebas focalizadas de backend, batería de frontend, lint y build aprobados.
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-b4.3) de borrador recuperado, confirmación Paso 2 y vista confirmada en ficha.
+
+**APTO PARA H02-B5.** H02-B4 queda certificado sin activar proyectos, sin push ni merge.
+
+## H02-B4.3-R — Migración controlada a desarrollo (2026-12-01)
+
+- Cierre controlado sobre `04498f0`. En `traceflow_cert` se completaron sin repetir H02-B4.3 las comprobaciones DDL faltantes de `202612010002_mimcp_team_versions.sql`: rollback doble (`project_planning_revision` intacta), reaplicación doble, 4 FK `ON DELETE RESTRICT`, 4 `CHECK`, índice parcial `uq_team_one_draft`, inmutabilidad de filas confirmadas ante `UPDATE` y `DELETE` (`23514`) y privilegios mínimos de `traceflow_app` (`SELECT`, `INSERT`, `UPDATE`; denegados `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER`).
+- Con autorización expresa, ECO-02 generó y verificó un respaldo privado de 256266 bytes (`pg_restore --list`, lectura completa y SHA-256 `b3d7540e3d47ae28e359a9ff41a89fc83603f450f31b9936a436700a91be701c`) y se aplicó exclusivamente `202612010002_mimcp_team_versions.sql` en una transacción sobre PostgreSQL 17.12 en `127.0.0.1:5433/traceflow_mvp_dev`.
+- Las huellas SHA-256 y ACL de las 37 tablas previas y 20 funciones históricas coincidieron antes y después (`5` proyectos, `20` usuarios, `36` asignaciones de rol, `12` membresías, `13` `user_project_assignment`, `0` `project_team_role`, `0` invitaciones y `187` filas en `audit_log` con cadena intacta). `traceflow.project_team_revision` quedó vacía con 4 FK `RESTRICT`, `uq_team_one_draft`, `trg_preserve_confirmed_team` y permisos mínimos para `traceflow_app`.
+- Una instancia efímera de NestJS en loopback con PostgreSQL en solo lectura (`default_transaction_read_only=on`) confirmó HTTP `200` en `health`, `methodologies` (`5`), `setup` y `team-directory` (`PRJ-H02A-OI44A`, `teamConfig` vacío), rechazo `401` anónimo y `187` eventos de auditoría sin cambios.
+
+**APTO PARA PUBLICACIÓN.** H02-B5 queda pendiente de instrucción expresa (sin push ni merge).

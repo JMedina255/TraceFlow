@@ -2,6 +2,7 @@ import { Injectable, Inject } from '@nestjs/common';
 import pg from 'pg';
 import { DatabaseService } from '../../database/database.service.js';
 import type { PlacedActivity } from './planning/shared/schedule.js';
+import type { PersistedTeamConfig, TeamRevalidationStatus } from './team/validate-team.js';
 
 export interface ProjectTeamRoleEntity {
   id: string;
@@ -118,7 +119,31 @@ export interface PlanningState {
   confirmed: PlanningRevision | null;
 }
 
+export interface TeamRevision {
+  id: string;
+  projectId: string;
+  snapshotId: string | null;
+  planningRevisionId: string | null;
+  baseVersion: number;
+  version: number | null;
+  config: PersistedTeamConfig;
+  contentHash: string;
+  actorId: string;
+  updatedAt: string;
+}
+
+export interface TeamConfigurationState {
+  snapshotId: string | null;
+  planningRevisionId: string | null;
+  draft: TeamRevision | null;
+  confirmed: TeamRevision | null;
+  revalidation: TeamRevalidationStatus;
+}
+
 const planningColumns = `id, snapshot_id AS "snapshotId", base_version AS "baseVersion", version, activities,
+  content_hash AS "contentHash", actor_id AS "actorId", updated_at AS "updatedAt"`;
+const teamRevisionColumns = `id, project_id AS "projectId", snapshot_id AS "snapshotId",
+  planning_revision_id AS "planningRevisionId", base_version AS "baseVersion", version, config,
   content_hash AS "contentHash", actor_id AS "actorId", updated_at AS "updatedAt"`;
 
 export const CANONICAL_APP_ROLES = [
@@ -839,6 +864,74 @@ export class ProjectPlanningRepository {
       `UPDATE traceflow.project_setup
        SET methodology_completed = false, wizard_step = CASE WHEN wizard_step = 4 THEN 3 ELSE wizard_step END, updated_at = now()
        WHERE project_id = $1 AND methodology_completed`, [projectId],
+    );
+  }
+
+  async hasTeamRevisions(client?: pg.PoolClient): Promise<boolean> {
+    if (this.db.getDatabaseMode() !== 'postgres') return false;
+    const { rows: [row] } = await this.queryPlanning<{ available: boolean }>(
+      "SELECT to_regclass('traceflow.project_team_revision') IS NOT NULL AS available", [], client,
+    );
+    return row?.available === true;
+  }
+
+  async findTeamRevisions(projectId: string, includeDraft: boolean, client?: pg.PoolClient): Promise<{
+    draft: TeamRevision | null; confirmed: TeamRevision | null;
+  }> {
+    const { rows } = await this.queryPlanning<TeamRevision>(
+      `(SELECT ${teamRevisionColumns} FROM traceflow.project_team_revision
+        WHERE project_id = $1 AND version IS NULL AND $2::boolean)
+       UNION ALL
+       (SELECT ${teamRevisionColumns} FROM traceflow.project_team_revision
+        WHERE project_id = $1 AND version IS NOT NULL ORDER BY version DESC LIMIT 1)`,
+      [projectId, includeDraft], client,
+    );
+    return {
+      draft: rows.find(row => row.version === null) ?? null,
+      confirmed: rows.find(row => row.version !== null) ?? null,
+    };
+  }
+
+  async saveTeamDraft(params: {
+    projectId: string;
+    snapshotId: string | null;
+    planningRevisionId: string | null;
+    baseVersion: number;
+    config: PersistedTeamConfig;
+    hash: string;
+    actorId: string;
+  }, client: pg.PoolClient): Promise<TeamRevision> {
+    const { rows: [draft] } = await client.query<TeamRevision>(
+      `INSERT INTO traceflow.project_team_revision
+         (project_id, snapshot_id, planning_revision_id, base_version, config, content_hash, actor_id)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)
+       ON CONFLICT (project_id) WHERE version IS NULL DO UPDATE
+         SET id = gen_random_uuid(), snapshot_id = EXCLUDED.snapshot_id,
+             planning_revision_id = EXCLUDED.planning_revision_id, base_version = EXCLUDED.base_version,
+             config = EXCLUDED.config, content_hash = EXCLUDED.content_hash,
+             actor_id = EXCLUDED.actor_id, updated_at = now()
+       RETURNING ${teamRevisionColumns}`,
+      [params.projectId, params.snapshotId, params.planningRevisionId, params.baseVersion,
+        JSON.stringify(params.config), params.hash, params.actorId],
+    );
+    return draft;
+  }
+
+  async confirmTeamDraft(projectId: string, draftRevision: string, actorId: string, client: pg.PoolClient): Promise<TeamRevision> {
+    const { rows: [confirmed] } = await client.query<TeamRevision>(
+      `UPDATE traceflow.project_team_revision SET version = base_version + 1, actor_id = $3, updated_at = now()
+       WHERE project_id = $1 AND id = $2 AND version IS NULL RETURNING ${teamRevisionColumns}`,
+      [projectId, draftRevision, actorId],
+    );
+    if (!confirmed) throw new Error('No fue posible confirmar la revisión del equipo.');
+    return confirmed;
+  }
+
+  async invalidateTeamProgress(projectId: string, client: pg.PoolClient): Promise<void> {
+    await client.query(
+      `UPDATE traceflow.project_setup
+       SET team_completed = false, updated_at = now()
+       WHERE project_id = $1 AND team_completed`, [projectId],
     );
   }
 

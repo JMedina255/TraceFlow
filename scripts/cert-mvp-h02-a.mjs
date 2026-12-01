@@ -21,25 +21,39 @@ const FRONTEND_URL = process.env.E2E_FRONTEND_URL || 'http://localhost:5173';
 const BACKEND_URL = process.env.E2E_BACKEND_URL || 'http://localhost:3001/api/v1';
 const EVIDENCE_DIR = path.resolve('docs/evidence/mvp-h02/h02-a');
 
+function isLocalHttp(value) {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  return ['http:', 'https:'].includes(url.protocol) &&
+    ['localhost', '127.0.0.1'].includes(url.hostname) &&
+    !url.username && !url.password && !url.search && !url.hash;
+}
+
 function loadConfig() {
   const envPath = path.resolve('backend/.env');
   if (fs.existsSync(envPath)) {
     dotenv.config({ path: envPath, override: false });
   }
 
-  const demoDocPath = path.resolve('docs/evidence/mvp-h01/DEMO_ACCOUNTS.local.md');
-  let demoPassword = process.env.DEMO_PROVISION_PASSWORD;
-  if (!demoPassword && fs.existsSync(demoDocPath)) {
-    const content = fs.readFileSync(demoDocPath, 'utf8');
-    const match = content.match(/Contrase[ñn]a.*?`([^`]+)`/i);
-    if (match?.[1]) demoPassword = match[1];
+  const credentialsPath = process.env.TRACEFLOW_DEMO_CREDENTIALS_FILE;
+  const credentials = credentialsPath ? dotenv.parse(fs.readFileSync(credentialsPath)) : {};
+  const requesterPassword = process.env.DEMO_PU01_PASSWORD || credentials.DEMO_PU01_PASSWORD;
+  const projectLeadPassword = process.env.DEMO_PU09_PASSWORD || credentials.DEMO_PU09_PASSWORD;
+  if (!requesterPassword || !projectLeadPassword || requesterPassword === projectLeadPassword) {
+    throw new Error('Se requieren DEMO_PU01_PASSWORD y DEMO_PU09_PASSWORD individuales.');
   }
 
   const dbUrl = process.env.DATABASE_URL;
-  if (!demoPassword || !dbUrl) {
-    throw new Error('Faltan DEMO_PROVISION_PASSWORD (o el manifiesto local) y/o DATABASE_URL.');
+  const db = dbUrl && URL.canParse(dbUrl) ? new URL(dbUrl) : null;
+  if (
+    !db || !['postgres:', 'postgresql:'].includes(db.protocol) ||
+    db.hostname !== '127.0.0.1' || db.port !== '5433' || db.pathname !== '/traceflow_mvp_dev' ||
+    db.username !== 'traceflow_app' || !db.password || db.search || db.hash ||
+    !isLocalHttp(FRONTEND_URL) || !isLocalHttp(BACKEND_URL)
+  ) {
+    throw new Error('El arnés H02-A requiere frontend y backend locales y PostgreSQL 17 en 127.0.0.1:5433/traceflow_mvp_dev.');
   }
-  return { demoPassword, dbUrl };
+  return { requesterPassword, projectLeadPassword, dbUrl };
 }
 
 async function loginUser(page, email, password, targetRoleId = null) {
@@ -71,8 +85,12 @@ async function loginUser(page, email, password, targetRoleId = null) {
 }
 
 async function main() {
-  fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
   const config = loadConfig();
+  if (process.argv.includes('--check-config')) {
+    console.log('Configuración local H02-A y credenciales individuales verificadas.');
+    return;
+  }
+  fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
 
   const pool = new Pool({
     connectionString: config.dbUrl,
@@ -86,7 +104,7 @@ async function main() {
 
   console.log('='.repeat(78));
   console.log(' TRACEFLOW SCM — CERTIFICACIÓN E2E MVP-H02-A');
-  console.log(` Target DB: ${config.dbUrl.replace(/:[^:@]+@/, ':***@')}`);
+  console.log(' PostgreSQL local: 127.0.0.1:5433/traceflow_mvp_dev');
   console.log(` Frontend: ${FRONTEND_URL} | Backend: ${BACKEND_URL}`);
   console.log(` Código de prueba: ${testProjectCode}`);
   console.log('='.repeat(78));
@@ -108,7 +126,7 @@ async function main() {
     // ------------------------------------------------------------------------
     // PRJ-A01: Acceso al directorio de proyectos como PU-09 (Jefe de Proyecto)
     // ------------------------------------------------------------------------
-    await loginUser(page, 'jefeproyecto@exodo.pe', config.demoPassword, 'PU-09');
+    await loginUser(page, 'jefeproyecto@exodo.pe', config.projectLeadPassword, 'PU-09');
     await page.goto(`${FRONTEND_URL}/projects`, { waitUntil: 'networkidle' });
 
     const newBtn = page.locator('[data-testid="btn-new-project"]');
@@ -226,7 +244,7 @@ async function main() {
       sessionStorage.clear();
     });
     await page.reload({ waitUntil: 'networkidle' });
-    await loginUser(page, 'usuario@exodo.pe', config.demoPassword, 'PU-01');
+    await loginUser(page, 'usuario@exodo.pe', config.requesterPassword, 'PU-01');
 
     // Intentar acceder directamente a /projects/new
     await page.goto(`${FRONTEND_URL}/projects/new`, { waitUntil: 'networkidle' });
@@ -297,7 +315,7 @@ async function main() {
   console.log('='.repeat(78));
 }
 
-main().catch((err) => {
-  console.error('Error fatal durante la certificación:', err);
+main().catch(() => {
+  console.error('Falló H02-A. Compruebe el destino local, las credenciales individuales y los servicios.');
   process.exit(1);
 });

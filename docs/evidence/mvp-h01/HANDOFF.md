@@ -1000,6 +1000,12 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 
 **Dictamen: APTO PARA H02-B2.** El siguiente incremento requiere una instrucción explícita.
 
+## 28. SEC-02 — Rotación local de credenciales (2026-12-01)
+
+- En PostgreSQL 17.12 local se rotaron las nueve credenciales DEMO-01 y el rol `traceflow_app`. Se revocaron 41 sesiones. El respaldo previo, su huella y la validación CERT se registraron en [CURRENT_STATE.md](../../../CURRENT_STATE.md#sec-02--rotación-de-credenciales-en-modo-cert-2026-12-01).
+- El arnés H02-A lee las credenciales individuales de PU-01 y PU-09 desde el archivo externo señalado por `TRACEFLOW_DEMO_CREDENTIALS_FILE` o sus variables `DEMO_PU01_PASSWORD` y `DEMO_PU09_PASSWORD`. `node scripts/cert-mvp-h02-a.mjs --check-config` comprueba la configuración desde la raíz del repositorio.
+- La configuración de CERT contiene el destino `127.0.0.1:5433/traceflow_cert`. El runner genera el rol y la contraseña efímeros durante la ejecución.
+
 
 
 

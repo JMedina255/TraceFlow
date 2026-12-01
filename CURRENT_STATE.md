@@ -77,3 +77,14 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - PostgreSQL 17 local: coordinar la rotación de `traceflow_app` y la actualización de `DATABASE_URL`, `TEST_DATABASE_URL` y `TEST_DB_APP_PASSWORD` donde correspondan. Requiere autorización específica para PostgreSQL. Los runners actuales de CERT usan roles efímeros.
 - Sintaxis y configuración del arnés verificadas de forma local, incluyendo la falta de variables. Tras la rotación, comprobar conexión y login/catálogo MIMCP con las credenciales nuevas en una ventana autorizada. La equivalencia del resto del árbol preserva las certificaciones de las 160 pruebas y de DDL.
 - **NO APTO PARA PUBLICACIÓN** hasta confirmar la rotación y las verificaciones focalizadas. La correspondencia queda registrada como cambio documental local.
+
+## SEC-02 — Rotación de credenciales en modo CERT (2026-12-01)
+
+- PostgreSQL 17.12 local en `127.0.0.1:5433`, base `traceflow_mvp_dev`. Respaldo previo privado, de 247525 bytes y 36 tablas, verificado mediante lectura completa. SHA-256 `b819d99b94ff5343dd7a68a4df3c587e72b3faff19cbb1866d8e31022ed2364a`.
+- Rotación transaccional de las nueve cuentas DEMO-01 y `traceflow_app`, con 41 sesiones previas revocadas. El contraste de las 36 tablas y las ACL verificó la preservación de usuarios, roles, permisos, asignaciones y registros históricos fuera de los cambios autorizados. La auditoría conservó su encadenamiento.
+- Configuraciones privadas actualizadas con acceso exclusivo del titular. `TRACEFLOW_DEMO_CREDENTIALS_FILE` apunta al archivo externo de custodia. H02-A usa credenciales individuales de PU-01 y PU-09. CERT obtiene su rol efímero a partir del destino aislado `traceflow_cert`.
+- PostgreSQL rechazó la credencial anterior con `28P01` y aceptó la nueva. La API rechazó los nueve logins anteriores con `401` y aceptó los nueve nuevos con `200`. Health confirmó PostgreSQL conectado. Catálogo y detalle MIMCP respondieron `200` con sesión y el catálogo anónimo respondió `401`. Cinco plantillas contrastadas con PostgreSQL. Nueve sesiones de verificación cerradas, con cero sesiones DEMO-01 sin revocar.
+- Build y lint aprobados. H02-A aceptó la configuración local y rechazó un destino remoto. Las 16 pruebas de salvaguarda CERT y el modo de recuperación pasaron. La invocación inicial del arnés inició accidentalmente las pruebas físicas y se interrumpió. Se retiró su rol efímero y se comprobó que CERT quedó sin roles de ejecución, bloqueos ni sesiones.
+- Escaneo saliente desde `c76120a` sobre texto, mensajes de commit e imágenes mediante OCR, sin hallazgos de credenciales publicables en el rango.
+
+**APTO PARA PUBLICACIÓN en el alcance de SEC-02.**

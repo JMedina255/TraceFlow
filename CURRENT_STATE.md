@@ -95,3 +95,12 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Se reutilizan npm, Vitest, Vite, el backend NestJS, el runner CERT, `pg_dump`, `pg_restore`, Git y Tesseract. `Validar` separa las pruebas no físicas de las comprobaciones de lectura. `Certificar` delega al runner aislado de PostgreSQL 17.
 - Las acciones sensibles requieren autorización expresa. El arranque operativo se limita a loopback y usa PostgreSQL de solo lectura. La verificación de respaldos comprueba SHA-256 y lectura completa. `Seguridad` revisa el rango saliente y el índice local.
 - Comprobados la sintaxis, los planes de ejecución, las guardas de autorización, el estado local y el destino PostgreSQL 17 de solo lectura. El respaldo de SEC-02 pasó la verificación íntegra y se rechazó una huella incorrecta. Build, lint y 16 salvaguardas no físicas aprobados. La prueba del escáner confirmó OCR, detección en el índice y salida sin valores de credenciales. El backend y el frontend quedaron detenidos y la certificación física quedó fuera de la ejecución ECO.
+
+## H02-B2.2 — Catálogo metodológico (2026-12-01)
+
+- Modo STD sobre `328909e`. El Paso 3 se abre desde el alta o la ficha de proyecto. Integra las cinco plantillas activas, búsqueda y filtros, detalle por versión, comparación y parámetros según el modelo metodológico.
+- `PATCH /projects/:id/setup/progress` usa `wizardStep/draftPayload`. El borrador se recupera desde el servidor al recargar. Su escritura exige PU-09 efectivo, responsabilidad sobre el proyecto y membresía activa, con autorización vigente para alta metodológica. Se preservaron los indicadores de avance y el estado `BORRADOR`.
+- Validación focalizada con 97 pruebas de backend, 8 escenarios de navegación y flujo E2E con NestJS y datos sintéticos en memoria. Verificadas en solo lectura las cinco fichas relacionales de PostgreSQL 17. Build y lint de backend y frontend aprobados, con dos avisos de hooks y un aviso de tamaño de bundle en frontend.
+- Cinco [capturas de interfaz](docs/evidence/mvp-h02/h02-b2.2) para revisión visual. La confirmación del plan se reserva a una etapa posterior.
+
+**APTO PARA REVISIÓN VISUAL.** H02-B2.3 queda pendiente de aprobación.

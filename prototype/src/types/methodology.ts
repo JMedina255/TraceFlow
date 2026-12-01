@@ -96,6 +96,13 @@ export interface TemplateDefaultParameters {
   wipLimitPerDeveloper?: number;
 }
 
+export interface BaselineRulesSpec {
+  baselineAtMilestone: boolean;
+  autoTagPattern?: string;
+  strictLocking: boolean;
+  requiresQaPassForRelease: boolean;
+}
+
 export interface MethodologyTemplateContract {
   id: string;
   code: string;
@@ -111,6 +118,32 @@ export interface MethodologyTemplateContract {
   phases: PhaseTemplateSpec[];
   suggestedDirectoryStructure: string[];
   suggestedEcs: SuggestedEcsSpec[];
+  baselineRules: BaselineRulesSpec[];
+  isActive?: boolean;
+}
+
+export type MethodologyCatalogRecord = MethodologyTemplateContract |
+  (Omit<MethodologyTemplateContract, 'roles' | 'phases'> & {
+    rolesSpec: MethodologicalRoleSpec[];
+    phasesSpec: PhaseTemplateSpec[];
+  });
+
+export interface MethodologyDraftParameters {
+  startDate?: string;
+  estimatedTeamSize?: number;
+  totalDurationDays?: number;
+  sprintDurationWeeks?: number;
+  totalCyclesEstimated?: number;
+  wipLimitPerDeveloper?: number;
+}
+
+export interface MethodologyDraft {
+  schemaVersion: 1;
+  templateId: string;
+  templateVersion: string;
+  parameters: MethodologyDraftParameters;
+  view: 'parameters';
+  baseSnapshotVersion: number | null;
 }
 
 export interface GeneratePlanInputParams {

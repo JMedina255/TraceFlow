@@ -16,9 +16,10 @@ import { AdminUsersView } from '../features/admin/AdminUsersView';
 import { ProjectsDirectoryView } from '../features/projects/ProjectsDirectoryView';
 import { ProjectDetailView } from '../features/projects/ProjectDetailView';
 import { ProjectCreateWizard } from '../features/projects/ProjectCreateWizard';
+import { MethodologySetupView } from '../features/projects/MethodologySetupView';
 import { ScreenPlaceholder } from '../components/common/ScreenPlaceholder';
 import { NotFoundView } from '../features/notFound/NotFoundView';
-import { ROUTES_METADATA } from './navigation';
+import { ROUTES_METADATA, ROUTE_PERMISSIONS } from './navigation';
 
 export const AppRouter: React.FC = () => {
   return (
@@ -41,8 +42,11 @@ export const AppRouter: React.FC = () => {
             </Route>
 
             {/* Asistente Nuevo Proyecto: Exclusivo Jefe de Proyecto (PU-09) */}
-            <Route element={<RoleGuard allowedRoles={['PU-09']} moduleName="Inicialización de Proyectos (MIMCP)" />}>
+            <Route element={<RoleGuard allowedRoles={ROUTE_PERMISSIONS['/projects/new']} moduleName="Inicialización de Proyectos (MIMCP)" />}>
               <Route path="/projects/new" element={<ProjectCreateWizard />} />
+            </Route>
+            <Route element={<RoleGuard allowedRoles={ROUTE_PERMISSIONS['/projects/:projectId/setup']} moduleName="Configuración metodológica del proyecto" />}>
+              <Route path="/projects/:projectId/setup" element={<MethodologySetupView />} />
             </Route>
 
             {/* 5. Control de Cambios: Bandeja y Expediente de RFCs (Abierto a perfiles autorizados con control contextual) */}

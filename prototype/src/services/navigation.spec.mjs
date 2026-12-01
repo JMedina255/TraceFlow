@@ -229,6 +229,9 @@ assert.strictEqual(isRouteAuthorizedForRole('/admin/users', 'PU-08'), true);
 assert.strictEqual(isRouteAuthorizedForRole('/admin/users', 'PU-05'), false);
 assert.strictEqual(isRouteAuthorizedForRole('/admin/users', 'PU-09'), false);
 assert.strictEqual(isRouteAuthorizedForRole('/admin/users', 'PU-01'), false);
+assert.strictEqual(isRouteAuthorizedForRole('/projects/PRJ-001/setup', 'PU-09'), true);
+assert.strictEqual(isRouteAuthorizedForRole('/projects/PRJ-001/setup', 'PU-02'), false);
+assert.strictEqual(isRouteAuthorizedForRole('/projects/:projectId/setup', 'PU-08'), false);
 assert.strictEqual(isRouteAuthorizedForRole('/ruta-desconocida', null), false);
 console.log('✅ Helper isRouteAuthorizedForRole validado exitosamente.\n');
 

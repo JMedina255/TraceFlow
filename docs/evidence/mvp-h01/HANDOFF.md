@@ -1014,6 +1014,12 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 
 - Diseño en revisión sobre `bf94a04`. El catálogo y la vista previa se integran en el Paso 3 del asistente. La reanudación usa `project_setup` y el snapshot confirmado por la API. El inicio de H02-B2.2 queda sujeto a la aprobación del [diseño funcional y visual](../../arquitectura/H02-B2.1_DISENO_FUNCIONAL_VISUAL.md).
 
+## 31. H02-B2.2 — Catálogo metodológico (2026-12-01)
+
+- Paso 3 integrado con el catálogo REST, detalle y comparación, parámetros por modelo y reanudación del borrador desde la API. La guarda MIMCP del borrador se verifica en el servidor con el rol y la pertenencia efectiva al proyecto.
+- Para reproducir la evidencia, ejecutar `npm --prefix backend run build` y `node scripts/e2e-mimcp-catalog.mjs` desde la raíz. El recorrido usa NestJS en loopback con datos sintéticos en memoria y genera [cinco capturas](../mvp-h02/h02-b2.2).
+- **APTO PARA REVISIÓN VISUAL.** H02-B2.3 requiere aprobación expresa.
+
 
 
 

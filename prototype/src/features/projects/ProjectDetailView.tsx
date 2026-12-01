@@ -17,17 +17,27 @@ import {
   ChevronRight,
   Info,
 } from 'lucide-react';
-import { projectsApi, type ProjectRecord } from '../../services/api/apiClient';
+import { projectsApi, TraceFlowApiError, type ProjectRecord, type ProjectSetupProgress } from '../../services/api/apiClient';
+import { useAuthStore } from '../../store/useAuthStore';
+import { canEditMethodology } from './methodologyDraft';
 
 export const ProjectDetailView: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
+  const userId = useAuthStore(state => state.currentUser?.id);
+  const role = useAuthStore(state => state.activeRoleId);
+  return <ProjectDetail key={`${projectId}:${userId}:${role}`} projectId={projectId} />;
+};
+
+const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
   const navigate = useNavigate();
+  const { currentUser, activeRoleId } = useAuthStore();
 
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [projectData, setProjectData] = useState<{
     project: ProjectRecord;
-    setup: any | null;
+    setup: ProjectSetupProgress | null;
+    setupAvailable: boolean;
     team: any[];
     methodology: any | null;
     phases: any[];
@@ -43,13 +53,14 @@ export const ProjectDetailView: React.FC = () => {
       // Intentar obtener la configuración integral (setup + team + methodology)
       const res = await projectsApi.getProjectSetup(projectId);
       if (res.data && res.data.project) {
-        setProjectData(res.data);
+        setProjectData({ ...res.data, setupAvailable: true });
       } else {
         // Fallback a detalle simple
         const simple = await projectsApi.getProjectById(projectId);
         setProjectData({
           project: simple.data,
           setup: null,
+          setupAvailable: false,
           team: [],
           methodology: null,
           phases: [],
@@ -57,13 +68,19 @@ export const ProjectDetailView: React.FC = () => {
           deliverables: [],
         });
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      if (err instanceof TraceFlowApiError && [401, 403].includes(err.statusCode)) {
+        setProjectData(null);
+        setError('No tienes acceso a la configuración de este proyecto.');
+        return;
+      }
       console.warn('Error al obtener setup integral, intentando detalle simple:', err);
       try {
         const simple = await projectsApi.getProjectById(projectId);
         setProjectData({
           project: simple.data,
           setup: null,
+          setupAvailable: false,
           team: [],
           methodology: null,
           phases: [],
@@ -161,7 +178,9 @@ export const ProjectDetailView: React.FC = () => {
     );
   }
 
-  const { project, team, methodology, phases } = projectData;
+  const { project, team, methodology, phases, setup, setupAvailable } = projectData;
+  const canContinue = setupAvailable && canEditMethodology(project, Boolean(methodology), currentUser, activeRoleId);
+  const hasMethodologyDraft = canContinue && Boolean(setup?.draft_payload.mimcp);
 
   return (
     <div className="space-y-6">
@@ -241,7 +260,7 @@ export const ProjectDetailView: React.FC = () => {
                 Proyecto en Estado BORRADOR (Paso 1 — Datos Generales Registrado)
               </p>
               <p className="text-amber-800 mt-0.5">
-                El proyecto ha sido creado satisfactoriamente en la base de datos persistente. Para su activación formal y operativa, el MIMCP continuará en el incremento <strong>MVP-H02-B</strong> para la selección de plantilla metodológica, conformación del equipo y generación del cronograma.
+                Los datos generales están registrados. Consulta el avance del equipo y de la metodología en la ficha.
               </p>
             </div>
           </div>
@@ -292,7 +311,7 @@ export const ProjectDetailView: React.FC = () => {
                 </div>
                 <p className="text-xs font-bold text-gray-800 mt-1">Metodología y WBS</p>
                 <p className="text-[11px] text-gray-500 mt-0.5">
-                  {methodology ? methodology.methodology_type : 'Plantilla pendiente'}
+                  {hasMethodologyDraft ? 'Borrador guardado' : methodology ? methodology.methodology_type : 'Plantilla pendiente'}
                 </p>
               </div>
 
@@ -373,9 +392,17 @@ export const ProjectDetailView: React.FC = () => {
                   Metodología y Estructura WBS
                 </h2>
               </div>
-              <span className="text-xs text-gray-500 font-medium">
-                {phases && phases.length > 0 ? `${phases.length} fases` : 'Sin plantilla'}
-              </span>
+              {canContinue ? (
+                <Link to={`/projects/${encodeURIComponent(project.code)}/setup`}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100">
+                  {hasMethodologyDraft ? 'Reanudar borrador' : 'Continuar configuración'}
+                  <ChevronRight aria-hidden="true" className="size-3.5" />
+                </Link>
+              ) : (
+                <span className="text-xs font-medium text-gray-500">
+                  {phases.length > 0 ? `${phases.length} fases` : methodology ? 'Configurada' : 'Sin plantilla'}
+                </span>
+              )}
             </div>
 
             {methodology ? (
@@ -395,10 +422,10 @@ export const ProjectDetailView: React.FC = () => {
               <div className="py-8 text-center bg-gray-50/60 border border-dashed border-gray-200 rounded-lg">
                 <FileText className="w-8 h-8 text-gray-300 mx-auto mb-2" />
                 <p className="text-xs font-semibold text-gray-700">
-                  Plantilla metodológica no seleccionada aún
+                  {hasMethodologyDraft ? 'Hay un borrador de metodología' : 'Plantilla metodológica pendiente'}
                 </p>
                 <p className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">
-                  La selección de plantillas (Cascada, Scrum, Scrumban, DevSecOps, SDD) y la generación de hitos y entregables estarán disponibles en el incremento <strong>MVP-H02-B</strong>.
+                  {canContinue ? 'Abre el Paso 3 para seleccionar una plantilla o revisar sus parámetros.' : 'La metodología aparecerá cuando esté configurada.'}
                 </p>
               </div>
             )}
@@ -469,7 +496,7 @@ export const ProjectDetailView: React.FC = () => {
               <span>Gobernanza y SoD</span>
             </div>
             <p className="text-[11px] text-slate-600 leading-relaxed">
-              El proyecto se rige por las políticas de segregación de funciones (SoD) de TraceFlow SCM. Solo el Jefe de Proyecto (PU-09) y el Administrador SCM (PU-08) pueden alterar la configuración estructural de este proyecto.
+              La configuración metodológica requiere el perfil efectivo de Jefe de Proyecto (PU-09) y autorización sobre este proyecto.
             </p>
           </div>
         </div>

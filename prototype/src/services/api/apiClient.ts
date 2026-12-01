@@ -3,12 +3,21 @@
  * ADR-006: Sesiones Opacas en Servidor con Cookie HttpOnly y SameSite
  */
 
+import type { CanonicalRoleId } from '../../types/auth';
+import type { MethodologyCatalogRecord } from '../../types/methodology';
+
 export interface ApiErrorResponse {
   statusCode: number;
   timestamp: string;
   path: string;
   message: string;
   error?: string;
+}
+
+interface ApiSessionProfile {
+  id: string;
+  activeRoleId: CanonicalRoleId;
+  canCreateProjects?: boolean;
 }
 
 export class TraceFlowApiError extends Error {
@@ -92,9 +101,10 @@ export const authApi = {
     });
   },
 
-  getMe: async () => {
-    return request<{ user: any }>('/auth/me', {
+  getMe: async (signal?: AbortSignal) => {
+    return request<{ user: ApiSessionProfile }>('/auth/me', {
       method: 'GET',
+      signal,
     });
   },
 
@@ -125,13 +135,34 @@ export interface ProjectRecord {
   organization_name?: string;
   organization_code?: string;
   status: 'BORRADOR' | 'EN_CONFIGURACION' | 'ACTIVO' | 'SUSPENDIDO' | 'CERRADO';
-  created_by?: string;
+  manager_id?: string | null;
+  created_by?: string | null;
   creator_name?: string;
   created_at: string;
   updated_at?: string;
   methodology_type?: string | null;
   setup_status?: 'INCOMPLETE' | 'COMPLETED';
   setup_completed?: boolean;
+}
+
+export interface ProjectSetupProgress {
+  project_id: string;
+  wizard_step: number;
+  identity_completed: boolean;
+  team_completed: boolean;
+  methodology_completed: boolean;
+  validation_completed: boolean;
+  draft_payload: Record<string, unknown>;
+}
+
+export interface ProjectSetupData {
+  project: ProjectRecord;
+  setup: ProjectSetupProgress | null;
+  team: { id: string; user_id: string; status: 'ACTIVE' | 'INACTIVE'; role_code?: CanonicalRoleId }[];
+  methodology: { methodology_type: string; governance_rules?: unknown } | null;
+  phases: unknown[];
+  milestones: unknown[];
+  deliverables: unknown[];
 }
 
 export const projectsApi = {
@@ -155,18 +186,36 @@ export const projectsApi = {
     });
   },
 
-  getProjectSetup: async (id: string) => {
-    return request<{ data: any }>(`/projects/${encodeURIComponent(id)}/setup`, {
+  getProjectSetup: async (id: string, signal?: AbortSignal) => {
+    return request<{ data: ProjectSetupData }>(`/projects/${encodeURIComponent(id)}/setup`, {
       method: 'GET',
+      signal,
     });
   },
 
-  saveDraftProgress: async (id: string, step: number, data?: any) => {
-    return request<{ message: string; data: any }>(`/projects/${encodeURIComponent(id)}/setup/progress`, {
+  getProjectMethodology: async (id: string, signal?: AbortSignal) => {
+    return request<{ data: { snapshot: { snapshotVersion: number } | null } | null }>(
+      `/projects/${encodeURIComponent(id)}/methodology`, { signal },
+    );
+  },
+
+  saveDraftProgress: async (id: string, wizardStep: number, draftPayload?: Record<string, unknown>, signal?: AbortSignal) => {
+    return request<{ message: string; data: ProjectSetupProgress }>(`/projects/${encodeURIComponent(id)}/setup/progress`, {
       method: 'PATCH',
-      body: JSON.stringify({ currentStep: step, draftData: data }),
+      body: JSON.stringify({ wizardStep, draftPayload }),
+      signal,
     });
   },
+};
+
+export const methodologiesApi = {
+  list: (signal?: AbortSignal) =>
+    request<{ total: number; data: MethodologyCatalogRecord[] }>('/methodologies?activeOnly=true', { signal }),
+
+  get: (id: string, version: string, signal?: AbortSignal) =>
+    request<{ data: MethodologyCatalogRecord }>(
+      `/methodologies/${encodeURIComponent(id)}?version=${encodeURIComponent(version)}`, { signal },
+    ),
 };
 
 export const rfcsApi = {

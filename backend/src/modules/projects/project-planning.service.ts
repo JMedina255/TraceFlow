@@ -509,19 +509,22 @@ export class ProjectPlanningService {
     return this.db.transaction((client) => this.applyMethodology(project, dto, callerUser, client));
   }
 
+  private async lockMethodologyProject(project: ProjectEntity, client: pg.PoolClient | null) {
+    if (!client) return project;
+    const { rows: [locked] } = await client.query<Pick<ProjectEntity, 'manager_id' | 'created_by' | 'organization_id'>>(
+      'SELECT manager_id, created_by, organization_id FROM traceflow.project WHERE id = $1 FOR UPDATE', [project.id],
+    );
+    if (!locked) throw new NotFoundException('Proyecto no encontrado.');
+    return { ...project, ...locked };
+  }
+
   private async applyMethodology(
     project: ProjectEntity,
     dto: ConfigureMethodologyDto,
     caller: AuthenticatedUser,
     client: pg.PoolClient | null,
   ) {
-    if (client) {
-      const lock = await client.query<Pick<ProjectEntity, 'manager_id' | 'created_by' | 'organization_id'>>(
-        'SELECT manager_id, created_by, organization_id FROM traceflow.project WHERE id = $1 FOR UPDATE', [project.id],
-      );
-      if (!lock.rowCount) throw new NotFoundException('Proyecto no encontrado.');
-      project = { ...project, ...lock.rows[0] };
-    }
+    project = await this.lockMethodologyProject(project, client);
     const versioned = await this.hasVersionedMethodology(client ?? undefined);
     const existing = await this.planningRepo.findMethodologyByProjectId(project.id, client ?? undefined);
     await this.assertMethodologyConfigAuthorization(project, caller, versioned, Boolean(existing), client ?? undefined);
@@ -945,9 +948,19 @@ export class ProjectPlanningService {
       this.planningRepo.findDeliverablesByProjectId(project.id),
     ]);
 
+    const canReadMethodologyDraft = callerUser.activeRoleId === 'PU-09'
+      && (project.manager_id || project.created_by) === callerUser.id
+      && (Boolean(methodology) || callerUser.canCreateProjects);
+    let visibleSetup = setup;
+    if (setup && Object.hasOwn(setup.draft_payload, 'mimcp') && !canReadMethodologyDraft) {
+      const draftPayload = { ...setup.draft_payload };
+      delete draftPayload.mimcp;
+      visibleSetup = { ...setup, draft_payload: draftPayload };
+    }
+
     return {
       project,
-      setup,
+      setup: visibleSetup,
       team,
       methodology,
       phases,
@@ -1156,14 +1169,32 @@ export class ProjectPlanningService {
     dto: SaveDraftProgressDto,
     callerUser: AuthenticatedUser
   ): Promise<ProjectSetupEntity> {
-    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    const isMethodologyDraft = dto.draftPayload && Object.hasOwn(dto.draftPayload, 'mimcp');
+    const project = await (isMethodologyDraft
+      ? this.getAuthorizedMethodologyProject(projectIdOrCode, callerUser)
+      : this.getAuthorizedProject(projectIdOrCode, callerUser));
     await this.assertAdminOrManager(project, callerUser);
 
-    const setup = await this.planningRepo.saveSetup(project.id, {
+    if (isMethodologyDraft) {
+      return this.db.transaction(async (client) => {
+        const locked = await this.lockMethodologyProject(project, client);
+        const existing = await this.planningRepo.findMethodologyByProjectId(locked.id, client ?? undefined);
+        await this.assertMethodologyConfigAuthorization(locked, callerUser, true, Boolean(existing), client ?? undefined);
+        return this.persistDraftProgress(locked.id, dto, callerUser, client);
+      });
+    }
+
+    return this.persistDraftProgress(project.id, dto, callerUser);
+  }
+
+  private async persistDraftProgress(
+    projectId: string, dto: SaveDraftProgressDto, callerUser: AuthenticatedUser, client?: pg.PoolClient | null,
+  ): Promise<ProjectSetupEntity> {
+    const setup = await this.planningRepo.saveSetup(projectId, {
       wizard_step: dto.wizardStep,
       draft_payload: dto.draftPayload,
       last_saved_by: callerUser.id,
-    });
+    }, client);
 
     await this.auditService.logEvent({
       eventCode: 'PROJECT_DRAFT_PROGRESS_SAVED',
@@ -1172,13 +1203,13 @@ export class ProjectPlanningService {
       operation: 'SAVE_DRAFT_PROGRESS',
       entityName: 'project_setup',
       entityId: setup.id,
-      projectId: project.id,
+      projectId,
       resultStatus: 'SUCCESS',
       payloadDiff: {
         wizardStep: setup.wizard_step,
         savedBy: callerUser.code,
       },
-    });
+    }, client);
 
     return setup;
   }

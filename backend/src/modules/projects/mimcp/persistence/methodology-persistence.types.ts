@@ -71,4 +71,5 @@ export interface SaveProjectPlanSnapshotParams {
   actorRole?: string;
   ipAddress?: string;
   userAgent?: string;
+  baseSnapshotVersion?: number | null;
 }

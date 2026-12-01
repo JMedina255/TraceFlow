@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowLeft, CheckCircle2, Save } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, Save } from 'lucide-react';
 import type { MethodologyTemplateContract } from '../../types/methodology';
 import { categoryLabels, fieldsForModel, parameterLabels, planningLabels, shortTemplateName } from './methodologyDraft';
 import type { ParameterErrors, ParameterForm, ParameterKey } from './methodologyDraft';
@@ -11,14 +11,17 @@ interface ParametersProps {
   errors: ParameterErrors;
   saveError: string | null;
   saving: boolean;
+  busy: boolean;
+  generating: boolean;
   dirty: boolean;
   onEdit: (key: ParameterKey, value: string) => void;
   onSave: (event: FormEvent<HTMLFormElement>) => void;
+  onPreview: () => void;
   onReturn: () => void;
 }
 
 export function MethodologyParametersForm({
-  template, values, errors, saveError, saving, dirty, onEdit, onSave, onReturn,
+  template, values, errors, saveError, saving, busy, generating, dirty, onEdit, onSave, onPreview, onReturn,
 }: ParametersProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
@@ -37,13 +40,13 @@ export function MethodologyParametersForm({
             {shortTemplateName(template)} · {categoryLabels[template.category]} · v{template.version}
           </p>
         </div>
-        <button type="button" disabled={saving} onClick={onReturn}
+        <button type="button" disabled={busy} onClick={onReturn}
           className="inline-flex items-center gap-2 rounded-md border border-indigo-200 bg-white px-3 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-50 disabled:opacity-50">
           <ArrowLeft aria-hidden="true" className="size-4" /> Cambiar plantilla
         </button>
       </div>
       <div className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
-        <fieldset disabled={saving} aria-describedby="methodology-form-help" className="min-w-0">
+        <fieldset disabled={busy} aria-describedby="methodology-form-help" className="min-w-0">
           <legend className="text-sm font-semibold text-gray-900">Datos de planificación</legend>
           <p id="methodology-form-help" className="mb-4 mt-1 text-sm text-gray-600">
             Puedes guardar el borrador mientras completas los campos.
@@ -89,12 +92,18 @@ export function MethodologyParametersForm({
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-5 py-4">
         <span role="status" className="inline-flex items-center gap-1.5 text-sm text-gray-600">
           {!dirty && !saving && <CheckCircle2 aria-hidden="true" className="size-4 text-emerald-700" />}
-          {saving ? 'Guardando en el servidor…' : dirty ? 'Cambios sin guardar' : 'Borrador guardado'}
+          {generating ? 'Generando vista previa…' : saving ? 'Guardando en el servidor…' : dirty ? 'Cambios sin guardar' : 'Parámetros recuperados'}
         </span>
-        <button type="submit" disabled={!dirty || saving}
-          className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-indigo-200 disabled:text-indigo-900">
-          <Save aria-hidden="true" className="size-4" /> {saving ? 'Guardando…' : 'Guardar borrador'}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" disabled={!dirty || busy}
+            className="inline-flex items-center gap-2 rounded-lg border border-indigo-200 bg-white px-4 py-2.5 text-sm font-semibold text-indigo-800 hover:bg-indigo-50 disabled:opacity-50">
+            <Save aria-hidden="true" className="size-4" /> Guardar borrador
+          </button>
+          <button type="button" disabled={busy} onClick={onPreview}
+            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
+            <Eye aria-hidden="true" className="size-4" /> Generar vista previa
+          </button>
+        </div>
       </div>
     </form>
   );

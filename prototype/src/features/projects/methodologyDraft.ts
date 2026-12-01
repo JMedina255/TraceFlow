@@ -1,7 +1,7 @@
 import type { ProjectRecord } from '../../services/api/apiClient';
 import type {
-  MethodologyCatalogRecord, MethodologyCategory, MethodologyDraft, MethodologyDraftParameters,
-  MethodologyTemplateContract, PlanningModelType,
+  GeneratedProjectPlan, MethodologyCatalogRecord, MethodologyCategory, MethodologyDraft, MethodologyDraftParameters,
+  MethodologyTemplateContract, PlanningModelType, ProjectMethodologySnapshot,
 } from '../../types/methodology';
 
 export const categoryLabels: Record<MethodologyCategory, string> = {
@@ -121,7 +121,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function restoreMethodologyDraft(
   payload: unknown, templates: MethodologyTemplateContract[], version: number | null,
 ) {
-  if (!isRecord(payload) || payload.schemaVersion !== 1 || payload.view !== 'parameters'
+  if (!isRecord(payload) || payload.schemaVersion !== 1 || (payload.view !== 'parameters' && payload.view !== 'preview')
     || payload.baseSnapshotVersion !== version || !isRecord(payload.parameters)) return null;
   const template = templates.find(item => item.id === payload.templateId && item.version === payload.templateVersion);
   if (!template) return null;
@@ -134,18 +134,32 @@ export function restoreMethodologyDraft(
     form[field] = String(value);
   }
   const { errors } = serializeParameters(form, template.planningModel);
-  return Object.keys(errors).length ? null : { template, form };
+  return Object.keys(errors).length ? null : { template, form, view: payload.view };
 }
 
 export function makeMethodologyDraft(
   template: MethodologyTemplateContract, parameters: MethodologyDraftParameters, version: number | null,
+  view: MethodologyDraft['view'] = 'parameters',
 ): MethodologyDraft {
   return {
     schemaVersion: 1,
     templateId: template.id,
     templateVersion: template.version,
     parameters,
-    view: 'parameters',
+    view,
     baseSnapshotVersion: version,
+  };
+}
+
+export function formFromSnapshot(snapshot: ProjectMethodologySnapshot): ParameterForm {
+  return formFromParameters({ ...snapshot.parameters, estimatedTeamSize: snapshot.parameters.teamSize });
+}
+
+export function planFromSnapshot(snapshot: ProjectMethodologySnapshot): Omit<GeneratedProjectPlan, 'metadata'> {
+  return {
+    parameters: snapshot.parameters, summary: snapshot.planSummary, phases: snapshot.phasesSnapshot,
+    cycles: snapshot.cyclesSnapshot ?? undefined, milestones: snapshot.milestonesSnapshot,
+    deliverables: snapshot.deliverablesSnapshot, suggestedEcs: snapshot.suggestedEcsSnapshot,
+    roles: snapshot.rolesSnapshot, wbs: snapshot.wbsSnapshot, scmGovernance: snapshot.scmGovernanceSnapshot,
   };
 }

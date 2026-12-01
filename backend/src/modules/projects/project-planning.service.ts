@@ -28,6 +28,7 @@ import type { CreatePhaseDto } from './dtos/create-phase.dto.js';
 import type { CreateMilestoneDto } from './dtos/create-milestone.dto.js';
 import type { CreateDeliverableDto } from './dtos/create-deliverable.dto.js';
 import type {
+  ConfirmMethodologySnapshotDto,
   SaveDraftProgressDto,
   SaveStep2TeamDto,
   SaveStep3MethodologyDto,
@@ -509,6 +510,21 @@ export class ProjectPlanningService {
     return this.db.transaction((client) => this.applyMethodology(project, dto, callerUser, client));
   }
 
+  async confirmMethodologySnapshot(
+    projectIdOrCode: string, dto: SaveStep3MethodologyDto, caller: AuthenticatedUser,
+  ) {
+    const project = await this.getAuthorizedMethodologyProject(projectIdOrCode, caller);
+    if (!dto.confirmation || !dto.methodology?.templateId || !dto.methodology.startDate) {
+      throw new BadRequestException('Se requieren la plantilla, la fecha de inicio y la vista previa.');
+    }
+    if (dto.phases?.length || dto.milestones?.length || dto.deliverables?.length) {
+      throw new BadRequestException('La confirmación metodológica recibe únicamente los parámetros de la vista previa.');
+    }
+    const methodology = await this.db.transaction((client) =>
+      this.applyMethodology(project, dto.methodology, caller, client, dto.confirmation));
+    return { methodology };
+  }
+
   private async lockMethodologyProject(project: ProjectEntity, client: pg.PoolClient | null) {
     if (!client) return project;
     const { rows: [locked] } = await client.query<Pick<ProjectEntity, 'manager_id' | 'created_by' | 'organization_id'>>(
@@ -523,11 +539,15 @@ export class ProjectPlanningService {
     dto: ConfigureMethodologyDto,
     caller: AuthenticatedUser,
     client: pg.PoolClient | null,
+    confirmation?: ConfirmMethodologySnapshotDto,
   ) {
     project = await this.lockMethodologyProject(project, client);
     const versioned = await this.hasVersionedMethodology(client ?? undefined);
     const existing = await this.planningRepo.findMethodologyByProjectId(project.id, client ?? undefined);
-    await this.assertMethodologyConfigAuthorization(project, caller, versioned, Boolean(existing), client ?? undefined);
+    await this.assertMethodologyConfigAuthorization(project, caller, versioned || Boolean(confirmation), Boolean(existing), client ?? undefined);
+    if (confirmation && (!versioned || !client)) {
+      throw new ConflictException('La confirmación requiere persistencia versionada MIMCP.');
+    }
     const template = this.resolveMethodologyTemplate(dto);
     const sprintWeeks = dto.sprintDurationWeeks ?? dto.iterationDurationWeeks ??
       template.defaultParameters.sprintDurationWeeks ?? 2;
@@ -544,6 +564,9 @@ export class ProjectPlanningService {
       estimatedTeamSize: dto.estimatedTeamSize,
       customParameters: dto.customParameters || dto.configurationParams,
     });
+    if (confirmation && plan.metadata.deterministicHash !== confirmation.previewHash) {
+      throw new ConflictException('La vista previa cambió. Genera una nueva antes de confirmar.');
+    }
     const configurationParams = dto.configurationParams || dto.customParameters;
     const result = versioned && client
       ? await this.persistenceRepo.saveProjectPlanSnapshotInTransaction({
@@ -551,6 +574,7 @@ export class ProjectPlanningService {
           plan,
           actorUserId: caller.id,
           actorRole: caller.activeRoleId,
+          baseSnapshotVersion: confirmation?.baseSnapshotVersion,
         }, client)
       : { snapshot: undefined, wasIdempotent: false };
 
@@ -587,10 +611,12 @@ export class ProjectPlanningService {
     }
     if (!methodology) throw new Error('No se encontró la metodología asociada al snapshot.');
     if (!result.wasIdempotent) {
-      await this.planningRepo.saveSetup(project.id, {
-        methodology_completed: true,
-        last_saved_by: caller.id,
-      }, client);
+      if (!confirmation) {
+        await this.planningRepo.saveSetup(project.id, {
+          methodology_completed: true,
+          last_saved_by: caller.id,
+        }, client);
+      }
       await this.auditService.logEvent({
         eventCode: 'PROJECT_METHODOLOGY_CONFIGURED',
         actorUserId: caller.id,

@@ -29,6 +29,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pg from 'pg';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import request from 'supertest';
 import cookieParser from 'cookie-parser';
 import { hash } from '@node-rs/argon2';
@@ -993,6 +994,142 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
         await runMigration(migration + '.sql');
         await runMigration(migration + '.sql');
         expect((await constraints()).rows[0].n).toBe(2);
+      });
+    });
+
+    describe('H02-B2.3: previsualización y confirmación del asistente', () => {
+      const projectPath = (id: string) => `/api/v1/projects/${id}`;
+      const preview = (id: string, input: object, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).post(projectPath(id) + '/methodology/preview').set('Cookie', cookie).send(input);
+      const confirm = (id: string, methodology: object, previewHash: string, baseSnapshotVersion: number | null, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).put(projectPath(id) + '/setup/step-3').set('Cookie', cookie)
+          .send({ methodology, confirmation: { previewHash, baseSnapshotVersion } });
+
+      async function project(code: string) {
+        const created = await request(app.getHttpServer()).post('/api/v1/projects').set('Cookie', pu09AuthCookie)
+          .send({ code, projectKey: code, name: 'Portal de servicios de prueba', clientName: 'Entidad sintética', organizationId: orgExodoId });
+        expect(created.status).toBe(201);
+        const id: string = created.body.data.id;
+        const draft = await request(app.getHttpServer()).patch(projectPath(id) + '/setup/progress').set('Cookie', pu09AuthCookie)
+          .send({ wizardStep: 3, draftPayload: { case: 'B2.3' } });
+        expect(draft.status).toBe(200);
+        return id;
+      }
+
+      async function state(id: string) {
+        const { rows: [row] } = await appPool.query(
+          `SELECT status,
+             (SELECT to_jsonb(s) FROM traceflow.project_setup s WHERE s.project_id=p.id) AS setup,
+             (SELECT count(*)::int FROM traceflow.project_phase WHERE project_id=p.id) AS phases,
+             (SELECT count(*)::int FROM traceflow.project_milestone WHERE project_id=p.id) AS milestones,
+             (SELECT count(*)::int FROM traceflow.project_deliverable WHERE project_id=p.id) AS deliverables,
+             (SELECT count(*)::int FROM traceflow.project_team_role WHERE project_id=p.id) AS roles,
+             (SELECT count(*)::int FROM traceflow.user_project_assignment WHERE project_id=p.id) AS assignments,
+             (SELECT count(*)::int FROM traceflow.config_item WHERE project_id=p.id) AS ecs,
+             (SELECT count(*)::int FROM traceflow.baseline WHERE project_id=p.id) AS baselines,
+             (SELECT count(*)::int FROM traceflow.project_methodology_snapshot WHERE project_id=p.id) AS snapshots,
+             (SELECT count(*)::int FROM traceflow.audit_log WHERE project_id=p.id) AS audit
+           FROM traceflow.project p WHERE id=$1`, [id],
+        );
+        return row;
+      }
+
+      it.each(['CASCADA', 'SCRUM', 'SCRUMBAN', 'DEVSECOPS', 'SDD'])(
+        '%s guarda exactamente una versión propuesta y conserva el avance', async (code) => {
+          const id = await project('PRJ-B23-' + code);
+          const template = new MethodologyCatalogService().getTemplateByCode(code)!;
+          const input = {
+            templateId: template.id, startDate: '2027-01-04', estimatedTeamSize: 6,
+            ...(code === 'SCRUM' ? { sprintDurationWeeks: 2, totalCyclesEstimated: 4 } : { totalDurationDays: 80 }),
+          };
+          const before = await state(id);
+          expect(before).toMatchObject({ status: 'BORRADOR', snapshots: 0, ecs: 0, baselines: 0,
+            setup: { wizard_step: 3, team_completed: false, methodology_completed: false, validation_completed: false } });
+          const generated = await preview(id, input);
+          expect(generated.status).toBe(201);
+          const plan = generated.body.data;
+          expect(plan.metadata.templateId).toBe(template.id);
+          expect(plan.phases.length).toBeGreaterThan(0);
+          expect(plan.wbs.length).toBeGreaterThan(plan.phases.length);
+          expect(plan.suggestedEcs.every((item: { initialStatus: string }) => item.initialStatus === 'PROPOSED')).toBe(true);
+          expect(plan.deliverables[0].raci).toHaveProperty('accountable');
+          expect(await state(id)).toEqual(before);
+
+          const replies = await Promise.all([1, 2].map(() => confirm(id, input, plan.metadata.deterministicHash, null)));
+          expect(replies.map(reply => reply.status)).toEqual([200, 200]);
+          const methods = replies.map(reply => reply.body.data.methodology);
+          expect(methods.map(method => method.wasIdempotent).sort()).toEqual([false, true]);
+          expect(methods[0].snapshot.id).toBe(methods[1].snapshot.id);
+          const stored = await request(app.getHttpServer()).get(projectPath(id) + '/methodology').set('Cookie', pu09AuthCookie);
+          expect(stored.body.data.snapshot).toMatchObject({
+            snapshotVersion: 1, parameters: plan.parameters, phasesSnapshot: plan.phases,
+            suggestedEcsSnapshot: plan.suggestedEcs, deliverablesSnapshot: plan.deliverables,
+          });
+          expect(await state(id)).toEqual({ ...before, snapshots: 1, audit: before.audit + 2 });
+        },
+      );
+
+      it('detecta cambios en equipo y WIP, y rechaza una confirmación de versión obsoleta', async () => {
+        const id = await project('PRJ-B23-REVISION');
+        const base = { templateId: 'tpl-scrumban-enterprise-v1', startDate: '2027-01-04', totalDurationDays: 80,
+          wipLimitPerDeveloper: 2, estimatedTeamSize: 6 };
+        const first = (await preview(id, base)).body.data;
+        const legacy = { ...first, metadata: { ...first.metadata, deterministicHash: '1'.repeat(64) } };
+        const old = await app.get(MethodologyPersistenceRepository).saveProjectPlanSnapshot({
+          projectId: id, plan: legacy, actorUserId: userPu09Authorized.id,
+        });
+        const equivalent = await confirm(id, base, first.metadata.deterministicHash, 1);
+        expect(equivalent.status).toBe(200);
+        expect(equivalent.body.data.methodology).toMatchObject({ wasIdempotent: true, snapshot: { id: old.id } });
+
+        const updated = { ...base, wipLimitPerDeveloper: 3, estimatedTeamSize: 7 };
+        const second = (await preview(id, updated)).body.data;
+        expect(second.metadata.deterministicHash).not.toBe(first.metadata.deterministicHash);
+        expect((await confirm(id, updated, first.metadata.deterministicHash, 1)).status).toBe(409);
+        expect((await confirm(id, updated, second.metadata.deterministicHash, 1)).status).toBe(200);
+        const before = await state(id);
+        expect((await confirm(id, base, first.metadata.deterministicHash, 1)).status).toBe(409);
+        expect(await state(id)).toEqual(before);
+        expect(before.snapshots).toBe(2);
+        expect(before.setup.methodology_completed).toBe(false);
+      });
+
+      it('rechaza accesos ajenos y excluye la materialización del plan', async () => {
+        const input = { templateId: 'tpl-waterfall-v1', startDate: '2027-01-04', totalDurationDays: 80 };
+        const generated = await preview(testProjectId, input);
+        expect(generated.status).toBe(201);
+        const previewHash: string = generated.body.data.metadata.deterministicHash;
+        const before = await state(testProjectId);
+        for (const [cookie, status] of [['', 401], [pu01StakeholderCookie, 403], [pu09ForeignCookie, 403], [pu09RevokedCookie, 403]] as const) {
+          expect((await preview(testProjectId, input, cookie)).status).toBe(status);
+          expect((await confirm(testProjectId, input, previewHash, null, cookie)).status).toBe(status);
+        }
+        const invalid = await request(app.getHttpServer()).put(projectPath(testProjectId) + '/setup/step-3')
+          .set('Cookie', pu09AuthCookie).send({
+            methodology: input, confirmation: { previewHash, baseSnapshotVersion: null },
+            phases: [{ phaseCode: 'PROHIBIDA', name: 'Propuesta', sequenceOrder: 1, startDate: '2027-01-04', endDate: '2027-01-05' }],
+          });
+        expect(invalid.status).toBe(400);
+        expect(await state(testProjectId)).toEqual(before);
+      });
+
+      it('verifica la edición, confirmación y recarga en Chromium con datos sintéticos', async () => {
+        const id = await project('PRJ-B23-INTERFAZ');
+        await app.listen(0, '127.0.0.1');
+        const port = app.getHttpServer().address().port as number;
+        const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:PG|DATABASE|TEST_DB|NODE_OPTIONS)/.test(key)));
+        await new Promise<void>((resolve, reject) => {
+          const child = spawn(process.execPath, [path.resolve('../scripts/e2e-mimcp-plan.mjs')], {
+            env, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true,
+          });
+          child.stdin.on('error', reject);
+          child.once('error', reject);
+          child.once('close', code => code === 0 ? resolve() : reject(new Error('Falló la validación visual MIMCP.')));
+          child.stdin.end(JSON.stringify({ origin: `http://127.0.0.1:${port}`, projectCode: 'PRJ-B23-INTERFAZ',
+            email: userPu09Authorized.email, password: testPassword }));
+        });
+        expect(await state(id)).toMatchObject({ status: 'BORRADOR', snapshots: 1, ecs: 0, baselines: 0,
+          setup: { wizard_step: 3, methodology_completed: false, validation_completed: false } });
       });
     });
   }

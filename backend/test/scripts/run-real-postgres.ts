@@ -28,6 +28,7 @@ const modes = new Map([
   ['--http-only', [httpSuite]],
   ['--mimcp', mimcpSuites],
   ['--h03-only', [h03Suite]],
+  ['--b23-only', [httpSuite, '--testNamePattern', 'H02-B2[.]3']],
 ]);
 
 async function cleanRole(admin: pg.Client, role: string): Promise<void> {
@@ -95,7 +96,7 @@ async function main(): Promise<number> {
   const recovery = mode.startsWith('--cleanup-role=') ? mode.slice('--cleanup-role='.length) : '';
   const suites = modes.get(mode);
   if (args.length > 1 || (!suites && !isCertRole(recovery))) {
-    throw new Error('Uso: npm run test:real-postgres -- [--http-only|--mimcp|--h03-only|--cleanup-role=<rol exacto>]');
+    throw new Error('Uso: npm run test:real-postgres -- [--http-only|--mimcp|--h03-only|--b23-only|--cleanup-role=<rol exacto>]');
   }
   const url = requireCertTarget(process.env);
   const admin = new pg.Client(certAdminConfig());

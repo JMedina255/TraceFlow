@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)]
     [ValidateSet('Estado','Iniciar','Detener','Validar','Certificar','Respaldo','Resumen','Seguridad')]
     [string]$Accion,
-    [ValidateSet('Salud','Destino','Rapido','Pruebas','Http','Mimcp','H03','Integral')]
+    [ValidateSet('Salud','Destino','Rapido','Pruebas','Http','Mimcp','H03','B23','Integral')]
     [string]$Perfil,
     [string]$Archivo,
     [ValidatePattern('^[a-fA-F0-9]{64}$')]
@@ -274,7 +274,7 @@ function Invoke-Validation {
 }
 
 try {
-    $profiles = @{ Validar = @('Salud','Destino','Rapido','Pruebas'); Certificar = @('Http','Mimcp','H03','Integral') }
+    $profiles = @{ Validar = @('Salud','Destino','Rapido','Pruebas'); Certificar = @('Http','Mimcp','H03','B23','Integral') }
     if ((!$profiles.ContainsKey($Accion) -and $Perfil) -or
         ($profiles.ContainsKey($Accion) -and $Perfil -notin $profiles[$Accion])) {
         throw 'Indique un perfil permitido para la acción. Consulte scripts/ops/README.md.'
@@ -286,7 +286,7 @@ try {
     $sensitive = $Accion -in 'Iniciar','Detener','Certificar' -or ($Accion -eq 'Respaldo' -and !$Archivo)
     $runnerArgs = @('--import','tsx','test/scripts/run-real-postgres.ts')
     if ($Accion -eq 'Certificar') {
-        $certModes = @{ Http = '--http-only'; Mimcp = '--mimcp'; H03 = '--h03-only'; Integral = '' }
+        $certModes = @{ Http = '--http-only'; Mimcp = '--mimcp'; H03 = '--h03-only'; B23 = '--b23-only'; Integral = '' }
         if ($certModes[$Perfil]) { $runnerArgs += $certModes[$Perfil] }
     }
     if (($Plan -or $Autorizado) -and !$sensitive) {

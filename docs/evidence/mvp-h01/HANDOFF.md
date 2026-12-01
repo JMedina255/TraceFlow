@@ -1020,6 +1020,12 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Para reproducir la evidencia, ejecutar `npm --prefix backend run build` y `node scripts/e2e-mimcp-catalog.mjs` desde la raíz. El recorrido usa NestJS en loopback con datos sintéticos en memoria y genera [cinco capturas](../mvp-h02/h02-b2.2).
 - **APTO PARA REVISIÓN VISUAL.** H02-B2.3 requiere aprobación expresa.
 
+## 32. H02-B2.3 — Vista previa y confirmación metodológica (2026-12-01)
+
+- La confirmación del Paso 3 guarda un snapshot versionado y conserva el estado del proyecto y los indicadores de planificación. Incluye contraste de huella, control de versión y relectura tras la confirmación.
+- Para reproducir las pruebas y [capturas sintéticas](../mvp-h02/h02-b2.3), usar `pwsh -File scripts/ops/operar.ps1 -Accion Certificar -Perfil B23 -Plan` y ejecutar con `-Autorizado` en la ventana aprobada. El perfil filtra ocho casos de la suite HTTP y usa la base descartable `traceflow_cert`.
+- **APTO PARA H02-B3.** Inicio pendiente de instrucción expresa.
+
 
 
 

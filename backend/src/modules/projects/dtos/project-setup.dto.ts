@@ -1,4 +1,4 @@
-import { IsInt, Min, Max, IsOptional, IsObject, IsArray, ValidateNested } from 'class-validator';
+import { IsInt, Min, Max, IsOptional, IsObject, IsArray, Matches, ValidateIf, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { AssignTeamRoleDto } from './assign-team-role.dto.js';
 import { ConfigureMethodologyDto } from './configure-methodology.dto.js';
@@ -25,10 +25,26 @@ export class SaveStep2TeamDto {
   members!: AssignTeamRoleDto[];
 }
 
+export class ConfirmMethodologySnapshotDto {
+  @Matches(/^[a-f0-9]{64}$/)
+  previewHash!: string;
+
+  @ValidateIf((_, value) => value !== null)
+  @IsInt()
+  @Min(1)
+  baseSnapshotVersion!: number | null;
+}
+
 export class SaveStep3MethodologyDto {
   @ValidateNested()
   @Type(() => ConfigureMethodologyDto)
   methodology!: ConfigureMethodologyDto;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ConfirmMethodologySnapshotDto)
+  confirmation?: ConfirmMethodologySnapshotDto;
 
   @IsOptional()
   @IsArray()

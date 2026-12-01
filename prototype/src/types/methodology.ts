@@ -142,7 +142,7 @@ export interface MethodologyDraft {
   templateId: string;
   templateVersion: string;
   parameters: MethodologyDraftParameters;
-  view: 'parameters';
+  view: 'parameters' | 'preview';
   baseSnapshotVersion: number | null;
 }
 
@@ -281,7 +281,7 @@ export interface GeneratedProjectPlan {
     branchingStrategy: BranchingStrategy;
     suggestedBranches: string[];
     requiresFormalCCB: boolean;
-    baselineRules: any[];
+    baselineRules: BaselineRulesSpec[];
     suggestedDirectoryStructure: string[];
     wipLimitTotal?: number;
   };
@@ -294,5 +294,30 @@ export interface GeneratedProjectPlan {
     totalCycles?: number;
     formalGatesCount: number;
   };
+}
+
+export interface MethodologyPreviewInput extends MethodologyDraftParameters {
+  templateId: string;
+  startDate: string;
+}
+
+export interface ProjectMethodologySnapshot {
+  id: string;
+  projectId: string;
+  projectCode: string;
+  templateId: string;
+  methodologyCode: string;
+  snapshotVersion: number;
+  deterministicHash: string;
+  parameters: GeneratedProjectPlan['parameters'];
+  planSummary: GeneratedProjectPlan['summary'];
+  phasesSnapshot: GeneratedPhaseInstance[];
+  cyclesSnapshot?: GeneratedCycleInstance[] | null;
+  milestonesSnapshot: GeneratedMilestoneInstance[];
+  deliverablesSnapshot: GeneratedDeliverableInstance[];
+  suggestedEcsSnapshot: GeneratedEcsInstance[];
+  rolesSnapshot: MethodologicalRoleSpec[];
+  wbsSnapshot: WbsNode[];
+  scmGovernanceSnapshot: GeneratedProjectPlan['scmGovernance'];
 }
 

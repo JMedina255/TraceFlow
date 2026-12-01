@@ -104,3 +104,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Cinco [capturas de interfaz](docs/evidence/mvp-h02/h02-b2.2) para revisión visual. La confirmación del plan se reserva a una etapa posterior.
 
 **APTO PARA REVISIÓN VISUAL.** H02-B2.3 queda pendiente de aprobación.
+
+## H02-B2.3 — Vista previa y confirmación metodológica (2026-12-01)
+
+- Modo STD sobre `8a9f815`. El Paso 3 genera y regenera la vista previa por API. Presenta fases y WBS, trabajo previsto, ciclos, hitos, dependencias, duraciones, entregables, RACI y ECS candidatos. El asistente recupera el borrador y el snapshot vigente desde el servidor.
+- La confirmación explícita usa `PUT /projects/:id/setup/step-3` con `confirmation`. La huella cubre el contenido del plan y los parámetros efectivos. El servidor controla la versión bajo bloqueo y devuelve la misma versión para una propuesta equivalente, incluidos snapshots históricos con otra huella.
+- Las propuestas se guardan en un snapshot. Las comprobaciones conservaron el estado `BORRADOR`, el avance del asistente y las asignaciones, y verificaron cero altas de fases, hitos, entregables, ECS y líneas base operativas.
+- ECO-02 ejecutó el perfil `B23` con 8 casos en `traceflow_cert`, incluidas las cinco plantillas, idempotencia concurrente, conflictos, accesos negativos y Chromium con datos sintéticos. Pasaron otras 95 pruebas focalizadas de backend. Lint y build aprobados, con avisos de hooks y tamaño de bundle en frontend.
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-b2.3) de vista previa, RACI, ECS, confirmación y recuperación del snapshot.
+
+**APTO PARA H02-B3.** Su inicio requiere instrucción expresa.

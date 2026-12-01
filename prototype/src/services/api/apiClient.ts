@@ -4,7 +4,7 @@
  */
 
 import type { CanonicalRoleId } from '../../types/auth';
-import type { MethodologyCatalogRecord } from '../../types/methodology';
+import type { GeneratedProjectPlan, MethodologyCatalogRecord, MethodologyPreviewInput, ProjectMethodologySnapshot } from '../../types/methodology';
 
 export interface ApiErrorResponse {
   statusCode: number;
@@ -159,7 +159,7 @@ export interface ProjectSetupData {
   project: ProjectRecord;
   setup: ProjectSetupProgress | null;
   team: { id: string; user_id: string; status: 'ACTIVE' | 'INACTIVE'; role_code?: CanonicalRoleId }[];
-  methodology: { methodology_type: string; governance_rules?: unknown } | null;
+  methodology: { methodology_type: string; governance_rules?: unknown; current_snapshot_id?: string | null } | null;
   phases: unknown[];
   milestones: unknown[];
   deliverables: unknown[];
@@ -194,10 +194,23 @@ export const projectsApi = {
   },
 
   getProjectMethodology: async (id: string, signal?: AbortSignal) => {
-    return request<{ data: { snapshot: { snapshotVersion: number } | null } | null }>(
+    return request<{ data: { snapshot: ProjectMethodologySnapshot | null } | null }>(
       `/projects/${encodeURIComponent(id)}/methodology`, { signal },
     );
   },
+
+  previewMethodology: (id: string, input: MethodologyPreviewInput, signal?: AbortSignal) =>
+    request<{ data: GeneratedProjectPlan }>(`/projects/${encodeURIComponent(id)}/methodology/preview`, {
+      method: 'POST', body: JSON.stringify(input), signal,
+    }),
+
+  confirmMethodology: (
+    id: string, methodology: MethodologyPreviewInput, confirmation: { previewHash: string; baseSnapshotVersion: number | null },
+    signal?: AbortSignal,
+  ) => request<{ data: { methodology: { snapshot: ProjectMethodologySnapshot; wasIdempotent: boolean } } }>(
+    `/projects/${encodeURIComponent(id)}/setup/step-3`,
+    { method: 'PUT', body: JSON.stringify({ methodology, confirmation }), signal },
+  ),
 
   saveDraftProgress: async (id: string, wizardStep: number, draftPayload?: Record<string, unknown>, signal?: AbortSignal) => {
     return request<{ message: string; data: ProjectSetupProgress }>(`/projects/${encodeURIComponent(id)}/setup/progress`, {

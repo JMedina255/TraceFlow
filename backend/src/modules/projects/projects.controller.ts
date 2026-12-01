@@ -306,6 +306,10 @@ export class ProjectsController {
     @Body() dto: SaveStep3MethodologyDto,
     @CurrentUser() user: AuthenticatedUser
   ) {
+    if (dto.confirmation) {
+      const data = await this.planningService.confirmMethodologySnapshot(id, dto, user);
+      return { message: 'Versión metodológica confirmada', data };
+    }
     const data = await this.planningService.saveStep3MethodologyPlanning(id, dto, user);
     return {
       message: 'Paso 3 completado: Metodología, fases, hitos y entregables configurados',

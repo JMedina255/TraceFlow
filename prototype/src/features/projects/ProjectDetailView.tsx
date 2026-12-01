@@ -20,6 +20,7 @@ import {
 import { projectsApi, TraceFlowApiError, type ProjectRecord, type ProjectSetupProgress } from '../../services/api/apiClient';
 import { useAuthStore } from '../../store/useAuthStore';
 import { canEditMethodology } from './methodologyDraft';
+import { ProjectMethodologyDialog } from './ProjectMethodologyDialog';
 
 export const ProjectDetailView: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
@@ -31,6 +32,7 @@ export const ProjectDetailView: React.FC = () => {
 const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
   const navigate = useNavigate();
   const { currentUser, activeRoleId } = useAuthStore();
+  const [showMethodology, setShowMethodology] = useState(false);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -180,7 +182,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
 
   const { project, team, methodology, phases, setup, setupAvailable } = projectData;
   const canContinue = setupAvailable && canEditMethodology(project, Boolean(methodology), currentUser, activeRoleId);
-  const hasMethodologyDraft = canContinue && Boolean(setup?.draft_payload.mimcp);
+  const hasMethodologyDraft = canContinue && !methodology?.current_snapshot_id && Boolean(setup?.draft_payload.mimcp);
 
   return (
     <div className="space-y-6">
@@ -311,7 +313,8 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
                 </div>
                 <p className="text-xs font-bold text-gray-800 mt-1">Metodología y WBS</p>
                 <p className="text-[11px] text-gray-500 mt-0.5">
-                  {hasMethodologyDraft ? 'Borrador guardado' : methodology ? methodology.methodology_type : 'Plantilla pendiente'}
+                  {methodology?.current_snapshot_id ? 'Metodología confirmada' : hasMethodologyDraft
+                    ? 'Borrador guardado' : methodology ? methodology.methodology_type : 'Plantilla pendiente'}
                 </p>
               </div>
 
@@ -417,6 +420,12 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
                     </p>
                   )}
                 </div>
+                {setupAvailable && activeRoleId !== 'PU-08' && (
+                  <button type="button" onClick={() => setShowMethodology(true)}
+                    className="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100">
+                    Ver metodología
+                  </button>
+                )}
               </div>
             ) : (
               <div className="py-8 text-center bg-gray-50/60 border border-dashed border-gray-200 rounded-lg">
@@ -501,6 +510,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
           </div>
         </div>
       </div>
+      {showMethodology && <ProjectMethodologyDialog projectId={project.id} close={() => setShowMethodology(false)} />}
     </div>
   );
 };

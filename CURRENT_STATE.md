@@ -247,3 +247,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - [Capturas sintéticas](docs/evidence/mvp-h02/h02-c1) de la tarjeta de diagnóstico en la ficha y del asistente seguro (`?paso=github`) con guía y estados.
 
 **LISTO PARA REVISIÓN Y CONFIGURACIÓN SEGURA DE GITHUB APP REAL (cuando se autorice).** Sin push, merge ni inicio de H02-C.2.
+
+## H02-C.1-R — Conexión real GitHub en solo lectura (2026-12-01)
+
+- Base `60a7605`. Verificada ACL exclusiva del titular (`ownerOk=True`, `nonOwnerRules=0`) en `backend/.env` y en el archivo `.pem` configurado por ruta, junto con `GITHUB_CLIENT_MODE=live`, `ALLOW_MOCK_GITHUB=false`, `GITHUB_APP_ID=6014041` y `GITHUB_APP_SLUG=traceflow-scm-dev` (sin webhook secret ni secretos impresos).
+- Autenticación real con GitHub API en solo lectura (`GET /app` -> `TraceFlow-SCM-Dev`, `GET /app/installations` -> instalación `187993171` en `JMedina255`, `selected`, `GET /installation/repositories` -> `JMedina255/TraceFlow_SCM_Sandbox` `id=1479802079`, rama `master`, `permissions.push=false`). Permisos efectivos detectados: `contents:read`, `metadata:read`, `pull_requests:read`.
+- Ampliado `GitHubService.getDiagnostics` (`github.service.ts`) para reportar brechas de permisos propios de la GitHub App aun sin fila activa en `organization_github_installation`. En `traceflow_mvp_dev` (`default_transaction_read_only=on`), `getDiagnostics('PRJ-001')` devolvió `state='INSUFFICIENT_PERMISSIONS'`, `mode='live'`, `silentFallbackAllowed=false`, `app.verified=true`, brechas `contents:write`, `pull_requests:write`, `issues:write`, `0` fugas de secretos y `audit_log` intacto (`187` filas, `0` vínculos en `github_integration`).
+- Actualizado ECO-02 (`operar.ps1`, `postgres.cjs`, `scripts/ops/README.md`) con el modificador explícito `-Iniciar -GitHubLive -Autorizado` (validado arranque `/api/v1/health` + detención limpia con PG 17 en solo lectura), preservando `mock` por defecto en `Iniciar`, `Validar` y `Certificar`.
+- Validación post-cambio sin repetir C1: `backend` `lint`/`build`, `github-diagnostics.spec.ts` (`3/3`), `cert-runner-safeguards.spec.ts` (`16/16`) y `Validar -Perfil Rapido` aprobados.
+
+**NO APTO PARA H02-C.2.** La App `6014041` y la instalación `187993171` solo tienen permisos de lectura (`push: false`, faltan `contents:write`, `pull_requests:write`, `issues:write` y `GITHUB_WEBHOOK_SECRET`). Sin push, merge ni H02-C.2.

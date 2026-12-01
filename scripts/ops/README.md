@@ -6,7 +6,8 @@ Ejecuta estos comandos desde la raíz del repositorio con PowerShell 7.4+, Node.
 | --- | --- |
 | Estado de Git, PostgreSQL 17 y puertos de frontend/backend | `-Accion Estado` |
 | Estado, HEAD y commits salientes | `-Accion Resumen` |
-| Preparar el arranque de frontend y backend en loopback | `-Accion Iniciar -Plan` |
+| Preparar el arranque de frontend y backend en loopback (GitHub simulado por defecto) | `-Accion Iniciar -Plan` |
+| Preparar el arranque local controlado con GitHub App en modo live | `-Accion Iniciar -GitHubLive -Plan` |
 | Preparar la detención de los procesos registrados por este CLI | `-Accion Detener -Plan` |
 | Consultar health por HTTP | `-Accion Validar -Perfil Salud` |
 | Comprobar destino PostgreSQL 17 con una sesión de solo lectura | `-Accion Validar -Perfil Destino` |
@@ -40,7 +41,7 @@ Ejecuta estos comandos desde la raíz del repositorio con PowerShell 7.4+, Node.
 
 Tras la autorización expresa del responsable, sustituye `-Plan` por `-Autorizado` para ejecutar la operación prevista. Los perfiles de CERT son `Http`, `Mimcp`, `H03`, `B23`, `B31`, `B32`, `B33`, `B41`, `B42`, `B43`, `B51`, `B52`, `B53`, `C1` e `Integral`. El runner conserva sus guardas de PostgreSQL 17 en `127.0.0.1:5433/traceflow_cert`, su rol efímero y su bloqueo consultivo.
 
-`Iniciar` usa PostgreSQL en modo de solo lectura y GitHub simulado. La API escucha en `127.0.0.1:3001` y Vite en `127.0.0.1:5173`. El registro de procesos, sus logs y los respaldos nuevos se guardan en `.traceflow-ops-<identificador>`, junto al repositorio, con acceso exclusivo del titular. Conserva la huella SHA-256 emitida por `Respaldo` para verificar el archivo.
+`Iniciar` usa PostgreSQL en modo de solo lectura y GitHub simulado por defecto; añade `-GitHubLive` junto con `-Autorizado` para habilitar `GITHUB_CLIENT_MODE=live` verificando ACL privada de `.env` y de la clave `.pem`. El registro de procesos, sus logs y los respaldos nuevos se guardan en `.traceflow-ops-<identificador>`, junto al repositorio, con acceso exclusivo del titular. Conserva la huella SHA-256 emitida por `Respaldo` para verificar el archivo.
 
 ## Control previo a publicar
 

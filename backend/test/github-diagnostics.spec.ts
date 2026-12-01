@@ -188,6 +188,28 @@ describe('H02-C.1: Diagnóstico seguro y sin fallback de GitHub App', () => {
     expect(JSON.stringify(authenticated)).not.toContain('secreto_webhook_super_largo_local');
     expect(JSON.stringify(authenticated)).not.toContain('PRIVATE KEY');
 
+    // 4b. INSUFFICIENT_PERMISSIONS si la propia GitHub App solo tiene permisos de lectura aun sin instalación en BD
+    fetchStub.mockImplementationOnce(async (url: string) => {
+      if (url === 'https://api.github.com/app') {
+        return new Response(
+          JSON.stringify({
+            id: 6014041,
+            slug: 'traceflow-scm-dev',
+            name: 'TraceFlow-SCM-Dev',
+            html_url: 'https://github.com/apps/traceflow-scm-dev',
+            permissions: { contents: 'read', metadata: 'read', pull_requests: 'read' },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response('Not found', { status: 404 });
+    });
+    const appReadOnly = await liveSvc.getDiagnostics('PRJ-001', userJoanManager);
+    expect(appReadOnly.state).toBe('INSUFFICIENT_PERMISSIONS');
+    expect(appReadOnly.summary).toContain('contents:write');
+    expect(appReadOnly.summary).toContain('pull_requests:write');
+    expect(appReadOnly.summary).toContain('issues:write');
+
     // 5. INSUFFICIENT_PERMISSIONS cuando la instalación registrada carece de permisos mínimos
     await githubRepo.saveOrganizationInstallation({
       organizationId: 'c0000001-0000-0000-0000-000000000001',

@@ -1116,6 +1116,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-c1), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil C1` y `-Accion Certificar -Perfil C1 -Plan` (con `-Autorizado` en `traceflow_cert`).
 - **LISTO PARA CONFIGURACIÓN DE GITHUB APP REAL.** H02-C.2 queda detenido hasta autorización expresa.
 
+## 46. H02-C.1-R — Conexión real GitHub y arranque ECO-02 live (2026-12-01)
+
+- Comprobada ACL privada (`ownerOk=True`, `nonOwnerRules=0`) de `backend/.env` y del `.pem` configurado por ruta, junto con `GITHUB_CLIENT_MODE=live`, `ALLOW_MOCK_GITHUB=false`, `GITHUB_APP_ID=6014041` y `GITHUB_APP_SLUG=traceflow-scm-dev`.
+- Consultas reales de solo lectura a GitHub verificaron la App `TraceFlow-SCM-Dev`, la instalación `187993171` (`JMedina255`, `selected`) y el repositorio autorizado `JMedina255/TraceFlow_SCM_Sandbox` (`master`, `permissions.push=false`), con permisos efectivos de lectura (`contents:read`, `metadata:read`, `pull_requests:read`).
+- `GitHubService.getDiagnostics` (`github.service.ts`) evalúa también los permisos propios de la App y diagnosticó `INSUFFICIENT_PERMISSIONS` (`contents:write`, `pull_requests:write`, `issues:write` faltantes) sobre `traceflow_mvp_dev` en solo lectura (`187` eventos de auditoría intactos, `0` fugas de secretos, bloqueo activo de fallback a mock). ECO-02 incorpora `-Accion Iniciar -GitHubLive -Plan/-Autorizado` (`operar.ps1`, `postgres.cjs`) preservando `mock` en arranques/pruebas estándar.
+- **NO APTO PARA H02-C.2** hasta habilitar `contents:write`, `pull_requests:write`, `issues:write` en la App/instalación y configurar `GITHUB_WEBHOOK_SECRET`. Sin push, merge ni H02-C.2.
+
 
 
 

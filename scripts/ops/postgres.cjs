@@ -95,19 +95,41 @@ async function main() {
     return;
   }
   const check = action === 'check-dev' && args.length === 0;
-  const start = action === 'dev' && args.length === 1 && args[0] === '--authorized';
-  if (check || start) {
-    const url = appUrl(readConfig('.env'));
+  const startMock = action === 'dev' && args.length === 1 && args[0] === '--authorized';
+  const startLive = action === 'dev' && args.length === 2 && args[0] === '--authorized' && args[1] === '--github-live';
+  if (check || startMock || startLive) {
+    const config = readConfig('.env');
+    const url = appUrl(config);
     await requireLocalServer(url.username, decodeURIComponent(url.password));
     if (check) {
       console.log('PostgreSQL 17 local comprobado con una sesión de solo lectura.');
       return;
     }
+    const githubEnv = { GITHUB_CLIENT_MODE: 'mock', ALLOW_MOCK_GITHUB: 'true' };
+    if (startLive) {
+      if (config.GITHUB_CLIENT_MODE !== 'live' || config.ALLOW_MOCK_GITHUB !== 'false') {
+        throw new Error('github-live');
+      }
+      const keyPath = (config.GITHUB_APP_PRIVATE_KEY_PATH || '').trim();
+      const keyInline = (config.GITHUB_APP_PRIVATE_KEY || '').trim();
+      if (!(config.GITHUB_APP_ID || '').trim() || (!keyInline && (!keyPath || !fs.existsSync(keyPath)))) {
+        throw new Error('github-credenciales');
+      }
+      Object.assign(githubEnv, {
+        GITHUB_CLIENT_MODE: 'live',
+        ALLOW_MOCK_GITHUB: 'false',
+        GITHUB_APP_ID: config.GITHUB_APP_ID.trim(),
+        GITHUB_APP_SLUG: (config.GITHUB_APP_SLUG || '').trim(),
+        GITHUB_APP_PRIVATE_KEY_PATH: keyPath,
+        ...(keyInline ? { GITHUB_APP_PRIVATE_KEY: config.GITHUB_APP_PRIVATE_KEY } : {}),
+        ...(config.GITHUB_WEBHOOK_SECRET ? { GITHUB_WEBHOOK_SECRET: config.GITHUB_WEBHOOK_SECRET } : {}),
+      });
+    }
     Object.assign(process.env, {
       NODE_ENV: 'development', DATABASE_MODE: 'postgres', DATABASE_URL: url.href,
       PGOPTIONS: readOnly, PGSSLMODE: 'disable', PORT: '3001',
       TRACEFLOW_BIND_LOOPBACK: 'true', CORS_ORIGIN: 'http://127.0.0.1:5173,http://localhost:5173',
-      GITHUB_CLIENT_MODE: 'mock', ALLOW_MOCK_GITHUB: 'true',
+      ...githubEnv,
       ALLOW_REMOTE_TEST_DML: 'false', ALLOW_DESTRUCTIVE_DATABASE_RESET: 'false',
     });
     await import(pathToFileURL(path.join(backend, 'src/main.ts')).href);

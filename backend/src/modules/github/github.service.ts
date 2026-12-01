@@ -283,12 +283,17 @@ export class GitHubService {
     const repoPermissionDenied = Boolean(
       activeRepo && (activeRepo.validation_status === 'PERMISSION_DENIED' || !activeRepo.permissions?.push),
     );
-    const hasHealthyInstallation = installations.some(
+    const appMissingPermissions = (!isMockMode && probe.ok && probe.app?.permissions && Object.keys(probe.app.permissions).length > 0)
+      ? evaluateMissingAppPermissions(probe.app.permissions)
+      : [];
+    const hasHealthyInstallation = appMissingPermissions.length === 0 && installations.some(
       inst => inst.reachable && inst.identityVerified && inst.missingPermissions.length === 0,
     );
-    const hasPermissionGap = repoPermissionDenied || installations.some(
-      inst => inst.reachable && (inst.missingPermissions.length > 0 || !inst.identityVerified),
-    );
+    const hasPermissionGap = repoPermissionDenied
+      || appMissingPermissions.length > 0
+      || installations.some(
+        inst => inst.reachable && (inst.missingPermissions.length > 0 || !inst.identityVerified),
+      );
 
     let state: GitHubConnectionState;
     let summary: string;
@@ -319,10 +324,15 @@ export class GitHubService {
       );
     } else if (hasPermissionGap) {
       state = 'INSUFFICIENT_PERMISSIONS';
-      summary = 'GitHub App autenticada, pero la instalación o repositorio presenta permisos insuficientes o identidad inconsistente.';
+      summary = appMissingPermissions.length > 0
+        ? `GitHub App autenticada (${appSlug ?? 'app'}), pero faltan permisos mínimos requeridos en su configuración: ${appMissingPermissions.join(', ')}.`
+        : 'GitHub App autenticada, pero la instalación o repositorio presenta permisos insuficientes o identidad inconsistente.';
       remediationSteps.push(
         'Otorga al menos Metadata (Read), Contents (Read & write), Pull requests (Read & write) e Issues (Read & write) en la configuración de la GitHub App y aprueba los nuevos permisos en la instalación.',
       );
+      if (appMissingPermissions.length > 0) {
+        remediationSteps.push(`Permisos faltantes detectados en la GitHub App: ${appMissingPermissions.join(', ')}.`);
+      }
       if (installUrl) {
         remediationSteps.push(`Revisa los permisos de instalación en ${installUrl}.`);
       }

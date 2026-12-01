@@ -12,7 +12,8 @@ param(
     [ValidatePattern('^[a-fA-F0-9]{7,64}$')]
     [string]$Base,
     [switch]$Plan,
-    [switch]$Autorizado
+    [switch]$Autorizado,
+    [switch]$GitHubLive
 )
 
 Set-StrictMode -Version Latest
@@ -192,10 +193,33 @@ function Start-ManagedServices {
         throw 'Los puertos están ocupados o existe un arranque parcial. Compruebe Estado.'
     }
     Assert-Private (Join-Path $backend '.env')
+    if ($GitHubLive) {
+        $envPairs = @{}
+        foreach ($line in (Get-Content -LiteralPath (Join-Path $backend '.env') | Where-Object { $_ -and !$_.Trim().StartsWith('#') })) {
+            $idx = $line.IndexOf('=')
+            if ($idx -gt 0) { $envPairs[$line.Substring(0, $idx).Trim()] = $line.Substring($idx + 1).Trim() }
+        }
+        if ($envPairs['GITHUB_CLIENT_MODE'] -ne 'live' -or $envPairs['ALLOW_MOCK_GITHUB'] -ne 'false') {
+            throw 'El arranque live requiere GITHUB_CLIENT_MODE=live y ALLOW_MOCK_GITHUB=false en backend/.env.'
+        }
+        if (!$envPairs['GITHUB_APP_ID']) {
+            throw 'Falta GITHUB_APP_ID en backend/.env para iniciar en modo GitHub live.'
+        }
+        if ($envPairs['GITHUB_APP_PRIVATE_KEY_PATH']) {
+            Assert-Private $envPairs['GITHUB_APP_PRIVATE_KEY_PATH']
+        } elseif (!$envPairs['GITHUB_APP_PRIVATE_KEY']) {
+            throw 'Falta GITHUB_APP_PRIVATE_KEY_PATH o GITHUB_APP_PRIVATE_KEY en backend/.env.'
+        }
+    }
     Initialize-PrivateDirectory
     $node = Get-Tool 'node.exe'
+    $backendArgs = if ($GitHubLive) {
+        @('--import','tsx',('"' + $postgresHelper + '"'),'dev','--authorized','--github-live')
+    } else {
+        @('--import','tsx',('"' + $postgresHelper + '"'),'dev','--authorized')
+    }
     $launches = @(
-        @{ Nombre = 'Backend'; Port = 3001; Directory = $backend; Args = @('--import','tsx',('"' + $postgresHelper + '"'),'dev','--authorized') }
+        @{ Nombre = 'Backend'; Port = 3001; Directory = $backend; Args = $backendArgs }
         @{ Nombre = 'Frontend'; Port = 5173; Directory = $frontend; Args = @('node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5173','--strictPort') }
     )
     $started = @()
@@ -205,6 +229,10 @@ function Start-ManagedServices {
             $log = Join-Path $privateDir ($launch.Nombre + '-' + [guid]::NewGuid().ToString('N'))
             $environment = Get-LocalEnvironment
             $environment.NODE_ENV = 'development'
+            if ($GitHubLive) {
+                $environment.GITHUB_CLIENT_MODE = 'live'
+                $environment.ALLOW_MOCK_GITHUB = 'false'
+            }
             $environment.VITE_SERVICE_MODE = 'api'
             $environment.VITE_API_BASE_URL = 'http://127.0.0.1:3001/api/v1'
             $launchOptions = @{
@@ -304,6 +332,7 @@ try {
         throw 'Para verificar un respaldo indique juntos -Archivo y -Sha256.'
     }
     if ($Base -and $Accion -ne 'Seguridad') { throw '-Base se admite en Seguridad.' }
+    if ($GitHubLive -and $Accion -ne 'Iniciar') { throw '-GitHubLive se admite únicamente con Iniciar.' }
     $sensitive = $Accion -in 'Iniciar','Detener','Certificar' -or ($Accion -eq 'Respaldo' -and !$Archivo)
     $runnerArgs = @('--import','tsx','test/scripts/run-real-postgres.ts')
     if ($Accion -eq 'Certificar') {
@@ -315,7 +344,10 @@ try {
     }
     if ($Plan) {
         $target = switch ($Accion) {
-            'Iniciar' { 'backend 3001 y frontend 5173 en loopback, con PostgreSQL 17 de solo lectura' }
+            'Iniciar' {
+                if ($GitHubLive) { 'backend 3001 y frontend 5173 en loopback, con PostgreSQL 17 de solo lectura y GitHub App en modo live' }
+                else { 'backend 3001 y frontend 5173 en loopback, con PostgreSQL 17 de solo lectura (GitHub simulado)' }
+            }
             'Detener' { 'procesos registrados por ECO-02' }
             'Certificar' { "$Perfil en 127.0.0.1:5433/traceflow_cert (node $($runnerArgs -join ' '))" }
             'Respaldo' { 'copia de traceflow_mvp_dev en un directorio privado externo' }

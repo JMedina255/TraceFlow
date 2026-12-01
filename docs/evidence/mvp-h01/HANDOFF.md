@@ -1100,7 +1100,14 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Persistencia mediante `PATCH /projects/:id/setup/progress` (`deliverablesDraft`), confirmación versionada en `PUT /projects/:id/setup/step-4` (`deliverablesConfirmation`), validación backend estricta (`validate-deliverables.ts`), control de concurrencia, idempotencia, rollback transaccional, auditoría SHA-256 y revalidación ante cambios de metodología, planificación o equipo sin materializar ECS oficiales ni activar proyectos.
 - UI (`ProjectDeliverablesDirectory.tsx`, `ProjectDeliverablesConfigurator.tsx`, `ProjectDetailView.tsx`) diferenciando cambios pendientes, borrador guardado, configuración confirmada y referencias desactualizadas, con trazabilidad confirmada en catálogo y soporte sin metodología.
 - Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-b5.3), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B53` y `-Accion Certificar -Perfil B53 -Plan` (con `-Autorizado` en `traceflow_cert`).
-- **APTO PARA REVISIÓN VISUAL Y AUTORIZACIÓN DE MIGRACIÓN.** Pendiente autorización expresa para migrar `202612010003` a desarrollo e iniciar H02-C.
+- **APTO PARA REVISIÓN VISUAL Y AUTORIZACIÓN DE MIGRACIÓN.** H02-B5.3 aprobado sobre `d6124c4`.
+
+## 44. H02-B5.3-R — Migración controlada a desarrollo (2026-12-01)
+
+- Completadas en `traceflow_cert` las comprobaciones DDL faltantes de `202612010003_mimcp_deliverables_versions.sql` (5 FK `RESTRICT`, 4 `CHECK`, `uq_deliverables_one_draft` `23505`, inmutabilidad `DELETE`/`UPDATE` `23514`, rollback doble y reaplicación doble, privilegios mínimos de `traceflow_app` sin `DELETE/TRUNCATE/REFERENCES/TRIGGER`).
+- Tras respaldo privado ECO-02 verificado (`262183` bytes, SHA-256 `9eadc3551056f9745d2a0c3e8f1cd4149ed7a5f038e959d8b619926d17c4ca6f`), se aplicó `202612010003_mimcp_deliverables_versions.sql` en transacción única sobre `127.0.0.1:5433/traceflow_mvp_dev`. El contraste de las 38 tablas previas, ACL, permisos y `187` filas de `audit_log` coincidió íntegramente; `traceflow.project_deliverables_revision` quedó vacía (`0` filas).
+- Las comprobaciones API de solo lectura (`default_transaction_read_only=on`) verificaron `health` (`200`), catálogo (`5`), `setup` (`200`), `team-directory` (`200`) y `deliverables-directory` (`200` en `PRJ-H02A-OLSNL`, `401` anónimo) sin escrituras ni alteración de auditoría. [CURRENT_STATE.md](../../../CURRENT_STATE.md#h02-b53-r--migración-controlada-a-desarrollo-2026-12-01) registra inventario y huella del respaldo.
+- **APTO PARA PUBLICACIÓN.** H02-C requiere instrucción expresa.
 
 
 

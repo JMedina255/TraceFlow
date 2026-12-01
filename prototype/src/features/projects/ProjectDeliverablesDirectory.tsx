@@ -20,8 +20,9 @@ import {
 } from './deliverablesDirectory';
 import type { DeliverableFilterState } from './deliverablesDirectory';
 import {
-  createInitialDeliverablesDraft,
   hasDeliverablesDraftChanges,
+  hydrateDeliverablesFromRevision,
+  serializeDeliverablesDraftPayload,
 } from './deliverablesEditor';
 import type { DeliverableWorkingDraft } from './deliverablesEditor';
 import { ProjectDeliverablesConfigurator } from './ProjectDeliverablesConfigurator';
@@ -49,13 +50,16 @@ function slotListLabel(slots: DeliverableRaciSlot[]): string {
     .join('; ');
 }
 
-export function ProjectDeliverablesDirectory({ projectId, wizard = false, onDirtyChange }: {
+export function ProjectDeliverablesDirectory({ projectId, wizard = false, onDirtyChange, onDeliverablesUpdated }: {
   projectId: string;
   wizard?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
+  onDeliverablesUpdated?: () => void;
 }) {
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [tab, setTab] = useState<'catalog' | 'configure'>('catalog');
+  const [actionNotice, setActionNotice] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -111,7 +115,15 @@ export function ProjectDeliverablesDirectory({ projectId, wizard = false, onDirt
               </div>
             </div>
             <span className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-900">
-              Solo lectura
+              {state.kind === 'ready' && state.data.deliverablesConfig?.revalidation.required
+                ? 'Revalidación requerida'
+                : state.kind === 'ready' && state.data.deliverablesConfig?.draft
+                  ? 'Borrador guardado'
+                  : state.kind === 'ready' && state.data.deliverablesConfig?.confirmed
+                    ? `Confirmado · v${state.data.deliverablesConfig.confirmed.version}`
+                    : state.kind === 'ready' && state.data.canConfigure
+                      ? 'Configuración de entregables'
+                      : 'Solo lectura'}
             </span>
           </header>
           <ProjectWizardSteps current={4} completed={state.kind === 'ready' ? state.data.completedSteps : []} />
@@ -140,15 +152,41 @@ export function ProjectDeliverablesDirectory({ projectId, wizard = false, onDirt
         </div>
       )}
       {state.kind === 'ready' && (
-        <DirectoryBody key={state.data.project.id} data={state.data} onDirtyChange={onDirtyChange} />
+        <DirectoryBody
+          key={state.data.deliverablesConfig?.draft
+            ? `${state.data.project.id}:draft:${state.data.deliverablesConfig.draft.id}`
+            : state.data.deliverablesConfig?.confirmed
+              ? `${state.data.project.id}:confirmed:${state.data.deliverablesConfig.confirmed.id}:v${state.data.deliverablesConfig.confirmed.version}:${state.data.deliverablesConfig.revalidation.required ? 'stale' : 'ok'}`
+              : `${state.data.project.id}:base`}
+          data={state.data}
+          tab={tab}
+          onChangeTab={setTab}
+          actionNotice={actionNotice}
+          onNotice={setActionNotice}
+          onDirtyChange={onDirtyChange}
+          onDataChange={next => setState({ kind: 'ready', data: next })}
+          onRefreshData={async () => {
+            const { data } = await projectsApi.getDeliverablesDirectory(projectId);
+            setState({ kind: 'ready', data });
+            onDeliverablesUpdated?.();
+          }}
+        />
       )}
     </div>
   );
 }
 
-function DirectoryBody({ data, onDirtyChange }: {
+function DirectoryBody({
+  data, tab, onChangeTab, actionNotice, onNotice, onDirtyChange, onDataChange, onRefreshData,
+}: {
   data: DeliverablesDirectoryData;
+  tab: 'catalog' | 'configure';
+  onChangeTab: (next: 'catalog' | 'configure') => void;
+  actionNotice: string;
+  onNotice: (msg: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onDataChange: (next: DeliverablesDirectoryData) => void;
+  onRefreshData: () => Promise<void>;
 }) {
   const searchId = useId();
   const phaseId = useId();
@@ -157,11 +195,14 @@ function DirectoryBody({ data, onDirtyChange }: {
   const typeId = useId();
   const healthId = useId();
 
-  const [tab, setTab] = useState<'catalog' | 'configure'>('catalog');
+  const setTab = onChangeTab;
   const [filters, setFilters] = useState<DeliverableFilterState>(DEFAULT_DELIVERABLE_FILTERS);
   const [selectedKey, setSelectedKey] = useState<string | null>(() => data.items[0]?.key ?? null);
-  const baseline = useMemo(() => createInitialDeliverablesDraft(data), [data]);
+  const initialRevision = data.deliverablesConfig?.draft ?? data.deliverablesConfig?.confirmed ?? null;
+  const baseline = useMemo(() => hydrateDeliverablesFromRevision(data, initialRevision), [data, initialRevision]);
   const [drafts, setDrafts] = useState<DeliverableWorkingDraft[]>(() => baseline);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
   const dirty = hasDeliverablesDraftChanges(drafts, baseline);
 
   const pendingEdit = useContext(PendingEditContext);
@@ -193,7 +234,56 @@ function DirectoryBody({ data, onDirtyChange }: {
 
   function discardAll() {
     if (!dirty || !confirmPendingEditExit('¿Descartar los cambios temporales de entregables y ECS?')) return;
+    setActionError('');
+    onNotice('');
     setDrafts(baseline);
+  }
+
+  function updateDrafts(next: DeliverableWorkingDraft[]) {
+    setActionError('');
+    onNotice('');
+    setDrafts(next);
+  }
+
+  async function handleSaveDraft() {
+    if (busy) return;
+    setBusy(true);
+    setActionError('');
+    onNotice('');
+    try {
+      const payload = serializeDeliverablesDraftPayload(data, drafts);
+      const { data: receipt } = await projectsApi.saveDeliverablesDraft(data.project.id, payload);
+      onDataChange({ ...data, deliverablesConfig: receipt.deliverablesConfig });
+      onNotice('Borrador de entregables y ECS guardado.');
+    } catch (issue) {
+      setActionError(issue instanceof TraceFlowApiError ? issue.message : 'No fue posible guardar el borrador de entregables y ECS.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmDeliverables(): Promise<boolean> {
+    const draft = data.deliverablesConfig?.draft;
+    if (!draft || busy) return false;
+    setBusy(true);
+    setActionError('');
+    onNotice('');
+    try {
+      await projectsApi.confirmDeliverablesConfiguration(data.project.id, {
+        snapshotId: data.deliverablesConfig?.snapshotId ?? data.sources.methodology.snapshotId ?? null,
+        planningRevisionId: data.deliverablesConfig?.planningRevisionId ?? data.sources.planning.revisionId ?? null,
+        teamRevisionId: data.deliverablesConfig?.teamRevisionId ?? data.sources.team.revisionId ?? null,
+        draftRevision: draft.id,
+      });
+      await onRefreshData();
+      onNotice('Configuración versionada de entregables y ECS confirmada.');
+      return true;
+    } catch (issue) {
+      setActionError(issue instanceof TraceFlowApiError ? issue.message : 'No fue posible confirmar la configuración de entregables.');
+      return false;
+    } finally {
+      setBusy(false);
+    }
   }
 
   const visibleItems = useMemo(() => filterDeliverables(data.items, filters), [data.items, filters]);
@@ -257,12 +347,37 @@ function DirectoryBody({ data, onDirtyChange }: {
         <div>
           <h2 className="text-base font-bold text-gray-950">Catálogo consolidado de entregables</h2>
           <p className="mt-0.5 text-xs text-gray-600">
-            Solo lectura · Consolida snapshot MIMCP, actividades planificadas, responsables RACI del equipo y registros oficiales existentes. No crea entregables oficiales, ECS, versiones ni líneas base.
+            Consolida snapshot MIMCP, planificación, matriz RACI, registros oficiales y versiones de trazabilidad ECS. No crea registros oficiales, líneas base ni activa el proyecto.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-900">
-          <Eye aria-hidden="true" className="size-3.5" /> Consulta sin escrituras
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {data.deliverablesConfig?.revalidation.required && (
+            <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-900">
+              Referencias desactualizadas · Revalidación requerida
+            </span>
+          )}
+          {dirty && (
+            <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-950">
+              Cambios pendientes sin guardar
+            </span>
+          )}
+          {!dirty && data.deliverablesConfig?.draft && (
+            <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-900">
+              Borrador guardado
+            </span>
+          )}
+          {data.deliverablesConfig?.confirmed && !data.deliverablesConfig.revalidation.required && (
+            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-900">
+              <CheckCircle2 aria-hidden="true" className="mr-1 inline size-3.5" />
+              Confirmado · v{data.deliverablesConfig.confirmed.version}
+            </span>
+          )}
+          {!data.deliverablesConfig?.confirmed && !data.deliverablesConfig?.draft && !dirty && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-900">
+              <Eye aria-hidden="true" className="size-3.5" /> Consulta sin escrituras
+            </span>
+          )}
+        </div>
       </div>
 
       {data.canConfigure && (
@@ -310,7 +425,12 @@ function DirectoryBody({ data, onDirtyChange }: {
           data={data}
           drafts={drafts}
           dirty={dirty}
-          onChangeDrafts={setDrafts}
+          busy={busy}
+          actionError={actionError}
+          actionNotice={actionNotice}
+          onChangeDrafts={updateDrafts}
+          onSaveDraft={handleSaveDraft}
+          onConfirmDeliverables={handleConfirmDeliverables}
           onDiscard={discardAll}
         />
       ) : <>
@@ -359,6 +479,7 @@ function DirectoryBody({ data, onDirtyChange }: {
             <option value="SNAPSHOT_PROPOSAL">Propuesta MIMCP</option>
             <option value="OFFICIAL_MATCHED">Propuesta + Oficial</option>
             <option value="OFFICIAL_ONLY">Solo oficial (BD)</option>
+            <option value="CUSTOM">Propuesta manual</option>
           </select>
         </label>
 
@@ -455,6 +576,12 @@ function DirectoryBody({ data, onDirtyChange }: {
                           ? 'bg-emerald-100 text-emerald-900' : 'bg-indigo-100 text-indigo-900'}`}>
                           {ORIGIN_LABELS[item.origin]}
                         </span>
+                        {item.confirmedTraceability?.ecsCode && (
+                          <span className={`ml-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${item.confirmedTraceability.stale
+                            ? 'bg-rose-100 text-rose-900' : 'bg-emerald-100 text-emerald-900'}`}>
+                            {item.confirmedTraceability.stale ? 'Ref. desactualizada' : `ECS v${item.confirmedTraceability.version}: ${item.confirmedTraceability.ecsCode}`}
+                          </span>
+                        )}
                       </td>
                       <td className="p-2 align-top text-gray-700">
                         <div className="font-medium text-gray-900">{item.phase.name || 'Sin fase'}</div>
@@ -549,6 +676,21 @@ function DeliverableDetailPanel({ item }: { item: DeliverableDirectoryItem }) {
             Estado: <strong>{OFFICIAL_STATUS_LABELS[item.officialRecord.status] ?? item.officialRecord.status}</strong>
             {' · '}Tipo BD: {ecsTypeLabel(item.officialRecord.expectedType)}
             {item.officialRecord.responsibleUserName ? ` · Responsable: ${item.officialRecord.responsibleUserName}` : ''}
+          </p>
+        </div>
+      )}
+
+      {item.confirmedTraceability && (
+        <div className={`rounded-md border p-2.5 ${item.confirmedTraceability.stale
+          ? 'border-rose-200 bg-rose-50/70 text-rose-950' : 'border-emerald-200 bg-emerald-50/70 text-emerald-950'}`}>
+          <p className="font-semibold">
+            Trazabilidad confirmada · Versión {item.confirmedTraceability.version}
+            {item.confirmedTraceability.stale ? ' (Desactualizada · requiere revalidación)' : ''}
+          </p>
+          <p className="mt-0.5">
+            {item.confirmedTraceability.ecsCode
+              ? `ECS vinculado (${item.confirmedTraceability.ecsMode === 'OFFICIAL' ? 'oficial' : 'candidato'}): ${item.confirmedTraceability.ecsCode} · ${item.confirmedTraceability.ecsPath ?? ''}`
+              : 'Sin ECS vinculado en la confirmación vigente.'}
           </p>
         </div>
       )}

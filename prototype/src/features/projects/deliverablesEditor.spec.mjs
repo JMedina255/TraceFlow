@@ -5,7 +5,9 @@ import {
   createCustomDeliverableDraft,
   createInitialDeliverablesDraft,
   hasDeliverablesDraftChanges,
+  hydrateDeliverablesFromRevision,
   isValidRepoPath,
+  serializeDeliverablesDraftPayload,
   suggestEcsForDeliverable,
   validateDeliverablesDraft,
 } from './deliverablesEditor.ts';
@@ -152,4 +154,46 @@ test('bloquea degradar compuerta formal, fechas fuera de fase, rutas duplicadas 
   assert.equal(isValidRepoPath('a//b'), false);
   assert.equal(isValidRepoPath('   '), false);
   assert.equal(isValidRepoPath('docs/my file.md'), false);
+});
+
+test('hidrata desde revisión persistida y serializa el borrador para la API', () => {
+  const data = makeDirectoryData();
+  const base = createInitialDeliverablesDraft(data);
+  const edited = applyEcsSuggestionsToAll(base, data);
+  const payload = serializeDeliverablesDraftPayload(data, edited);
+  assert.equal(payload.snapshotId, 's-1');
+  assert.equal(payload.planningRevisionId, 'pl-1');
+  assert.equal(payload.baseVersion, 0);
+  assert.equal(payload.items[0].ecsCode, 'ECS-SEC-PIPELINE');
+
+  const revision = {
+    id: 'rev-1',
+    projectId: 'p-1',
+    snapshotId: 's-1',
+    planningRevisionId: 'pl-1',
+    teamRevisionId: 'tm-1',
+    baseVersion: 0,
+    version: null,
+    config: {
+      items: payload.items,
+      summary: {
+        total: payload.items.length,
+        linkedEcsCount: 2,
+        officialEcsCount: 0,
+        suggestedEcsCount: 1,
+        newCandidateEcsCount: 1,
+        mandatoryCount: 1,
+        optionalCount: 1,
+        customCount: 0,
+        pendingRaciCount: 1,
+        pendingActivitiesCount: 1,
+      },
+    },
+    contentHash: 'f'.repeat(64),
+    actorId: 'u-pm',
+    updatedAt: '2026-12-01T10:00:00Z',
+  };
+  const hydrated = hydrateDeliverablesFromRevision(data, revision);
+  assert.equal(hasDeliverablesDraftChanges(hydrated, edited), false);
+  assert.equal(hydrated[0].lockedGate, true);
 });

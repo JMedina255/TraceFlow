@@ -11,7 +11,12 @@ import type {
   TeamDirectoryData,
   TeamDirectoryInvitation,
 } from '../../types/teamDirectory';
-import type { DeliverablesDirectoryData } from '../../types/deliverablesDirectory';
+import type {
+  ConfirmDeliverablesInput,
+  DeliverablesConfigurationState,
+  DeliverablesDirectoryData,
+  SaveDeliverablesDraftInput,
+} from '../../types/deliverablesDirectory';
 import type { GeneratedProjectPlan, MethodologyCatalogRecord, MethodologyPreviewInput, ProjectMethodologySnapshot } from '../../types/methodology';
 
 export interface ApiErrorResponse {
@@ -173,6 +178,18 @@ export interface ProjectSetupData {
   deliverables: unknown[];
   planning: import('../../types/methodology').PlanningState | null;
   teamConfig?: TeamConfigurationState | null;
+  deliverablesConfig?: DeliverablesConfigurationState | null;
+}
+
+export interface DeliverablesDraftReceipt {
+  deliverablesConfig: DeliverablesConfigurationState;
+  wasIdempotent: boolean;
+}
+
+export interface DeliverablesConfirmReceipt {
+  deliverablesConfig: DeliverablesConfigurationState;
+  setup?: ProjectSetupProgress | null;
+  wasIdempotent: boolean;
 }
 
 type PlanningReceipt = {
@@ -273,6 +290,16 @@ export const projectsApi = {
   confirmTeamConfiguration: (id: string, teamConfirmation: ConfirmTeamInput, signal?: AbortSignal) =>
     request<{ data: TeamConfirmReceipt }>(`/projects/${encodeURIComponent(id)}/setup/step-2`, {
       method: 'PUT', body: JSON.stringify({ teamConfirmation }), signal,
+    }),
+
+  saveDeliverablesDraft: (id: string, deliverablesDraft: SaveDeliverablesDraftInput, signal?: AbortSignal) =>
+    request<{ data: DeliverablesDraftReceipt }>(`/projects/${encodeURIComponent(id)}/setup/progress`, {
+      method: 'PATCH', body: JSON.stringify({ deliverablesDraft }), signal,
+    }),
+
+  confirmDeliverablesConfiguration: (id: string, deliverablesConfirmation: ConfirmDeliverablesInput, signal?: AbortSignal) =>
+    request<{ data: DeliverablesConfirmReceipt }>(`/projects/${encodeURIComponent(id)}/setup/step-4`, {
+      method: 'PUT', body: JSON.stringify({ deliverablesConfirmation }), signal,
     }),
 };
 

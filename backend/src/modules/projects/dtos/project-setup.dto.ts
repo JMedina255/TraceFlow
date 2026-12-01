@@ -7,6 +7,7 @@ import { CreateMilestoneDto } from './create-milestone.dto.js';
 import { CreateDeliverableDto } from './create-deliverable.dto.js';
 import { ConfirmPlanningDto, SavePlanningDraftDto } from './planning-draft.dto.js';
 import { ConfirmTeamDto, SaveTeamDraftDto } from './team-draft.dto.js';
+import { ConfirmDeliverablesDto, SaveDeliverablesDraftDto } from './deliverables-draft.dto.js';
 
 export class SaveDraftProgressDto {
   @IsOptional()
@@ -30,6 +31,20 @@ export class SaveDraftProgressDto {
   @ValidateNested()
   @Type(() => SaveTeamDraftDto)
   teamDraft?: SaveTeamDraftDto;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => SaveDeliverablesDraftDto)
+  deliverablesDraft?: SaveDeliverablesDraftDto;
+}
+
+export class SaveStep4DeliverablesDto {
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ConfirmDeliverablesDto)
+  deliverablesConfirmation?: ConfirmDeliverablesDto;
 }
 
 export class SaveStep2TeamDto {

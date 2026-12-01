@@ -15,8 +15,9 @@ import type {
 import { buildSchedule, originalActivities, placeActivities } from '../planning/shared/schedule.js';
 import type { ProjectDirectoryAccount } from '../../users/users.repository.js';
 import type { ProjectEntity } from '../projects.repository.js';
+import type { DeliverablesConfigurationState } from './validate-deliverables.js';
 
-export type DeliverableDirectoryOrigin = 'SNAPSHOT_PROPOSAL' | 'OFFICIAL_MATCHED' | 'OFFICIAL_ONLY';
+export type DeliverableDirectoryOrigin = 'SNAPSHOT_PROPOSAL' | 'OFFICIAL_MATCHED' | 'OFFICIAL_ONLY' | 'CUSTOM';
 export type DeliverableRequirementTier =
   | 'MANDATORY_GATE'
   | 'MANDATORY_BASELINE'
@@ -95,6 +96,17 @@ export interface DeliverableDirectoryItem {
     informed: DeliverableRaciSlot[];
   };
   officialRecord: DeliverableOfficialSummary | null;
+  confirmedTraceability?: {
+    version: number;
+    ecsMode: 'NONE' | 'SUGGESTED' | 'OFFICIAL' | 'NEW_CANDIDATE';
+    ecsCode: string | null;
+    ecsName: string | null;
+    ecsPath: string | null;
+    officialEcsId: string | null;
+    activityCodes: string[];
+    milestoneCodes: string[];
+    stale: boolean;
+  } | null;
   pendingReferences: string[];
   inconsistencies: string[];
 }
@@ -156,6 +168,7 @@ export interface DeliverablesDirectoryResponse {
   milestonesCatalog: { code: string; name: string; targetDate: string | null; isFormalGate: boolean; phaseCode: string | null }[];
   activitiesCatalog: { code: string; name: string; startDate: string; endDate: string; durationDays: number }[];
   teamParticipants: { userId: string; code: string; name: string; profiles: string[]; active: boolean }[];
+  deliverablesConfig: DeliverablesConfigurationState | null;
   summary: {
     total: number;
     proposals: number;
@@ -205,6 +218,7 @@ export function buildDeliverablesDirectory(params: {
   officialMilestones: ProjectMilestoneEntity[];
   officialDeliverables: ProjectDeliverableEntity[];
   officialEcs?: Record<string, unknown>[];
+  deliverablesConfig?: DeliverablesConfigurationState | null;
 }): DeliverablesDirectoryResponse {
   const {
     project,
@@ -219,6 +233,7 @@ export function buildDeliverablesDirectory(params: {
     officialMilestones,
     officialDeliverables,
     officialEcs = [],
+    deliverablesConfig = null,
   } = params;
 
   const accountById = new Map(accounts.map((acc) => [acc.id, acc]));
@@ -738,17 +753,6 @@ export function buildDeliverablesDirectory(params: {
       })),
   ];
 
-  const summary = {
-    total: items.length,
-    proposals: items.filter((item) => item.origin !== 'OFFICIAL_ONLY').length,
-    mandatory: items.filter((item) => item.isMandatory).length,
-    optional: items.filter((item) => item.requirement === 'OPTIONAL').length,
-    official: items.filter((item) => item.officialRecord !== null).length,
-    pendingRaci: items.filter((item) => item.pendingReferences.some((p) => p.includes('responsable'))).length,
-    pendingActivities: items.filter((item) => item.origin !== 'OFFICIAL_ONLY' && item.activities.length === 0).length,
-    inconsistent: items.filter((item) => item.inconsistencies.length > 0).length,
-  };
-
   const suggestedEcs: SuggestedEcsDirectoryItem[] = (snapshot?.suggestedEcsSnapshot ?? []).map((raw, idx) => {
     const item = raw as {
       id?: string;
@@ -825,6 +829,140 @@ export function buildDeliverablesDirectory(params: {
     }
   }
 
+  if (deliverablesConfig?.revalidation.required) {
+    globalIssues.push({
+      severity: 'warning',
+      code: 'DELIVERABLES_REVALIDATION_REQUIRED',
+      message: deliverablesConfig.revalidation.reasons[0]
+        ?? 'La configuración confirmada de entregables requiere revalidación tras cambios recientes.',
+    });
+  }
+
+  const confirmedRevision = deliverablesConfig?.confirmed ?? null;
+  if (confirmedRevision) {
+    const stale = deliverablesConfig?.revalidation.required ?? false;
+    const confirmedByUpper = new Map(confirmedRevision.config.items.map(c => [c.code.toUpperCase(), c]));
+    const existingUpper = new Set(items.map(i => i.code.toUpperCase()));
+
+    for (const item of items) {
+      const conf = confirmedByUpper.get(item.code.toUpperCase());
+      if (!conf) continue;
+      item.confirmedTraceability = {
+        version: confirmedRevision.version ?? 1,
+        ecsMode: conf.ecsMode,
+        ecsCode: conf.ecsCode || null,
+        ecsName: conf.ecsName || null,
+        ecsPath: conf.ecsPath || null,
+        officialEcsId: conf.officialEcsId,
+        activityCodes: conf.activityCodes,
+        milestoneCodes: conf.milestoneCodes,
+        stale,
+      };
+      if (stale) {
+        item.inconsistencies.push(
+          'Referencias desactualizadas respecto a la configuración confirmada (requiere revalidación).',
+        );
+      }
+    }
+
+    for (const conf of confirmedRevision.config.items) {
+      if (existingUpper.has(conf.code.toUpperCase())) continue;
+      const confPhase = conf.phaseCode
+        ? (snapshotPhaseMap.get(conf.phaseCode) ?? {
+            code: conf.phaseCode,
+            name: officialPhases.find(op => op.phase_code === conf.phaseCode)?.name ?? conf.phaseCode,
+            startDate: null,
+            endDate: null,
+          })
+        : { code: null, name: null, startDate: null, endDate: null };
+      const confActivities = conf.activityCodes.map(code => {
+        const placed = placedActivities.find(a => a.code === code);
+        return placed ?? {
+          code,
+          name: code,
+          startDate: conf.dueDate || '',
+          endDate: conf.dueDate || '',
+          durationDays: 1,
+          source: activeActivitySource,
+        };
+      });
+      const confMilestones: DeliverableMilestoneLink[] = conf.milestoneCodes.map(code => {
+        const snapMs = snapshotMilestones.find(ms => ms.milestoneCode === code);
+        if (snapMs) {
+          return {
+            code: snapMs.milestoneCode,
+            name: snapMs.milestoneName,
+            targetDate: normalizeDate(snapMs.targetDate),
+            isFormalGate: Boolean(snapMs.isFormalGate),
+            source: 'SNAPSHOT',
+          };
+        }
+        return { code, name: code, targetDate: null, isFormalGate: false, source: 'OFFICIAL' };
+      });
+      const buildSlot = (uid: string, roleId: string, roleName: string): DeliverableRaciSlot[] =>
+        uid
+          ? [{ roleId, roleName, suggestedProfile: null, assignees: [toAssignee(uid, 'DELIVERABLE_RACI')] }]
+          : [];
+      const pendingRefs: string[] = [];
+      if (confActivities.length === 0) pendingRefs.push('Sin actividades vinculadas en la planificación.');
+      if (!conf.accountableUserId) pendingRefs.push('Falta responsable final (A) asignado en el equipo.');
+      if (!conf.responsibleUserId) pendingRefs.push('Falta responsable ejecutor (R) asignado en el equipo.');
+      pendingRefs.push('Propuesta confirmada aún no materializada como registro oficial.');
+
+      items.push({
+        key: conf.key,
+        code: conf.code,
+        name: conf.name,
+        description: conf.description,
+        origin: conf.origin,
+        requirement: conf.requirement,
+        isMandatory: conf.isMandatory,
+        ecsType: conf.ecsType,
+        officialExpectedType: null,
+        suggestedPath: conf.suggestedPath || null,
+        phase: confPhase,
+        dueDate: conf.dueDate || null,
+        officialTargetDate: null,
+        activityRange: null,
+        activities: confActivities,
+        milestones: confMilestones,
+        raci: {
+          accountable: buildSlot(conf.accountableUserId, 'ACCOUNTABLE', 'Responsable final (A)'),
+          responsible: buildSlot(conf.responsibleUserId, 'RESPONSIBLE', 'Ejecutor (R)'),
+          consulted: [],
+          informed: [],
+        },
+        officialRecord: null,
+        confirmedTraceability: {
+          version: confirmedRevision.version ?? 1,
+          ecsMode: conf.ecsMode,
+          ecsCode: conf.ecsCode || null,
+          ecsName: conf.ecsName || null,
+          ecsPath: conf.ecsPath || null,
+          officialEcsId: conf.officialEcsId,
+          activityCodes: conf.activityCodes,
+          milestoneCodes: conf.milestoneCodes,
+          stale,
+        },
+        pendingReferences: pendingRefs,
+        inconsistencies: stale
+          ? ['Referencias desactualizadas respecto a la configuración confirmada (requiere revalidación).']
+          : [],
+      });
+    }
+  }
+
+  const summary = {
+    total: items.length,
+    proposals: items.filter((item) => item.origin !== 'OFFICIAL_ONLY').length,
+    mandatory: items.filter((item) => item.isMandatory).length,
+    optional: items.filter((item) => item.requirement === 'OPTIONAL').length,
+    official: items.filter((item) => item.officialRecord !== null).length,
+    pendingRaci: items.filter((item) => item.pendingReferences.some((p) => p.includes('responsable'))).length,
+    pendingActivities: items.filter((item) => item.origin !== 'OFFICIAL_ONLY' && item.activities.length === 0).length,
+    inconsistent: items.filter((item) => item.inconsistencies.length > 0).length,
+  };
+
   return {
     project: { id: project.id, code: project.code, name: project.name, status: project.status },
     completedSteps,
@@ -842,6 +980,7 @@ export function buildDeliverablesDirectory(params: {
     milestonesCatalog,
     activitiesCatalog,
     teamParticipants: [...participantMap.values()],
+    deliverablesConfig,
     summary,
     globalIssues,
     items,

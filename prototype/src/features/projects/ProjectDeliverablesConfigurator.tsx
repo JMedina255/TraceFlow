@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
 import {
-  AlertCircle, AlertTriangle, CheckCircle2, GitBranch, Plus, RotateCcw, Sparkles, Trash2,
+  AlertCircle, AlertTriangle, BookmarkCheck, CheckCircle2, GitBranch, Plus, RotateCcw, Sparkles, Trash2,
 } from 'lucide-react';
+import { AdminModal } from '../../components/common/AdminModal';
 import type { DeliverablesDirectoryData } from '../../types/deliverablesDirectory';
 import { ORIGIN_LABELS, REQUIREMENT_LABELS, ecsTypeLabel } from './deliverablesDirectory';
 import type { DeliverableWorkingDraft, EcsLinkMode } from './deliverablesEditor';
@@ -26,15 +27,22 @@ const ECS_MODE_LABELS: Record<EcsLinkMode, string> = {
 };
 
 export function ProjectDeliverablesConfigurator({
-  data, drafts, dirty, onChangeDrafts, onDiscard,
+  data, drafts, dirty, busy = false, actionError, actionNotice,
+  onChangeDrafts, onSaveDraft, onConfirmDeliverables, onDiscard,
 }: {
   data: DeliverablesDirectoryData;
   drafts: DeliverableWorkingDraft[];
   dirty: boolean;
+  busy?: boolean;
+  actionError?: string;
+  actionNotice?: string;
   onChangeDrafts: (next: DeliverableWorkingDraft[]) => void;
+  onSaveDraft?: () => void;
+  onConfirmDeliverables?: () => Promise<boolean>;
   onDiscard: () => void;
 }) {
   const [selectedKey, setSelectedKey] = useState<string | null>(() => drafts[0]?.key ?? null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const active = drafts.find(item => item.key === selectedKey) ?? drafts[0] ?? null;
   const validation = validateDeliverablesDraft(data, drafts);
   const suggestedEcs = data.suggestedEcs ?? [];
@@ -42,6 +50,28 @@ export function ProjectDeliverablesConfigurator({
   const participants = data.teamParticipants ?? [];
   const milestones = data.milestonesCatalog ?? [];
   const activities = data.activitiesCatalog ?? [];
+  const deliverablesConfig = data.deliverablesConfig;
+  const revalidation = deliverablesConfig?.revalidation;
+
+  const canSave = Boolean(
+    deliverablesConfig !== undefined && deliverablesConfig !== null && onSaveDraft
+    && drafts.length > 0
+    && (dirty || (revalidation?.required && !deliverablesConfig.draft))
+    && validation.errors.length === 0 && !busy,
+  );
+  const canConfirm = Boolean(
+    deliverablesConfig?.draft && !dirty && !busy && validation.errors.length === 0 && onConfirmDeliverables,
+  );
+
+  const statusBadge = revalidation?.required
+    ? { label: 'Referencias desactualizadas · Revalidación requerida', tone: 'bg-rose-100 text-rose-900' }
+    : dirty
+      ? { label: 'Cambios pendientes sin guardar', tone: 'bg-amber-100 text-amber-950' }
+      : deliverablesConfig?.draft
+        ? { label: 'Borrador guardado', tone: 'bg-indigo-100 text-indigo-900' }
+        : deliverablesConfig?.confirmed
+          ? { label: `Configuración confirmada · Versión ${deliverablesConfig.confirmed.version}`, tone: 'bg-emerald-100 text-emerald-900' }
+          : null;
 
   function updateItem(key: string, patch: Partial<DeliverableWorkingDraft>) {
     onChangeDrafts(drafts.map(item => (item.key === key ? { ...item, ...patch } : item)));
@@ -113,38 +143,79 @@ export function ProjectDeliverablesConfigurator({
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-indigo-100 bg-indigo-50/70 p-3 text-xs text-indigo-950">
         <div className="space-y-1">
-          <p className="font-semibold">
-            {data.sources.methodology.status === 'CONFIRMED'
-              ? `Configuración temporal sobre ${data.sources.methodology.code} · v${data.sources.methodology.version}`
-              : 'Configuración temporal sin metodología confirmada'}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-semibold">
+              {data.sources.methodology.status === 'CONFIRMED'
+                ? `Configuración sobre ${data.sources.methodology.code} · v${data.sources.methodology.version}`
+                : 'Configuración sin metodología confirmada'}
+            </p>
+            {statusBadge && (
+              <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadge.tone}`}>
+                {statusBadge.label}
+              </span>
+            )}
+            {deliverablesConfig?.confirmed && (dirty || deliverablesConfig.draft) && !revalidation?.required && (
+              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-900">
+                Última confirmada · v{deliverablesConfig.confirmed.version}
+              </span>
+            )}
+          </div>
           <p className="text-indigo-900">
-            Ajusta entregables y vincula Elementos de Configuración (ECS) en memoria. No persiste en PostgreSQL ni crea ECS, versiones o líneas base (reservado para H02-B5.3).
+            Guarda el borrador en PostgreSQL y confirma la versión trazable de entregables y ECS candidatos. No aprueba entregables, no materializa ECS oficiales, no crea líneas base ni activa el proyecto.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {dirty && (
-            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-950">
-              Cambios temporales en memoria
-            </span>
-          )}
           <button type="button" onClick={() => onChangeDrafts(applyEcsSuggestionsToAll(drafts, data))}
-            disabled={drafts.length === 0}
+            disabled={drafts.length === 0 || busy}
             className="inline-flex items-center gap-1.5 rounded-md border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-50 disabled:opacity-50">
             <Sparkles aria-hidden="true" className="size-3.5" /> Aplicar sugerencias ECS MIMCP
           </button>
-          <button type="button" onClick={addCustom}
-            className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700">
+          <button type="button" onClick={addCustom} disabled={busy}
+            className="inline-flex items-center gap-1.5 rounded-md border border-indigo-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-50 disabled:opacity-50">
             <Plus aria-hidden="true" className="size-3.5" /> Añadir entregable
           </button>
           {dirty && (
-            <button type="button" onClick={onDiscard}
-              className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-800 hover:bg-gray-50">
+            <button type="button" disabled={busy} onClick={onDiscard}
+              className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-50">
               <RotateCcw aria-hidden="true" className="size-3.5" /> Descartar cambios
+            </button>
+          )}
+          {deliverablesConfig && onSaveDraft && (
+            <button type="button" disabled={!canSave} onClick={onSaveDraft}
+              className="inline-flex items-center gap-1.5 rounded-md border border-indigo-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-50 disabled:opacity-50">
+              <BookmarkCheck aria-hidden="true" className="size-3.5" /> Guardar borrador
+            </button>
+          )}
+          {deliverablesConfig && onConfirmDeliverables && (
+            <button type="button" disabled={!canConfirm} onClick={() => setConfirmOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
+              <CheckCircle2 aria-hidden="true" className="size-3.5" /> Confirmar configuración
             </button>
           )}
         </div>
       </div>
+
+      {actionError && (
+        <p role="alert" className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-900">
+          <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+          <span>{actionError}</span>
+        </p>
+      )}
+      {actionNotice && (
+        <p role="status" className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+          <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+          <span>{actionNotice}</span>
+        </p>
+      )}
+      {revalidation?.required && (
+        <div role="alert" aria-label="Revalidación requerida en entregables"
+          className="space-y-1 rounded-md border border-rose-300 bg-rose-50 p-3 text-xs text-rose-950">
+          <p className="font-semibold">Referencias desactualizadas · Revalida y guarda nuevamente la configuración:</p>
+          <ul className="list-disc pl-4">
+            {revalidation.reasons.map(reason => <li key={reason}>{reason}</li>)}
+          </ul>
+        </div>
+      )}
 
       {/* Validación y resumen ECS */}
       <section aria-label="Validación de entregables y ECS" className="space-y-2.5 rounded-lg border border-gray-200 bg-gray-50/60 p-3.5">
@@ -265,6 +336,17 @@ export function ProjectDeliverablesConfigurator({
             />
           )}
         </div>
+      )}
+
+      {onConfirmDeliverables && (
+        <DeliverablesConfirmModal
+          open={confirmOpen}
+          busy={busy}
+          data={data}
+          validation={validation}
+          onCancel={() => setConfirmOpen(false)}
+          onConfirm={onConfirmDeliverables}
+        />
       )}
     </div>
   );
@@ -543,5 +625,48 @@ function DeliverableEditCard({
         </div>
       )}
     </div>
+  );
+}
+
+export function DeliverablesConfirmModal({
+  open, busy, data, validation, onCancel, onConfirm,
+}: {
+  open: boolean;
+  busy: boolean;
+  data: DeliverablesDirectoryData;
+  validation: ReturnType<typeof validateDeliverablesDraft>;
+  onCancel: () => void;
+  onConfirm: () => Promise<boolean>;
+}) {
+  return (
+    <AdminModal open={open} onClose={() => { if (!busy) onCancel(); }}
+      title="Confirmar configuración de entregables y ECS">
+      <div className="space-y-4 text-sm text-gray-700">
+        <p>
+          Se registrará una versión inmutable de entregables y candidatos ECS para{' '}
+          <strong className="text-gray-950">{data.project.code}</strong>{' '}
+          vinculada a las versiones vigentes de metodología, planificación y equipo.
+        </p>
+        <ul className="list-disc space-y-1 pl-5 text-xs text-gray-600">
+          <li>Total de entregables configurados: <strong>{data.deliverablesConfig?.draft?.config.summary.total ?? 0}</strong> ({validation.linkedEcsCount} con ECS).</li>
+          <li>Se preservan todos los ECS oficiales existentes sin modificar <code className="font-mono">config_item</code>.</li>
+          <li>No aprueba entregables automáticamente, no crea versiones ni líneas base y conserva el proyecto en <strong>BORRADOR</strong>.</li>
+        </ul>
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" disabled={busy} onClick={onCancel}
+            className="rounded-lg border border-gray-300 px-3 py-2 text-xs font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-50">
+            Cancelar
+          </button>
+          <button type="button" disabled={busy}
+            onClick={async () => {
+              const ok = await onConfirm();
+              if (ok) onCancel();
+            }}
+            className="rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
+            {busy ? 'Confirmando…' : 'Confirmar versión'}
+          </button>
+        </div>
+      </div>
+    </AdminModal>
   );
 }

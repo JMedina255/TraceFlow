@@ -1,8 +1,11 @@
 import type {
+  DeliverableConfigItem,
   DeliverableDirectoryItem,
   DeliverableDirectoryOrigin,
   DeliverableRequirementTier,
   DeliverablesDirectoryData,
+  DeliverablesRevision,
+  SaveDeliverablesDraftInput,
 } from '../../types/deliverablesDirectory';
 
 export type EcsLinkMode = 'NONE' | 'SUGGESTED' | 'OFFICIAL' | 'NEW_CANDIDATE';
@@ -131,6 +134,87 @@ export function createInitialDeliverablesDraft(data: DeliverablesDirectoryData):
   return data.items.map(item => mapDeliverableItemToDraft(item, data));
 }
 
+export function hydrateDeliverablesFromRevision(
+  data: DeliverablesDirectoryData,
+  revision: DeliverablesRevision | null | undefined,
+): DeliverableWorkingDraft[] {
+  if (!revision || !revision.config?.items?.length) {
+    return createInitialDeliverablesDraft(data);
+  }
+  const byCode = new Map(data.items.map(i => [i.code.toUpperCase(), i]));
+  const milestonesByCode = new Map((data.milestonesCatalog ?? []).map(m => [m.code, m]));
+
+  return revision.config.items.map(item => {
+    const baseItem = byCode.get(item.code.toUpperCase());
+    const lockedGate = (baseItem?.milestones.some(ms => ms.isFormalGate) ?? false)
+      || item.milestoneCodes.some(mc => milestonesByCode.get(mc)?.isFormalGate);
+    return {
+      key: baseItem?.key ?? item.key,
+      code: item.code,
+      name: item.name,
+      description: item.description,
+      origin: item.origin,
+      requirement: item.requirement,
+      isMandatory: item.isMandatory,
+      lockedGate,
+      ecsType: item.ecsType,
+      phaseCode: item.phaseCode,
+      dueDate: item.dueDate,
+      suggestedPath: item.suggestedPath,
+      milestoneCodes: [...item.milestoneCodes],
+      activityCodes: [...item.activityCodes],
+      accountableUserId: item.accountableUserId,
+      responsibleUserId: item.responsibleUserId,
+      ecsMode: item.ecsMode,
+      ecsCode: item.ecsCode,
+      ecsName: item.ecsName,
+      ecsItemType: item.ecsItemType,
+      ecsPath: item.ecsPath,
+      officialEcsId: item.officialEcsId,
+      officialDeliverableId: item.officialDeliverableId,
+    };
+  });
+}
+
+export function serializeDeliverablesDraftPayload(
+  data: DeliverablesDirectoryData,
+  drafts: DeliverableWorkingDraft[],
+): SaveDeliverablesDraftInput {
+  const configState = data.deliverablesConfig;
+  const items: DeliverableConfigItem[] = drafts.map(d => ({
+    key: d.key,
+    code: normalizeCodeToken(d.code) || d.code.trim().toUpperCase(),
+    name: d.name.trim(),
+    description: d.description.trim(),
+    origin: d.origin,
+    requirement: d.requirement,
+    isMandatory: d.isMandatory,
+    ecsType: d.ecsType,
+    phaseCode: d.phaseCode,
+    dueDate: d.dueDate.trim(),
+    suggestedPath: cleanPath(d.suggestedPath),
+    milestoneCodes: [...new Set(d.milestoneCodes)].sort(),
+    activityCodes: [...new Set(d.activityCodes)].sort(),
+    accountableUserId: d.accountableUserId,
+    responsibleUserId: d.responsibleUserId,
+    ecsMode: d.ecsMode,
+    ecsCode: d.ecsMode === 'NONE' ? '' : (normalizeCodeToken(d.ecsCode) || d.ecsCode.trim().toUpperCase()),
+    ecsName: d.ecsMode === 'NONE' ? '' : d.ecsName.trim(),
+    ecsItemType: d.ecsItemType || d.ecsType,
+    ecsPath: cleanPath(d.ecsPath),
+    officialEcsId: d.ecsMode === 'OFFICIAL' ? d.officialEcsId : null,
+    officialDeliverableId: d.officialDeliverableId,
+  }));
+  return {
+    snapshotId: configState?.snapshotId ?? data.sources.methodology.snapshotId ?? null,
+    planningRevisionId: configState?.planningRevisionId ?? data.sources.planning.revisionId ?? null,
+    teamRevisionId: configState?.teamRevisionId ?? data.sources.team.revisionId ?? null,
+    baseVersion: configState?.confirmed?.version ?? 0,
+    expectedRevision: configState?.draft?.id ?? null,
+    items,
+  };
+}
+
 export function createCustomDeliverableDraft(
   data: DeliverablesDirectoryData,
   sequence: number,
@@ -236,7 +320,19 @@ export function hasDeliverablesDraftChanges(
   drafts: DeliverableWorkingDraft[],
   baseline: DeliverableWorkingDraft[],
 ): boolean {
-  return JSON.stringify(drafts) !== JSON.stringify(baseline);
+  const snapshot = (list: DeliverableWorkingDraft[]) => JSON.stringify(list.map(d => ({
+    ...d,
+    code: d.code.trim().toUpperCase(),
+    name: d.name.trim(),
+    description: d.description.trim(),
+    dueDate: d.dueDate.trim(),
+    ecsCode: d.ecsCode.trim().toUpperCase(),
+    ecsName: d.ecsName.trim(),
+    ecsPath: cleanPath(d.ecsPath),
+    milestoneCodes: [...d.milestoneCodes].sort(),
+    activityCodes: [...d.activityCodes].sort(),
+  })));
+  return snapshot(drafts) !== snapshot(baseline);
 }
 
 /**

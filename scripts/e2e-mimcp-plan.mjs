@@ -40,16 +40,17 @@ async function run() {
   const teamConfirm = projectCode === 'PRJ-B43-EQUIPO';
   const deliverablesDir = projectCode === 'PRJ-B51-DEVSECOPS';
   const deliverablesEditor = projectCode === 'PRJ-B52-DEVSECOPS';
+  const deliverablesConfirm = projectCode === 'PRJ-B53-DEVSECOPS';
   const planning = projectCode === 'PRJ-B33-INTERFAZ';
   const editing = projectCode === 'PRJ-B32-EDITOR';
-  const schedule = !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !deliverablesEditor && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
+  const schedule = !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !deliverablesEditor && !deliverablesConfirm && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
   const target = new URL(origin);
   assert.ok(target.protocol === 'http:' && target.hostname === '127.0.0.1' && target.port && target.origin === origin);
   assert.ok(schedule
     ? projectCodes.length === 5 && projectCodes.every(code => /^PRJ-B31-(CASCADA|SCRUM|SCRUMBAN|DEVSECOPS|SDD)$/.test(code))
-    : (teamRoles || teamConfirm || deliverablesDir || deliverablesEditor) ? projectCodes.length === 2 : projectCodes.length === 1);
+    : (teamRoles || teamConfirm || deliverablesDir || deliverablesEditor || deliverablesConfirm) ? projectCodes.length === 2 : projectCodes.length === 1);
   evidence = path.join(root, 'docs/evidence/mvp-h02',
-    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : teamConfirm ? 'h02-b4.3' : deliverablesDir ? 'h02-b5.1' : deliverablesEditor ? 'h02-b5.2' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
+    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : teamConfirm ? 'h02-b4.3' : deliverablesDir ? 'h02-b5.1' : deliverablesEditor ? 'h02-b5.2' : deliverablesConfirm ? 'h02-b5.3' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
   Object.assign(process.env, { VITE_SERVICE_MODE: 'api', VITE_API_BASE_URL: '/api/v1' });
   const { createServer } = await import('../prototype/node_modules/vite/dist/node/index.js');
   vite = await createServer({
@@ -88,6 +89,10 @@ async function run() {
   }
   if (deliverablesEditor) {
     await checkDeliverablesEditor(page, frontend, projectCode, secondaryCode);
+    return;
+  }
+  if (deliverablesConfirm) {
+    await checkDeliverablesPersistence(page, frontend, projectCode, secondaryCode);
     return;
   }
   if (planning) {
@@ -796,7 +801,7 @@ async function checkDeliverablesEditor(page, frontend, code, noMetCode) {
   await directory.getByText('Errores: 0', { exact: true }).waitFor();
   await directory.getByRole('button', { name: /^Catálogo y detalle/ }).click();
   await directory.getByRole('button', { name: /^Configurar entregables y ECS/ }).click();
-  await directory.getByText('Cambios temporales en memoria', { exact: true }).waitFor();
+  await directory.getByText(/Cambios pendientes sin guardar|Cambios temporales en memoria/).waitFor();
   await capture(page, '01-ecs-sugerencias-paso-4.png', code);
 
   stage = 'entregables: validación compuerta formal, ruta duplicada ECS y avisos';
@@ -820,7 +825,7 @@ async function checkDeliverablesEditor(page, frontend, code, noMetCode) {
   await page.getByRole('button', { name: 'Ver directorio de entregables' }).click();
   const modal = page.getByRole('dialog', { name: 'Directorio de entregables' });
   await modal.getByRole('button', { name: /^Configurar entregables y ECS/ }).click();
-  await modal.getByText('Configuración temporal sin metodología confirmada', { exact: true }).waitFor();
+  await modal.getByText(/Configuración (temporal )?sin metodología confirmada/).waitFor();
   await modal.getByRole('button', { name: 'Añadir entregable' }).click();
   await modal.getByRole('button', { name: 'Sugerir ECS' }).click();
   await modal.getByText('ECS vinculados: 1/1', { exact: true }).waitFor();
@@ -832,6 +837,66 @@ async function checkDeliverablesEditor(page, frontend, code, noMetCode) {
 
   assert.deepEqual(writes, []);
   console.log('Chromium: H02-B5.2 configurador temporal de entregables, ECS, compuertas, duplicidades, ficha y avisos verificados sin escrituras.');
+}
+
+async function checkDeliverablesPersistence(page, frontend, code, noMetCode) {
+  stage = 'entregables: guardado de borrador, vinculación ECS y recuperación tras recarga';
+  await page.goto(frontend + '/projects/' + code + '/setup?paso=4');
+  const directory = page.getByRole('region', { name: 'Directorio de entregables' });
+  await directory.getByRole('button', { name: /^Configurar entregables y ECS/ }).click();
+  await directory.getByRole('button', { name: 'Aplicar sugerencias ECS MIMCP' }).click();
+  await directory.getByRole('button', { name: 'Añadir entregable' }).click();
+  const editorCard = directory.getByLabel('Editor de entregable y ECS');
+  await editorCard.getByLabel('Origen del ECS').selectOption('OFFICIAL');
+  await directory.getByText('Cambios pendientes sin guardar', { exact: true }).first().waitFor();
+  await directory.getByText('Errores: 0', { exact: true }).waitFor();
+
+  await directory.getByRole('button', { name: 'Guardar borrador' }).click();
+  await directory.getByText('Borrador de entregables y ECS guardado.', { exact: true }).waitFor();
+
+  await page.reload();
+  await directory.getByRole('button', { name: /^Configurar entregables y ECS/ }).click();
+  await directory.getByText('Borrador guardado', { exact: true }).first().waitFor();
+  await directory.getByText('ECS vinculados: 7/7', { exact: true }).waitFor();
+  await directory.getByText('ECS: ECS-OFICIAL-B53', { exact: true }).waitFor();
+  await capture(page, '01-borrador-entregables-recuperado.png', code);
+
+  stage = 'entregables: confirmación versionada, trazabilidad en catálogo y avance de Paso 4';
+  await directory.getByRole('button', { name: 'Confirmar configuración' }).click();
+  const confirmModal = page.getByRole('dialog', { name: 'Confirmar configuración de entregables y ECS' });
+  await confirmModal.getByRole('button', { name: 'Confirmar versión' }).click();
+  await directory.getByText('Configuración confirmada · Versión 1', { exact: true }).first().waitFor();
+  await page.getByRole('list', { name: 'Progreso del asistente' })
+    .locator('li', { hasText: 'Aprobación final' })
+    .getByText('Completado', { exact: true })
+    .waitFor();
+
+  await directory.getByRole('button', { name: /^Catálogo y detalle/ }).click();
+  await directory.getByText('Confirmado · v1', { exact: true }).first().waitFor();
+  await directory.getByRole('table').getByText('DEL-CUSTOM-01', { exact: true }).waitFor();
+  await directory.getByRole('complementary', { name: 'Detalle del entregable' })
+    .getByText(/Trazabilidad confirmada · Versión 1/).waitFor();
+  await capture(page, '02-entregables-confirmados-paso-4.png', code);
+
+  stage = 'entregables: confirmación desde la ficha sin metodología confirmada';
+  await page.goto(frontend + '/projects/' + noMetCode);
+  await page.getByRole('button', { name: 'Ver directorio de entregables' }).click();
+  const modal = page.getByRole('dialog', { name: 'Directorio de entregables' });
+  await modal.getByRole('button', { name: /^Configurar entregables y ECS/ }).click();
+  await modal.getByText('Configuración sin metodología confirmada', { exact: true }).waitFor();
+  await modal.getByRole('button', { name: 'Añadir entregable' }).click();
+  await modal.getByRole('button', { name: 'Sugerir ECS' }).click();
+  await modal.getByRole('button', { name: 'Guardar borrador' }).click();
+  await modal.getByText('Borrador de entregables y ECS guardado.', { exact: true }).waitFor();
+  await modal.getByRole('button', { name: 'Confirmar configuración' }).click();
+  await page.getByRole('dialog', { name: 'Confirmar configuración de entregables y ECS' })
+    .getByRole('button', { name: 'Confirmar versión' }).click();
+  await modal.getByText('Configuración confirmada · Versión 1', { exact: true }).first().waitFor();
+  await capture(page, '03-entregables-ficha-sin-metodologia-confirmado.png', noMetCode);
+  await modal.getByRole('button', { name: 'Cerrar ventana' }).click();
+  await modal.waitFor({ state: 'hidden' });
+
+  console.log('Chromium: H02-B5.3 borrador, recuperación, confirmación versionada, trazabilidad ECS y ficha sin metodología verificados.');
 }
 
 try {

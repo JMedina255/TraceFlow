@@ -38,6 +38,7 @@ import type {
   SaveStep2TeamDto,
   SaveStep3MethodologyDto,
 } from './dtos/project-setup.dto.js';
+import type { ConfirmDeliverablesDto, SaveDeliverablesDraftDto } from './dtos/deliverables-draft.dto.js';
 import { MethodologyCatalogService } from './mimcp/catalog/methodology-catalog.service.js';
 import { ProjectPlanGeneratorService } from './mimcp/generator/project-plan-generator.service.js';
 import { MethodologyPersistenceRepository } from './mimcp/persistence/methodology-persistence.repository.js';
@@ -56,6 +57,12 @@ import {
   buildDeliverablesDirectory,
   type DeliverablesDirectoryResponse,
 } from './deliverables/build-deliverables-directory.js';
+import {
+  evaluateDeliverablesRevalidation,
+  validateAndNormalizeDeliverablesConfig,
+  type DeliverablesConfigurationState,
+  type DeliverablesRevision,
+} from './deliverables/validate-deliverables.js';
 import {
   evaluateTeamRevalidation,
   validateAndNormalizeTeamConfig,
@@ -499,6 +506,14 @@ export class ProjectPlanningService {
           await this.planningRepo.invalidateTeamProgress(project.id, client);
         }
       }
+      if (status === 'INACTIVE' && client && await this.planningRepo.hasDeliverablesRevisions(client)) {
+        const delivRevs = await this.planningRepo.findDeliverablesRevisions(project.id, false, client);
+        if (delivRevs.confirmed?.config.items.some(
+          (item) => item.accountableUserId === assignment.user_id || item.responsibleUserId === assignment.user_id,
+        )) {
+          await this.planningRepo.invalidateDeliverablesProgress(project.id, client);
+        }
+      }
 
       await this.auditService.logEvent(
         {
@@ -545,6 +560,46 @@ export class ProjectPlanningService {
     return {
       snapshotId,
       planningRevisionId,
+      draft: revisions.draft,
+      confirmed: revisions.confirmed,
+      revalidation,
+    };
+  }
+
+  private async loadDeliverablesConfigurationState(params: {
+    project: ProjectEntity;
+    snapshot: ProjectMethodologySnapshotEntity | null;
+    planning: PlanningState | null;
+    teamConfig: TeamConfigurationState | null;
+    accounts: ProjectDirectoryAccount[];
+    teamRoles: ProjectTeamRoleEntity[];
+    officialEcs: Record<string, unknown>[];
+    includeDraft: boolean;
+    client?: pg.PoolClient;
+  }): Promise<DeliverablesConfigurationState | null> {
+    const {
+      project, snapshot, planning, teamConfig, accounts, teamRoles, officialEcs, includeDraft, client,
+    } = params;
+    if (!(await this.planningRepo.hasDeliverablesRevisions(client))) return null;
+    const revisions = await this.planningRepo.findDeliverablesRevisions(project.id, includeDraft, client);
+    const currentPlanningRevisionId = planning?.confirmed?.id ?? planning?.draft?.id ?? null;
+    const activeTeamRev = teamConfig?.confirmed ?? teamConfig?.draft ?? null;
+    const currentTeamRevisionId = activeTeamRev?.id ?? null;
+    const revalidation = evaluateDeliverablesRevalidation({
+      confirmed: revisions.confirmed,
+      currentSnapshot: snapshot,
+      currentPlanningRevisionId,
+      currentTeamRevisionId,
+      accounts,
+      teamRoles,
+      activeTeamRev,
+      officialEcs,
+      managerId: project.manager_id || project.created_by || null,
+    });
+    return {
+      snapshotId: snapshot?.id ?? null,
+      planningRevisionId: currentPlanningRevisionId,
+      teamRevisionId: currentTeamRevisionId,
       draft: revisions.draft,
       confirmed: revisions.confirmed,
       revalidation,
@@ -791,6 +846,12 @@ export class ProjectPlanningService {
           await this.planningRepo.invalidateTeamProgress(project.id, client);
         }
       }
+      if (versioned && client && await this.planningRepo.hasDeliverablesRevisions(client)) {
+        const delivRevs = await this.planningRepo.findDeliverablesRevisions(project.id, false, client);
+        if (delivRevs.confirmed && delivRevs.confirmed.snapshotId !== (methodology.current_snapshot_id ?? null)) {
+          await this.planningRepo.invalidateDeliverablesProgress(project.id, client);
+        }
+      }
       await this.auditService.logEvent({
         eventCode: 'PROJECT_METHODOLOGY_CONFIGURED',
         actorUserId: caller.id,
@@ -1026,8 +1087,18 @@ export class ProjectPlanningService {
     dto: CreateDeliverableDto,
     callerUser: AuthenticatedUser
   ): Promise<ProjectDeliverableEntity> {
+    if (callerUser.activeRoleId === 'PU-08') {
+      throw new ForbiddenException('Acceso denegado: el perfil administrativo PU-08 no opera proyectos.');
+    }
     const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
     await this.assertAdminOrManager(project, callerUser);
+
+    if (dto.associatedEcsId) {
+      const projectEcs = await this.projectsRepo.findEcsByProjectId(project.id);
+      if (!projectEcs.some((item) => item.id === dto.associatedEcsId)) {
+        throw new BadRequestException('Violación de consistencia: El ECS referenciado no pertenece al proyecto actual.');
+      }
+    }
 
     // 1. Validar pertenencia de fase al mismo proyecto
     if (dto.phaseId) {
@@ -1143,9 +1214,10 @@ export class ProjectPlanningService {
     const snapshot = methodology?.current_snapshot_id
       ? await this.persistenceRepo.getCurrentSnapshot(project.id)
       : null;
-    const [hasPlanning, hasTeam] = await Promise.all([
+    const [hasPlanning, hasTeam, hasDeliverables] = await Promise.all([
       this.planningRepo.hasPlanningRevisions(),
       this.planningRepo.hasTeamRevisions(),
+      this.planningRepo.hasDeliverablesRevisions(),
     ]);
     const planning = snapshot && hasPlanning
       ? await this.planningRepo.findPlanning(snapshot.id, Boolean(canReadDraft))
@@ -1163,15 +1235,32 @@ export class ProjectPlanningService {
         includeDraft: Boolean(canReadDraft),
       })
       : null;
+    const deliverablesConfig = hasDeliverables
+      ? await this.loadDeliverablesConfigurationState({
+        project,
+        snapshot,
+        planning,
+        teamConfig,
+        accounts,
+        teamRoles: team,
+        officialEcs,
+        includeDraft: Boolean(canReadDraft),
+      })
+      : null;
     const teamCompleted = teamConfig
       ? Boolean(teamConfig.confirmed) && !teamConfig.revalidation.required
       : Boolean(setup?.team_completed);
     const methodologyCompleted = planning ? Boolean(planning.confirmed) : Boolean(setup?.methodology_completed);
+    const deliverablesCompleted = deliverablesConfig
+      ? Boolean(deliverablesConfig.confirmed)
+        && !deliverablesConfig.revalidation.required
+        && Boolean(snapshot && methodologyCompleted && teamCompleted)
+      : Boolean(setup?.validation_completed);
     const completedSteps = [
       1,
       ...(teamCompleted ? [2] : []),
       ...(methodologyCompleted ? [3] : []),
-      ...(setup?.validation_completed ? [4] : []),
+      ...(deliverablesCompleted ? [4] : []),
     ];
     return buildDeliverablesDirectory({
       project,
@@ -1186,6 +1275,7 @@ export class ProjectPlanningService {
       officialMilestones,
       officialDeliverables,
       officialEcs,
+      deliverablesConfig,
     });
   }
 
@@ -1205,6 +1295,7 @@ export class ProjectPlanningService {
     deliverables: ProjectDeliverableEntity[];
     planning: PlanningState | null;
     teamConfig: TeamConfigurationState | null;
+    deliverablesConfig: DeliverablesConfigurationState | null;
   }> {
     const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
     const [setup, team, methodology, phases, milestones, deliverables] = await Promise.all([
@@ -1225,21 +1316,43 @@ export class ProjectPlanningService {
       delete draftPayload.mimcp;
       visibleSetup = { ...setup, draft_payload: draftPayload };
     }
-    const planning = callerUser.activeRoleId !== 'PU-08' && methodology?.current_snapshot_id
-      && await this.planningRepo.hasPlanningRevisions()
+    const [hasPlanning, hasTeam, hasDeliverables] = callerUser.activeRoleId !== 'PU-08'
+      ? await Promise.all([
+          this.planningRepo.hasPlanningRevisions(),
+          this.planningRepo.hasTeamRevisions(),
+          this.planningRepo.hasDeliverablesRevisions(),
+        ])
+      : [false, false, false];
+    const snapshot = callerUser.activeRoleId !== 'PU-08' && methodology?.current_snapshot_id
+      && (hasPlanning || hasTeam || hasDeliverables)
+      ? await this.persistenceRepo.getCurrentSnapshot(project.id)
+      : null;
+    const planning = methodology?.current_snapshot_id && hasPlanning
       ? await this.planningRepo.findPlanning(methodology.current_snapshot_id, Boolean(canReadMethodologyDraft))
       : null;
-    const accounts = project.organization_id && callerUser.activeRoleId !== 'PU-08'
-      && await this.planningRepo.hasTeamRevisions()
+    const accounts = project.organization_id && callerUser.activeRoleId !== 'PU-08' && (hasTeam || hasDeliverables)
       ? await this.usersRepo.findProjectDirectoryAccounts(project.organization_id, project.id)
       : [];
-    const teamConfig = callerUser.activeRoleId !== 'PU-08'
+    const teamConfig = hasTeam
       ? await this.loadTeamConfigurationState({
         project,
         snapshotId: methodology?.current_snapshot_id ?? null,
         planningRevisionId: planning?.confirmed?.id ?? planning?.draft?.id ?? null,
         accounts,
         team,
+        includeDraft: Boolean(canReadMethodologyDraft),
+      })
+      : null;
+    const officialEcs = hasDeliverables ? await this.projectsRepo.findEcsByProjectId(project.id) : [];
+    const deliverablesConfig = hasDeliverables
+      ? await this.loadDeliverablesConfigurationState({
+        project,
+        snapshot,
+        planning,
+        teamConfig,
+        accounts,
+        teamRoles: team,
+        officialEcs,
         includeDraft: Boolean(canReadMethodologyDraft),
       })
       : null;
@@ -1254,6 +1367,12 @@ export class ProjectPlanningService {
         team_completed: Boolean(teamConfig.confirmed) && !teamConfig.revalidation.required,
       };
     }
+    if (visibleSetup && deliverablesConfig) {
+      const deliverablesCompleted = Boolean(deliverablesConfig.confirmed)
+        && !deliverablesConfig.revalidation.required
+        && Boolean(visibleSetup.methodology_completed && visibleSetup.team_completed);
+      visibleSetup = { ...visibleSetup, validation_completed: deliverablesCompleted };
+    }
 
     return {
       project,
@@ -1265,6 +1384,7 @@ export class ProjectPlanningService {
       deliverables,
       planning,
       teamConfig,
+      deliverablesConfig,
     };
   }
 
@@ -1531,6 +1651,12 @@ export class ProjectPlanningService {
           await this.planningRepo.invalidateTeamProgress(snapshot.projectId, client);
         }
       }
+      if (await this.planningRepo.hasDeliverablesRevisions(client ?? undefined) && client) {
+        const delivRevs = await this.planningRepo.findDeliverablesRevisions(snapshot.projectId, false, client);
+        if (delivRevs.confirmed && delivRevs.confirmed.planningRevisionId !== confirmed.id) {
+          await this.planningRepo.invalidateDeliverablesProgress(snapshot.projectId, client);
+        }
+      }
       await this.auditPlanning('PROJECT_PLANNING_CONFIRMED', confirmed, snapshot.projectId, caller, client);
       return { planning: { snapshotId: snapshot.id, draft: null, confirmed }, setup, wasIdempotent: false };
     });
@@ -1744,6 +1870,12 @@ export class ProjectPlanningService {
       const setup = await this.planningRepo.saveSetup(project.id, {
         team_completed: true, wizard_step: 3, last_saved_by: caller.id,
       }, client);
+      if (await this.planningRepo.hasDeliverablesRevisions(client)) {
+        const delivRevs = await this.planningRepo.findDeliverablesRevisions(project.id, false, client);
+        if (delivRevs.confirmed && delivRevs.confirmed.teamRevisionId !== confirmed.id) {
+          await this.planningRepo.invalidateDeliverablesProgress(project.id, client);
+        }
+      }
       await this.auditTeam('PROJECT_TEAM_CONFIRMED', confirmed, caller, client);
       const [updatedTeam, updatedInvitations] = await Promise.all([
         this.planningRepo.findTeamRolesByProjectId(project.id, client),
@@ -1791,6 +1923,290 @@ export class ProjectPlanningService {
     }, client);
   }
 
+  private async withDeliverablesContext<T>(id: string, caller: AuthenticatedUser,
+    perform: (client: pg.PoolClient, context: {
+      project: ProjectEntity;
+      snapshot: ProjectMethodologySnapshotEntity | null;
+      planning: PlanningState | null;
+      planningRevisionId: string | null;
+      teamConfig: TeamConfigurationState | null;
+      teamRevisionId: string | null;
+      accounts: Awaited<ReturnType<UsersRepository['findProjectDirectoryAccounts']>>;
+      team: ProjectTeamRoleEntity[];
+      officialPhases: ProjectPhaseEntity[];
+      officialMilestones: ProjectMilestoneEntity[];
+      officialDeliverables: ProjectDeliverableEntity[];
+      officialEcs: Record<string, unknown>[];
+    }) => Promise<T>) {
+    const project = await this.getAuthorizedMethodologyProject(id, caller);
+    return this.db.transaction(async (client) => {
+      if (!client || !(await this.planningRepo.hasDeliverablesRevisions(client))) {
+        throw new ConflictException('El esquema de configuración versionada de entregables no está disponible.');
+      }
+      const locked = await this.lockMethodologyProject(project, client);
+      if (!locked.organization_id) throw new ForbiddenException('El proyecto requiere una organización propietaria.');
+      const existing = await this.planningRepo.findMethodologyByProjectId(locked.id, client);
+      await this.assertMethodologyConfigAuthorization(locked, caller, true, Boolean(existing), client);
+      const snapshot = existing?.current_snapshot_id ? await this.persistenceRepo.getCurrentSnapshot(locked.id, client) : null;
+      const [hasPlanning, hasTeam] = await Promise.all([
+        this.planningRepo.hasPlanningRevisions(client),
+        this.planningRepo.hasTeamRevisions(client),
+      ]);
+      const planning = snapshot && hasPlanning ? await this.planningRepo.findPlanning(snapshot.id, true, client) : null;
+      const planningRevisionId = planning?.confirmed?.id ?? planning?.draft?.id ?? null;
+      const [accounts, team, officialPhases, officialMilestones, officialDeliverables, officialEcs] = await Promise.all([
+        this.usersRepo.findProjectDirectoryAccounts(locked.organization_id, locked.id, client),
+        this.planningRepo.findTeamRolesByProjectId(locked.id, client),
+        this.planningRepo.findPhasesByProjectId(locked.id, client),
+        this.planningRepo.findMilestonesByProjectId(locked.id, client),
+        this.planningRepo.findDeliverablesByProjectId(locked.id, client),
+        this.projectsRepo.findEcsByProjectId(locked.id, client),
+      ]);
+      const teamConfig = hasTeam
+        ? await this.loadTeamConfigurationState({
+          project: locked,
+          snapshotId: snapshot?.id ?? null,
+          planningRevisionId,
+          accounts,
+          team,
+          includeDraft: true,
+          client,
+        })
+        : null;
+      const teamRevisionId = (teamConfig?.confirmed ?? teamConfig?.draft)?.id ?? null;
+      return perform(client, {
+        project: locked,
+        snapshot,
+        planning,
+        planningRevisionId,
+        teamConfig,
+        teamRevisionId,
+        accounts,
+        team,
+        officialPhases,
+        officialMilestones,
+        officialDeliverables,
+        officialEcs,
+      });
+    });
+  }
+
+  async saveDeliverablesDraftProgress(id: string, dto: SaveDeliverablesDraftDto, caller: AuthenticatedUser) {
+    return this.withDeliverablesContext(id, caller, async (client, ctx) => {
+      const {
+        project, snapshot, planning, planningRevisionId, teamConfig, teamRevisionId,
+        accounts, team, officialPhases, officialMilestones, officialDeliverables, officialEcs,
+      } = ctx;
+      const currentSnapshotId = snapshot?.id ?? null;
+      if (
+        dto.snapshotId !== currentSnapshotId
+        || dto.planningRevisionId !== planningRevisionId
+        || dto.teamRevisionId !== teamRevisionId
+      ) {
+        throw new ConflictException(
+          'La versión de metodología, planificación o equipo cambió. Recarga el directorio de entregables antes de continuar.',
+        );
+      }
+      const revisions = await this.planningRepo.findDeliverablesRevisions(project.id, true, client);
+      if ((revisions.confirmed?.version ?? 0) !== dto.baseVersion) {
+        throw new ConflictException('Hay una configuración confirmada de entregables más reciente. Recarga para continuar.');
+      }
+      const { config, hash } = validateAndNormalizeDeliverablesConfig({
+        project,
+        snapshot,
+        planning,
+        teamConfig,
+        teamRoles: team,
+        accounts,
+        officialPhases,
+        officialMilestones,
+        officialDeliverables,
+        officialEcs,
+        items: dto.items,
+      });
+      if (
+        revisions.draft?.contentHash === hash
+        && revisions.draft.snapshotId === currentSnapshotId
+        && revisions.draft.planningRevisionId === planningRevisionId
+        && revisions.draft.teamRevisionId === teamRevisionId
+      ) {
+        const deliverablesConfig = await this.loadDeliverablesConfigurationState({
+          project, snapshot, planning, teamConfig, accounts, teamRoles: team, officialEcs, includeDraft: true, client,
+        });
+        return { deliverablesConfig, wasIdempotent: true };
+      }
+      if ((revisions.draft?.id ?? null) !== dto.expectedRevision) {
+        throw new ConflictException('El borrador de entregables y ECS cambió. Recarga la última revisión antes de continuar.');
+      }
+      const draft = await this.planningRepo.saveDeliverablesDraft({
+        projectId: project.id,
+        snapshotId: currentSnapshotId,
+        planningRevisionId,
+        teamRevisionId,
+        baseVersion: dto.baseVersion,
+        config,
+        hash,
+        actorId: caller.id,
+      }, client);
+      await this.auditDeliverables('PROJECT_DELIV_DRAFT_SAVED', draft, caller, client);
+      const activeTeamRev = teamConfig?.confirmed ?? teamConfig?.draft ?? null;
+      const revalidation = evaluateDeliverablesRevalidation({
+        confirmed: revisions.confirmed,
+        currentSnapshot: snapshot,
+        currentPlanningRevisionId: planningRevisionId,
+        currentTeamRevisionId: teamRevisionId,
+        accounts,
+        teamRoles: team,
+        activeTeamRev,
+        officialEcs,
+        managerId: project.manager_id || project.created_by || null,
+      });
+      return {
+        deliverablesConfig: {
+          snapshotId: currentSnapshotId,
+          planningRevisionId,
+          teamRevisionId,
+          draft,
+          confirmed: revisions.confirmed,
+          revalidation,
+        },
+        wasIdempotent: false,
+      };
+    });
+  }
+
+  async confirmDeliverablesConfiguration(id: string, dto: ConfirmDeliverablesDto, caller: AuthenticatedUser) {
+    return this.withDeliverablesContext(id, caller, async (client, ctx) => {
+      const {
+        project, snapshot, planning, planningRevisionId, teamConfig, teamRevisionId,
+        accounts, team, officialPhases, officialMilestones, officialDeliverables, officialEcs,
+      } = ctx;
+      const currentSnapshotId = snapshot?.id ?? null;
+      const revisions = await this.planningRepo.findDeliverablesRevisions(project.id, true, client);
+      const activeTeamRev = teamConfig?.confirmed ?? teamConfig?.draft ?? null;
+      if (revisions.confirmed?.id === dto.draftRevision) {
+        const setup = await this.planningRepo.findSetupByProjectId(project.id, client);
+        const revalidation = evaluateDeliverablesRevalidation({
+          confirmed: revisions.confirmed,
+          currentSnapshot: snapshot,
+          currentPlanningRevisionId: planningRevisionId,
+          currentTeamRevisionId: teamRevisionId,
+          accounts,
+          teamRoles: team,
+          activeTeamRev,
+          officialEcs,
+          managerId: project.manager_id || project.created_by || null,
+        });
+        return {
+          deliverablesConfig: {
+            snapshotId: currentSnapshotId,
+            planningRevisionId,
+            teamRevisionId,
+            draft: revisions.draft,
+            confirmed: revisions.confirmed,
+            revalidation,
+          },
+          setup,
+          wasIdempotent: true,
+        };
+      }
+      if (
+        dto.snapshotId !== currentSnapshotId
+        || dto.planningRevisionId !== planningRevisionId
+        || dto.teamRevisionId !== teamRevisionId
+      ) {
+        throw new ConflictException(
+          'La versión de metodología, planificación o equipo cambió. Recarga el directorio antes de confirmar.',
+        );
+      }
+      const draft = revisions.draft;
+      if (!draft || draft.id !== dto.draftRevision || draft.baseVersion !== (revisions.confirmed?.version ?? 0)) {
+        throw new ConflictException('La revisión del borrador de entregables ya no está vigente. Recarga antes de confirmar.');
+      }
+      if (
+        draft.snapshotId !== currentSnapshotId
+        || draft.planningRevisionId !== planningRevisionId
+        || draft.teamRevisionId !== teamRevisionId
+      ) {
+        throw new ConflictException(
+          'El borrador corresponde a otra versión de metodología, planificación o equipo. Guarda nuevamente.',
+        );
+      }
+      const { hash } = validateAndNormalizeDeliverablesConfig({
+        project,
+        snapshot,
+        planning,
+        teamConfig,
+        teamRoles: team,
+        accounts,
+        officialPhases,
+        officialMilestones,
+        officialDeliverables,
+        officialEcs,
+        items: draft.config.items,
+      });
+      if (hash !== draft.contentHash) {
+        throw new ConflictException('El contenido del borrador requiere una nueva revisión antes de confirmar.');
+      }
+
+      const confirmed = await this.planningRepo.confirmDeliverablesDraft(project.id, draft.id, caller.id, client);
+      const prerequisitesConfirmed = Boolean(
+        snapshot
+        && planning?.confirmed
+        && teamConfig?.confirmed
+        && !teamConfig.revalidation.required,
+      );
+      const setup = await this.planningRepo.saveSetup(project.id, {
+        validation_completed: prerequisitesConfirmed,
+        wizard_step: 4,
+        last_saved_by: caller.id,
+      }, client);
+      await this.auditDeliverables('PROJECT_DELIV_CONFIRMED', confirmed, caller, client);
+      return {
+        deliverablesConfig: {
+          snapshotId: currentSnapshotId,
+          planningRevisionId,
+          teamRevisionId,
+          draft: null,
+          confirmed,
+          revalidation: { required: false, reasons: [] },
+        },
+        setup,
+        wasIdempotent: false,
+      };
+    });
+  }
+
+  private async auditDeliverables(
+    eventCode: string,
+    row: DeliverablesRevision,
+    caller: AuthenticatedUser,
+    client: pg.PoolClient,
+  ) {
+    await this.auditService.logEvent({
+      eventCode,
+      actorUserId: caller.id,
+      actorRole: caller.activeRoleId,
+      operation: eventCode,
+      entityName: 'project_deliverables_revision',
+      entityId: row.id,
+      projectId: row.projectId,
+      resultStatus: 'SUCCESS',
+      payloadDiff: {
+        snapshotId: row.snapshotId,
+        planningRevisionId: row.planningRevisionId,
+        teamRevisionId: row.teamRevisionId,
+        baseVersion: row.baseVersion,
+        version: row.version,
+        contentHash: row.contentHash,
+        deliverablesCount: row.config.summary.total,
+        linkedEcsCount: row.config.summary.linkedEcsCount,
+        officialEcsCount: row.config.summary.officialEcsCount,
+        candidateEcsCount: row.config.summary.suggestedEcsCount + row.config.summary.newCandidateEcsCount,
+      },
+    }, client);
+  }
+
   async saveDraftProgress(
     projectIdOrCode: string,
     dto: SaveDraftProgressDto,
@@ -1798,6 +2214,9 @@ export class ProjectPlanningService {
   ): Promise<ProjectSetupEntity> {
     if (dto.draftPayload && ['team', 'teamDraft', 'team_completed'].some((key) => Object.hasOwn(dto.draftPayload!, key))) {
       throw new BadRequestException('Guarda la configuración del equipo mediante teamDraft y confirma el Paso 2.');
+    }
+    if (dto.draftPayload && ['deliverables', 'deliverablesDraft', 'validation_completed'].some((key) => Object.hasOwn(dto.draftPayload!, key))) {
+      throw new BadRequestException('Guarda la configuración de entregables mediante deliverablesDraft y confirma el Paso 4.');
     }
     const isMethodologyDraft = dto.draftPayload && Object.hasOwn(dto.draftPayload, 'mimcp');
     const project = await (isMethodologyDraft

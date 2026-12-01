@@ -26,6 +26,7 @@ export const ORIGIN_LABELS: Record<DeliverableDirectoryOrigin, string> = {
   SNAPSHOT_PROPOSAL: 'Propuesta MIMCP',
   OFFICIAL_MATCHED: 'Propuesta + Registro oficial',
   OFFICIAL_ONLY: 'Registro oficial externo',
+  CUSTOM: 'Propuesta manual',
 };
 
 export const REQUIREMENT_LABELS: Record<DeliverableRequirementTier, string> = {

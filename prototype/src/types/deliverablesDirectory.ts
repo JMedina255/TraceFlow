@@ -1,4 +1,4 @@
-export type DeliverableDirectoryOrigin = 'SNAPSHOT_PROPOSAL' | 'OFFICIAL_MATCHED' | 'OFFICIAL_ONLY';
+export type DeliverableDirectoryOrigin = 'SNAPSHOT_PROPOSAL' | 'OFFICIAL_MATCHED' | 'OFFICIAL_ONLY' | 'CUSTOM';
 
 export type DeliverableRequirementTier =
   | 'MANDATORY_GATE'
@@ -70,6 +70,101 @@ export interface OfficialEcsDirectoryItem {
   isLocked: boolean;
 }
 
+export interface ConfirmedDeliverableTraceability {
+  version: number;
+  ecsMode: 'NONE' | 'SUGGESTED' | 'OFFICIAL' | 'NEW_CANDIDATE';
+  ecsCode: string | null;
+  ecsName: string | null;
+  ecsPath: string | null;
+  officialEcsId: string | null;
+  activityCodes: string[];
+  milestoneCodes: string[];
+  stale: boolean;
+}
+
+export interface DeliverableConfigItem {
+  key: string;
+  code: string;
+  name: string;
+  description: string;
+  origin: DeliverableDirectoryOrigin;
+  requirement: DeliverableRequirementTier;
+  isMandatory: boolean;
+  ecsType: string;
+  phaseCode: string;
+  dueDate: string;
+  suggestedPath: string;
+  milestoneCodes: string[];
+  activityCodes: string[];
+  accountableUserId: string;
+  responsibleUserId: string;
+  ecsMode: 'NONE' | 'SUGGESTED' | 'OFFICIAL' | 'NEW_CANDIDATE';
+  ecsCode: string;
+  ecsName: string;
+  ecsItemType: string;
+  ecsPath: string;
+  officialEcsId: string | null;
+  officialDeliverableId: string | null;
+}
+
+export interface DeliverablesRevision {
+  id: string;
+  projectId: string;
+  snapshotId: string | null;
+  planningRevisionId: string | null;
+  teamRevisionId: string | null;
+  baseVersion: number;
+  version: number | null;
+  config: {
+    items: DeliverableConfigItem[];
+    summary: {
+      total: number;
+      linkedEcsCount: number;
+      officialEcsCount: number;
+      suggestedEcsCount: number;
+      newCandidateEcsCount: number;
+      mandatoryCount: number;
+      optionalCount: number;
+      customCount: number;
+      pendingRaciCount: number;
+      pendingActivitiesCount: number;
+    };
+  };
+  contentHash: string;
+  actorId: string;
+  updatedAt: string;
+}
+
+export interface DeliverablesRevalidationStatus {
+  required: boolean;
+  reasons: string[];
+}
+
+export interface DeliverablesConfigurationState {
+  snapshotId: string | null;
+  planningRevisionId: string | null;
+  teamRevisionId: string | null;
+  draft: DeliverablesRevision | null;
+  confirmed: DeliverablesRevision | null;
+  revalidation: DeliverablesRevalidationStatus;
+}
+
+export interface SaveDeliverablesDraftInput {
+  snapshotId: string | null;
+  planningRevisionId: string | null;
+  teamRevisionId: string | null;
+  baseVersion: number;
+  expectedRevision: string | null;
+  items: DeliverableConfigItem[];
+}
+
+export interface ConfirmDeliverablesInput {
+  snapshotId: string | null;
+  planningRevisionId: string | null;
+  teamRevisionId: string | null;
+  draftRevision: string;
+}
+
 export interface DeliverableDirectoryItem {
   key: string;
   code: string;
@@ -99,6 +194,7 @@ export interface DeliverableDirectoryItem {
     informed: DeliverableRaciSlot[];
   };
   officialRecord: DeliverableOfficialSummary | null;
+  confirmedTraceability?: ConfirmedDeliverableTraceability | null;
   pendingReferences: string[];
   inconsistencies: string[];
 }
@@ -139,6 +235,7 @@ export interface DeliverablesDirectoryData {
   milestonesCatalog?: { code: string; name: string; targetDate: string | null; isFormalGate: boolean; phaseCode: string | null }[];
   activitiesCatalog?: { code: string; name: string; startDate: string; endDate: string; durationDays: number }[];
   teamParticipants?: { userId: string; code: string; name: string; profiles: string[]; active: boolean }[];
+  deliverablesConfig?: DeliverablesConfigurationState | null;
   summary: {
     total: number;
     proposals: number;

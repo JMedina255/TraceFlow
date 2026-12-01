@@ -1,4 +1,5 @@
 import { Injectable, Inject } from '@nestjs/common';
+import pg from 'pg';
 import { DatabaseService } from '../../database/database.service.js';
 import type { CanonicalProjectStatus } from '../../common/types/index.js';
 
@@ -239,16 +240,14 @@ export class ProjectsRepository {
       .map((a) => a.project_id);
   }
 
-  async findEcsByProjectId(projectIdOrCode: string): Promise<any[]> {
+  async findEcsByProjectId(projectIdOrCode: string, client?: pg.PoolClient): Promise<any[]> {
     if (this.db.getDatabaseMode() === 'postgres') {
-      const res = await this.db.query(
-        `SELECT c.* 
+      const sql = `SELECT c.* 
          FROM traceflow.config_item c
          JOIN traceflow.project p ON c.project_id = p.id
          WHERE c.project_id::text = $1 OR p.code = $1
-         ORDER BY c.code ASC`,
-        [projectIdOrCode]
-      );
+         ORDER BY c.code ASC`;
+      const res = client ? await client.query(sql, [projectIdOrCode]) : await this.db.query(sql, [projectIdOrCode]);
       return res.rows;
     }
     return [];

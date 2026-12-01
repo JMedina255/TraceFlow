@@ -1092,7 +1092,15 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Configurador en memoria (`ProjectDeliverablesConfigurator.tsx`, `deliverablesEditor.ts`) en asistente (`?paso=4`) y ficha del proyecto (`Configurar entregables y ECS`), sin mutar BD ni crear entregables oficiales, ECS, versiones o líneas base (reservado a H02-B5.3).
 - Consume catálogos de solo lectura añadidos a `GET /projects/:id/deliverables-directory` (`canConfigure`, `suggestedEcs`, `officialEcs`, `milestonesCatalog`, `activitiesCatalog`, `teamParticipants`), aplica sugerencias ECS MIMCP, valida compuertas formales, duplicidades de código/ruta, fechas de fase y RACI contra equipo vigente, protege cambios temporales al navegar (`PendingEditContext` + modal) y opera también sin metodología confirmada.
 - Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-b5.2), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B52` y `-Accion Certificar -Perfil B52 -Plan` (con `-Autorizado` en `traceflow_cert`).
-- **APTO PARA REVISIÓN VISUAL.** H02-B5.3 queda pendiente de aprobación.
+- **APTO PARA REVISIÓN VISUAL.** H02-B5.2 aprobado sobre `79d9385`.
+
+## 43. H02-B5.3 — Persistencia, confirmación y trazabilidad de entregables (2026-12-01)
+
+- Migración incremental `202612010003_mimcp_deliverables_versions.sql` (+ `_rollback.sql`) con tabla inmutable en filas confirmadas (`project_deliverables_revision`), vinculación a `snapshot_id`, `planning_revision_id` y `team_revision_id`, aplicada y revertida exclusivamente en `traceflow_cert`.
+- Persistencia mediante `PATCH /projects/:id/setup/progress` (`deliverablesDraft`), confirmación versionada en `PUT /projects/:id/setup/step-4` (`deliverablesConfirmation`), validación backend estricta (`validate-deliverables.ts`), control de concurrencia, idempotencia, rollback transaccional, auditoría SHA-256 y revalidación ante cambios de metodología, planificación o equipo sin materializar ECS oficiales ni activar proyectos.
+- UI (`ProjectDeliverablesDirectory.tsx`, `ProjectDeliverablesConfigurator.tsx`, `ProjectDetailView.tsx`) diferenciando cambios pendientes, borrador guardado, configuración confirmada y referencias desactualizadas, con trazabilidad confirmada en catálogo y soporte sin metodología.
+- Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-b5.3), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B53` y `-Accion Certificar -Perfil B53 -Plan` (con `-Autorizado` en `traceflow_cert`).
+- **APTO PARA REVISIÓN VISUAL Y AUTORIZACIÓN DE MIGRACIÓN.** Pendiente autorización expresa para migrar `202612010003` a desarrollo e iniciar H02-C.
 
 
 

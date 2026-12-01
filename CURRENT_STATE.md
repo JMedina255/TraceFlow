@@ -216,4 +216,15 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - ECO-02 `Validar -Perfil B52` (`6/6` backend `deliverables-directory.spec.ts`, `2/2` `deliverablesEditor.spec.mjs`, `1/1` `deliverablesDirectory.spec.mjs`, `8/8` `navigation.spec.mjs`), `Certificar -Perfil B52 -Autorizado` (`2/2` en `traceflow_cert` PG 17 y Chromium sin escrituras), `5` suites focalizadas de backend (`70/70`), batería de frontend (`prototype test`), `lint` y `build` aprobados.
 - [Capturas sintéticas](docs/evidence/mvp-h02/h02-b5.2) de sugerencias ECS en Paso 4, errores de compuerta/duplicidad y ficha sin metodología confirmada.
 
-**APTO PARA REVISIÓN VISUAL.** H02-B5.3 queda pendiente de aprobación.
+**APTO PARA REVISIÓN VISUAL.** H02-B5.2 aprobado; base de continuidad H02-B5.3 (`79d9385`).
+
+## H02-B5.3 — Persistencia, confirmación y trazabilidad de entregables (2026-12-01)
+
+- Base `79d9385`. Migración incremental y reversible `202612010003_mimcp_deliverables_versions.sql` (`traceflow.project_deliverables_revision`, índice parcial de borrador único, disparador de inmutabilidad en versiones confirmadas y privilegios mínimos para `traceflow_app`: `SELECT, INSERT, UPDATE`), ejecutada únicamente en `traceflow_cert`.
+- API de guardado y confirmación (`PATCH /projects/:id/setup/progress` con `deliverablesDraft`, `PUT /projects/:id/setup/step-4` con `deliverablesConfirmation`, recuperación en `GET /projects/:id/deliverables-directory` y `GET /projects/:id/setup` ocultando borradores a no responsables) respaldada por validación backend (`validate-deliverables.ts`), control de concurrencia (`FOR UPDATE` + `expectedRevision`), idempotencia, rollback transaccional, auditoría SHA-256 (`PROJECT_DELIV_DRAFT_SAVED`, `PROJECT_DELIV_CONFIRMED`) y bloqueo de bypass en endpoints históricos.
+- Revalidación automática ante cambios metodológicos, de planificación o de equipo (`evaluateDeliverablesRevalidation` e `invalidateDeliverablesProgress`), preservando `config_item` oficiales, `project_deliverable`, líneas base y estado `BORRADOR` del proyecto.
+- Interfaz conectada (`ProjectDeliverablesDirectory.tsx`, `ProjectDeliverablesConfigurator.tsx`, `ProjectDetailView.tsx`) diferenciando cambios pendientes, borrador guardado, configuración confirmada y referencias desactualizadas, además de trazabilidad confirmada en catálogo y modal sin metodología.
+- ECO-02 `Validar -Perfil B53` (`9/9` backend deliverables, `3/3` editor, `1/1` directorio, `8/8` navegación SSOT), `Certificar -Perfil B53 -Autorizado` (`4/4` en `traceflow_cert` PG 17 incluyendo DDL rollback/reaplicación, concurrencia, rollback de auditoría, revalidación y Chromium), `6` suites focalizadas backend (`73/73`), `prototype` lint/build/test en verde.
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-b5.3) de borrador recuperado, confirmación versionada con trazabilidad ECS y ficha sin metodología confirmada.
+
+**APTO PARA REVISIÓN VISUAL Y AUTORIZACIÓN DE MIGRACIÓN (`202612010003_mimcp_deliverables_versions.sql`).** H02-C y aplicación a desarrollo quedan pendientes de autorización expresa.

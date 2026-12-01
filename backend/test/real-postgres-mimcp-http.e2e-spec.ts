@@ -2132,5 +2132,384 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
         expect(await state(noMetId)).toEqual(beforeNoMet);
       }, 90_000);
     });
+
+    describe('H02-B5.3: persistencia, confirmación y trazabilidad de entregables', () => {
+      const code = 'PRJ-B53-DEVSECOPS';
+      const noMetCode = 'PRJ-B53-SIN-MET';
+      const otherCode = 'PRJ-B53-OTRO';
+      const migration = '202612010003_mimcp_deliverables_versions';
+      const migrateFile = (file: string) => adminPool.query(certMigrationSql(
+        fs.readFileSync(path.resolve('../supabase/migrations', file + '.sql'), 'utf8'),
+      ));
+
+      const pu08User = { id: randomUUID(), code: 'USR-B53-ADM', name: 'Admin B53', email: 'usr-b53-adm@exodo.pe' };
+      const readerUser = { id: randomUUID(), code: 'USR-B53-DEV', name: 'Sofía B53', email: 'usr-b53-dev@exodo.pe' };
+      const unassignedUser = { id: randomUUID(), code: 'USR-B53-NOASIG', name: 'Externa Equipo B53', email: 'usr-b53-noasig@exodo.pe' };
+
+      let pu08Cookie = '';
+      let readerCookie = '';
+      let devsecopsId = '';
+      let noMetId = '';
+      let otherId = '';
+      let snapshotId = '';
+      let planningRevisionId = '';
+      let teamRevisionId = '';
+      let officialEcsId = '';
+      let foreignEcsId = '';
+      let officialDeliverableId = '';
+      let foreignDeliverableId = '';
+
+      const delivDir = (target = code, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(projectPath(target) + '/deliverables-directory').set('Cookie', cookie);
+      const saveDraft = (target: string, deliverablesDraft: object, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).patch(projectPath(target) + '/setup/progress').set('Cookie', cookie).send({ deliverablesDraft });
+      const confirmDelivs = (target: string, deliverablesConfirmation: object, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).put(projectPath(target) + '/setup/step-4').set('Cookie', cookie).send({ deliverablesConfirmation });
+
+      beforeAll(async () => {
+        await migrateFile('202612010001_mimcp_planning_versions');
+        await migrateFile('202612010002_mimcp_team_versions');
+        await migrateFile(migration);
+
+        for (const [u, roleId] of [[pu08User, 8], [readerUser, 3], [unassignedUser, 6]] as const) {
+          await adminPool.query(`INSERT INTO traceflow.app_user (id,code,username,email,full_name,password_hash,position,status)
+            SELECT $1,$2::text,lower($2::text),$3,$4,password_hash,'Área técnica','ACTIVE'
+            FROM traceflow.app_user WHERE id=$5`, [u.id, u.code, u.email, u.name, userPu09Authorized.id]);
+          await adminPool.query("INSERT INTO traceflow.user_role_assignment (user_id,role_id,status) VALUES ($1,$2,'ACTIVE')", [u.id, roleId]);
+          await adminPool.query("INSERT INTO traceflow.organization_member (organization_id,user_id,status) VALUES ($1,$2,'ACTIVE')", [orgExodoId, u.id]);
+        }
+        const login = async (email: string, roleId: string) => {
+          const res = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email, password: testPassword, requestedRoleId: roleId });
+          expect(res.status).toBe(200);
+          return res.headers['set-cookie']?.[0] || '';
+        };
+        pu08Cookie = await login(pu08User.email, 'PU-08');
+        readerCookie = await login(readerUser.email, 'PU-03');
+
+        devsecopsId = await project(code);
+        noMetId = await project(noMetCode);
+        otherId = await project(otherCode);
+
+        const tpl = new MethodologyCatalogService().getTemplateByCode('DEVSECOPS')!;
+        const input = { templateId: tpl.id, startDate: '2027-01-04', totalDurationDays: 90 };
+        const gen = await preview(devsecopsId, input);
+        expect(gen.status).toBe(201);
+        const conf = await confirm(devsecopsId, input, gen.body.data.metadata.deterministicHash, null);
+        expect(conf.status).toBe(200);
+        snapshotId = conf.body.data.methodology.snapshot.id;
+
+        const planActs = originalActivities(buildSchedule(gen.body.data));
+        const pDraft = await request(app.getHttpServer()).patch(projectPath(devsecopsId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({ planningDraft: { snapshotId, baseVersion: 0, expectedRevision: null, activities: planActs } });
+        expect(pDraft.status).toBe(200);
+        const pConf = await request(app.getHttpServer()).put(projectPath(devsecopsId) + '/setup/step-3')
+          .set('Cookie', pu09AuthCookie).send({ planningConfirmation: { snapshotId, draftRevision: pDraft.body.data.planning.draft.id } });
+        expect(pConf.status).toBe(200);
+        planningRevisionId = pConf.body.data.planning.confirmed.id;
+
+        const tDraft = await request(app.getHttpServer()).patch(projectPath(devsecopsId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({
+            teamDraft: {
+              snapshotId, planningRevisionId, baseVersion: 0, expectedRevision: null,
+              assignments: [
+                {
+                  userId: userPu09Authorized.id, roleCodes: [], responsibilityIds: ['DEVSECOPS_LEAD', 'PLATFORM_ENGINEER'],
+                  activityCodes: [], deliverableLinks: [{ deliverableCode: 'DEL-THREAT-MODEL', raciRole: 'ACCOUNTABLE' }],
+                },
+                {
+                  userId: readerUser.id, roleCodes: ['PU-03'], responsibilityIds: ['SECURITY_CHAMPION'],
+                  activityCodes: [], deliverableLinks: [{ deliverableCode: 'DEL-THREAT-MODEL', raciRole: 'RESPONSIBLE' }],
+                },
+              ],
+              invitations: [],
+            },
+          });
+        expect(tDraft.status).toBe(200);
+        const tConf = await request(app.getHttpServer()).put(projectPath(devsecopsId) + '/setup/step-2')
+          .set('Cookie', pu09AuthCookie).send({
+            teamConfirmation: { snapshotId, planningRevisionId, draftRevision: tDraft.body.data.teamConfig.draft.id },
+          });
+        expect(tConf.status).toBe(200);
+        teamRevisionId = tConf.body.data.teamConfig.confirmed.id;
+
+        const ecsRows = await adminPool.query<{ id: string; project_id: string }>(
+          `INSERT INTO traceflow.config_item (project_id,code,name,item_type,current_library,current_version,file_path,sha256_checksum)
+           VALUES ($1,'ECS-OFICIAL-B53','Pipeline Real B53','DOCUMENTO_TECNICO','TRABAJO','1.0.0','docs/pipeline-b53.yml',repeat('c',64)),
+                  ($2,'ECS-AJENO-B53','ECS Otro Proyecto','CODIGO_FUENTE','TRABAJO','1.0.0','src/otro-b53.ts',repeat('d',64))
+           RETURNING id, project_id`,
+          [devsecopsId, otherId],
+        );
+        officialEcsId = ecsRows.rows.find(r => r.project_id === devsecopsId)!.id;
+        foreignEcsId = ecsRows.rows.find(r => r.project_id === otherId)!.id;
+
+        const delivRows = await adminPool.query<{ id: string; project_id: string }>(
+          `INSERT INTO traceflow.project_deliverable (project_id,code,name,description,expected_type,status,target_date)
+           VALUES ($1,'ENT-HIST-B53','Acta oficial previa','Registro oficial','TECHNICAL_DOCUMENT','PENDING','2027-02-01'),
+                  ($2,'ENT-AJENO-B53','Entrega Otro Proyecto','Registro externo','TECHNICAL_DOCUMENT','PENDING','2027-02-01')
+           RETURNING id, project_id`,
+          [noMetId, otherId],
+        );
+        officialDeliverableId = delivRows.rows.find(r => r.project_id === noMetId)!.id;
+        foreignDeliverableId = delivRows.rows.find(r => r.project_id === otherId)!.id;
+      });
+
+      const buildValidItems = (dir: { items: Array<Record<string, any>> }) => dir.items.map(item => ({
+        key: item.key,
+        code: item.code,
+        name: item.name,
+        description: item.description ?? '',
+        origin: item.origin,
+        requirement: item.requirement,
+        isMandatory: item.isMandatory,
+        ecsType: item.ecsType,
+        phaseCode: item.phase?.code ?? '',
+        dueDate: item.dueDate ?? '',
+        suggestedPath: item.suggestedPath ?? '',
+        milestoneCodes: (item.milestones ?? []).map((m: { code: string }) => m.code),
+        activityCodes: (item.activities ?? []).map((a: { code: string }) => a.code),
+        accountableUserId: item.raci?.accountable?.[0]?.assignees?.[0]?.userId ?? userPu09Authorized.id,
+        responsibleUserId: item.raci?.responsible?.[0]?.assignees?.[0]?.userId ?? readerUser.id,
+        ecsMode: 'NEW_CANDIDATE' as const,
+        ecsCode: `ECS-${String(item.code).replace(/^DEL-/, '')}`,
+        ecsName: `ECS ${item.name}`,
+        ecsItemType: item.ecsType,
+        ecsPath: item.suggestedPath || `docs/${String(item.code).toLowerCase()}.md`,
+        officialEcsId: null as string | null,
+        officialDeliverableId: item.officialRecord?.id ?? null,
+      }));
+
+      it('revierte y reaplica la migración incremental con privilegios mínimos e inmutabilidad', async () => {
+        await migrateFile(migration);
+        await migrateFile(migration);
+        const reg = async () => (await adminPool.query(
+          `SELECT to_regclass('traceflow.project_deliverables_revision') IS NOT NULL AS deliverables,
+                  to_regclass('traceflow.project_team_revision') IS NOT NULL AS team,
+                  to_regclass('traceflow.project_planning_revision') IS NOT NULL AS planning`,
+        )).rows[0];
+        expect(await reg()).toEqual({ deliverables: true, team: true, planning: true });
+        const grants = (await appPool.query(`SELECT
+          has_table_privilege(current_user, 'traceflow.project_deliverables_revision', 'SELECT') AS select,
+          has_table_privilege(current_user, 'traceflow.project_deliverables_revision', 'INSERT') AS insert,
+          has_table_privilege(current_user, 'traceflow.project_deliverables_revision', 'UPDATE') AS update,
+          has_table_privilege(current_user, 'traceflow.project_deliverables_revision', 'DELETE') AS delete,
+          has_table_privilege(current_user, 'traceflow.project_deliverables_revision', 'TRUNCATE') AS truncate`)).rows[0];
+        expect(grants).toEqual({ select: true, insert: true, update: true, delete: false, truncate: false });
+        await migrateFile(migration + '_rollback');
+        await migrateFile(migration + '_rollback');
+        expect(await reg()).toEqual({ deliverables: false, team: true, planning: true });
+        await migrateFile(migration);
+        expect(await reg()).toEqual({ deliverables: true, team: true, planning: true });
+      });
+
+      it('valida RBAC, SoD, aislamiento multitenant, referencias, compuertas e impide bypass en endpoints históricos', async () => {
+        const dir = (await delivDir(devsecopsId)).body.data;
+        const validItems = buildValidItems(dir);
+        const basePayload = (items: object[]) => ({
+          snapshotId, planningRevisionId, teamRevisionId, baseVersion: 0, expectedRevision: null, items,
+        });
+
+        for (const [cookie, expected] of [
+          ['', 401],
+          [pu09RevokedCookie, 403],
+          [pu09ForeignCookie, 403],
+          [pu01StakeholderCookie, 403],
+          [pu08Cookie, 403],
+          [readerCookie, 403],
+        ] as const) {
+          expect((await saveDraft(devsecopsId, basePayload(validItems), cookie)).status).toBe(expected);
+        }
+
+        const gateIdx = validItems.findIndex(i => i.requirement === 'MANDATORY_GATE');
+        const dupCode = validItems.map((item, idx) => (idx === 1 ? { ...item, code: validItems[0].code } : item));
+        const downgradedGate = validItems.map((item, idx) =>
+          (idx === gateIdx ? { ...item, requirement: 'OPTIONAL', isMandatory: false } : item));
+        const missingGate = validItems.filter((_, idx) => idx !== gateIdx);
+        const badDate = validItems.map((item, idx) => (idx === 0 ? { ...item, dueDate: '2029-12-31' } : item));
+        const badActivity = validItems.map((item, idx) => (idx === 0 ? { ...item, activityCodes: ['ACT-INEXISTENTE'] } : item));
+        const badMilestone = validItems.map((item, idx) => (idx === 0 ? { ...item, milestoneCodes: ['MS-INEXISTENTE'] } : item));
+        const unassignedRaci = validItems.map((item, idx) => (idx === 0 ? { ...item, responsibleUserId: unassignedUser.id } : item));
+        const pu08Raci = validItems.map((item, idx) => (idx === 0 ? { ...item, accountableUserId: pu08User.id } : item));
+        const foreignEcs = validItems.map((item, idx) =>
+          (idx === 0 ? { ...item, ecsMode: 'OFFICIAL', officialEcsId: foreignEcsId } : item));
+        const foreignDeliv = validItems.map((item, idx) =>
+          (idx === 0 ? { ...item, officialDeliverableId: foreignDeliverableId } : item));
+        const collisionOfficialPath = validItems.map((item, idx) =>
+          (idx === 0 ? { ...item, ecsPath: 'docs/pipeline-b53.yml' } : item));
+
+        for (const [items, expected] of [
+          [dupCode, 400],
+          [downgradedGate, 400],
+          [missingGate, 400],
+          [badDate, 400],
+          [badActivity, 400],
+          [badMilestone, 400],
+          [unassignedRaci, 400],
+          [pu08Raci, 403],
+          [foreignEcs, 404],
+          [foreignDeliv, 403],
+          [collisionOfficialPath, 400],
+        ] as [object[], number][]) {
+          const res = await saveDraft(devsecopsId, basePayload(items));
+          expect(res.status).toBe(expected);
+        }
+
+        // Bypass históricos bloqueados
+        expect((await request(app.getHttpServer()).patch(projectPath(devsecopsId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({ wizardStep: 4, draftPayload: { validation_completed: true } })).status).toBe(400);
+        expect((await request(app.getHttpServer()).patch(projectPath(devsecopsId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({ wizardStep: 4, deliverablesDraft: basePayload(validItems) })).status).toBe(400);
+        expect((await request(app.getHttpServer()).put(projectPath(devsecopsId) + '/setup/step-4')
+          .set('Cookie', pu09AuthCookie).send({})).status).toBe(400);
+        expect((await request(app.getHttpServer()).post(projectPath(devsecopsId) + '/deliverables')
+          .set('Cookie', pu09AuthCookie).send({
+            code: 'ENT-ECS-EXT', name: 'Intento ECS Ajeno', expectedType: 'TECHNICAL_DOCUMENT', associatedEcsId: foreignEcsId,
+          })).status).toBe(400);
+        expect((await request(app.getHttpServer()).post(projectPath(devsecopsId) + '/deliverables')
+          .set('Cookie', pu08Cookie).send({
+            code: 'ENT-PU08', name: 'Intento PU08', expectedType: 'TECHNICAL_DOCUMENT',
+          })).status).toBe(403);
+      });
+
+      it('serializa concurrencia, revierte ante fallo de auditoría, preserva BD oficial y revalida ante cambios', async () => {
+        const revCode = 'PRJ-B53-REVAL';
+        const revId = await project(revCode);
+        const input = { templateId: 'tpl-devsecops-continuous-v1', startDate: '2027-01-04', totalDurationDays: 90 };
+        const gen = await preview(revId, input);
+        const conf = await confirm(revId, input, gen.body.data.metadata.deterministicHash, null);
+        const snap1 = conf.body.data.methodology.snapshot.id as string;
+        const pActs = originalActivities(buildSchedule(gen.body.data));
+        const pDraft = await request(app.getHttpServer()).patch(projectPath(revId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({ planningDraft: { snapshotId: snap1, baseVersion: 0, expectedRevision: null, activities: pActs } });
+        const pConf = await request(app.getHttpServer()).put(projectPath(revId) + '/setup/step-3')
+          .set('Cookie', pu09AuthCookie).send({ planningConfirmation: { snapshotId: snap1, draftRevision: pDraft.body.data.planning.draft.id } });
+        const planRev1 = pConf.body.data.planning.confirmed.id as string;
+
+        const tDraft = await request(app.getHttpServer()).patch(projectPath(revId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({
+            teamDraft: {
+              snapshotId: snap1, planningRevisionId: planRev1, baseVersion: 0, expectedRevision: null,
+              assignments: [
+                { userId: userPu09Authorized.id, roleCodes: [], responsibilityIds: ['DEVSECOPS_LEAD'], activityCodes: [], deliverableLinks: [] },
+                { userId: readerUser.id, roleCodes: ['PU-03'], responsibilityIds: ['SECURITY_CHAMPION'], activityCodes: [], deliverableLinks: [] },
+              ],
+              invitations: [],
+            },
+          });
+        const tConf = await request(app.getHttpServer()).put(projectPath(revId) + '/setup/step-2')
+          .set('Cookie', pu09AuthCookie).send({ teamConfirmation: { snapshotId: snap1, planningRevisionId: planRev1, draftRevision: tDraft.body.data.teamConfig.draft.id } });
+        const teamRev1 = tConf.body.data.teamConfig.confirmed.id as string;
+
+        const dir = (await delivDir(revId)).body.data;
+        const items1 = buildValidItems(dir);
+        const items2 = [...items1, { ...items1[0], key: 'CUSTOM:EXTRA', code: 'DEL-EXTRA-B53', origin: 'CUSTOM', requirement: 'OPTIONAL', isMandatory: false, milestoneCodes: [], activityCodes: [], ecsCode: 'ECS-EXTRA-B53', ecsPath: 'docs/extra-b53.md' }];
+        const pay1 = { snapshotId: snap1, planningRevisionId: planRev1, teamRevisionId: teamRev1, baseVersion: 0, expectedRevision: null, items: items1 };
+        const pay2 = { ...pay1, items: items2 };
+
+        // Concurrencia e idempotencia de borrador
+        const replies = await Promise.all([saveDraft(revId, pay1), saveDraft(revId, pay2)]);
+        expect(replies.map(r => r.status).sort()).toEqual([200, 409]);
+        const winIdx = replies.findIndex(r => r.status === 200);
+        const draftId = replies[winIdx].body.data.deliverablesConfig.draft.id as string;
+        const retry = await saveDraft(revId, [pay1, pay2][winIdx]);
+        expect(retry.status).toBe(200);
+        expect(retry.body.data.wasIdempotent).toBe(true);
+
+        // Integrante lector no ve borradores sin confirmar
+        const readerViewBefore = (await delivDir(revId, readerCookie)).body.data;
+        expect(readerViewBefore.deliverablesConfig.draft).toBeNull();
+
+        // Rollback transaccional si falla auditoría SHA-256
+        const audit = app.get(AuditService);
+        const log = audit.logEvent.bind(audit);
+        const failSpy = vi.spyOn(audit, 'logEvent').mockImplementation(async (event, client) => {
+          if (event.eventCode === 'PROJECT_DELIV_CONFIRMED') await client.query('SELECT 1/0');
+          return log(event, client);
+        });
+        try {
+          expect((await confirmDelivs(revId, { snapshotId: snap1, planningRevisionId: planRev1, teamRevisionId: teamRev1, draftRevision: draftId })).status).toBe(500);
+        } finally {
+          failSpy.mockRestore();
+        }
+        expect((await state(revId)).setup.validation_completed).toBe(false);
+
+        const beforeOfficial = await state(revId);
+        // Confirmación válida + idempotencia
+        const okConfirm = await confirmDelivs(revId, { snapshotId: snap1, planningRevisionId: planRev1, teamRevisionId: teamRev1, draftRevision: draftId });
+        expect(okConfirm.status).toBe(200);
+        expect(okConfirm.body.data.deliverablesConfig.confirmed.version).toBe(1);
+        expect(okConfirm.body.data.setup.validation_completed).toBe(true);
+        const okRetry = await confirmDelivs(revId, { snapshotId: snap1, planningRevisionId: planRev1, teamRevisionId: teamRev1, draftRevision: draftId });
+        expect(okRetry.status).toBe(200);
+        expect(okRetry.body.data.wasIdempotent).toBe(true);
+
+        // Preserva ECS oficiales, entregas oficiales y estado BORRADOR
+        const afterOfficial = await state(revId);
+        expect(afterOfficial.ecs).toBe(beforeOfficial.ecs);
+        expect(afterOfficial.deliverables).toBe(beforeOfficial.deliverables);
+        expect(afterOfficial.baselines).toBe(beforeOfficial.baselines);
+        expect(afterOfficial.status).toBe('BORRADOR');
+
+        // Inmutabilidad en BD
+        await expect(appPool.query(
+          "UPDATE traceflow.project_deliverables_revision SET content_hash = repeat('0', 64) WHERE id = $1", [draftId],
+        )).rejects.toThrow(/inmutable/i);
+
+        // Revalidación por cambio de equipo
+        const t2Draft = await request(app.getHttpServer()).patch(projectPath(revId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({
+            teamDraft: {
+              snapshotId: snap1, planningRevisionId: planRev1, baseVersion: 1, expectedRevision: null,
+              assignments: [
+                { userId: userPu09Authorized.id, roleCodes: [], responsibilityIds: ['DEVSECOPS_LEAD'], activityCodes: [], deliverableLinks: [] },
+                { userId: readerUser.id, roleCodes: ['PU-03'], responsibilityIds: ['SECURITY_CHAMPION'], activityCodes: [], deliverableLinks: [], functionalTitle: 'Arquitectura v2' },
+              ],
+              invitations: [],
+            },
+          });
+        expect(t2Draft.status).toBe(200);
+        expect((await request(app.getHttpServer()).put(projectPath(revId) + '/setup/step-2')
+          .set('Cookie', pu09AuthCookie).send({ teamConfirmation: { snapshotId: snap1, planningRevisionId: planRev1, draftRevision: t2Draft.body.data.teamConfig.draft.id } })).status).toBe(200);
+        const afterTeamChange = (await delivDir(revId)).body.data;
+        expect(afterTeamChange.deliverablesConfig.revalidation.required).toBe(true);
+        expect(afterTeamChange.completedSteps).not.toContain(4);
+
+        // Revalidación por cambio metodológico
+        const wfInput = { templateId: 'tpl-waterfall-v1', startDate: '2027-01-04', totalDurationDays: 100 };
+        const wfGen = await preview(revId, wfInput);
+        expect((await confirm(revId, wfInput, wfGen.body.data.metadata.deterministicHash, 1)).status).toBe(200);
+        const afterMethChange = (await delivDir(revId)).body.data;
+        expect(afterMethChange.deliverablesConfig.revalidation.required).toBe(true);
+        expect(afterMethChange.completedSteps).not.toContain(4);
+      });
+
+      it('guarda, recupera y confirma entregables y ECS en Chromium y sin metodología preservando BD oficial', async () => {
+        const noMetBefore = await adminPool.query(
+          'SELECT id, code, status, associated_ecs_id FROM traceflow.project_deliverable WHERE id=$1', [officialDeliverableId],
+        );
+        const ecsBefore = await state(devsecopsId);
+
+        await checkInChromium([code, noMetCode]);
+
+        const devState = await state(devsecopsId);
+        expect(devState.status).toBe('BORRADOR');
+        expect(devState.setup.validation_completed).toBe(true);
+        expect(devState.ecs).toBe(ecsBefore.ecs);
+        expect(devState.deliverables).toBe(ecsBefore.deliverables);
+        expect(devState.baselines).toBe(ecsBefore.baselines);
+
+        const dirAfter = (await delivDir(devsecopsId)).body.data;
+        expect(dirAfter.completedSteps).toContain(4);
+        expect(dirAfter.deliverablesConfig.confirmed.version).toBe(1);
+        const linkedOfficial = dirAfter.deliverablesConfig.confirmed.config.items.find((i: { officialEcsId: string | null }) => i.officialEcsId === officialEcsId);
+        expect(linkedOfficial?.ecsCode).toBe('ECS-OFICIAL-B53');
+
+        const noMetAfter = await adminPool.query(
+          'SELECT id, code, status, associated_ecs_id FROM traceflow.project_deliverable WHERE id=$1', [officialDeliverableId],
+        );
+        expect(noMetAfter.rows).toEqual(noMetBefore.rows);
+        const noMetDir = (await delivDir(noMetCode)).body.data;
+        expect(noMetDir.deliverablesConfig.confirmed.version).toBe(1);
+      }, 90_000);
+    });
   }
 );

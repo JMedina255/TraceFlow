@@ -57,9 +57,9 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
     deliverables: any[];
   } | null>(null);
 
-  const fetchProjectDetails = useCallback(async () => {
+  const fetchProjectDetails = useCallback(async (silent = false) => {
     if (!projectId) return;
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError(null);
     try {
       // Intentar obtener la configuración integral (setup + team + methodology)
@@ -182,7 +182,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
             {error || 'No se encontró el proyecto solicitado o no tiene permisos para acceder a él.'}
           </p>
           <button
-            onClick={fetchProjectDetails}
+            onClick={() => { void fetchProjectDetails(); }}
             className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 text-white rounded-md"
           >
             <RefreshCw className="w-4 h-4" /> Reintentar
@@ -577,7 +577,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
           setShowTeamDirectory(false);
         }
       }} title="Equipo del proyecto" maxWidthClass="max-w-6xl">
-        <ProjectTeamDirectory projectId={project.id} onDirtyChange={setTeamDirty} onTeamUpdated={fetchProjectDetails} />
+        <ProjectTeamDirectory projectId={project.id} onDirtyChange={setTeamDirty} onTeamUpdated={() => { void fetchProjectDetails(true); }} />
       </AdminModal>}
       {showDeliverablesDirectory && (
         <AdminModal open onClose={() => {
@@ -586,7 +586,8 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
             setShowDeliverablesDirectory(false);
           }
         }} title="Directorio de entregables" maxWidthClass="max-w-6xl">
-          <ProjectDeliverablesDirectory projectId={project.id} onDirtyChange={setDeliverablesDirty} />
+          <ProjectDeliverablesDirectory projectId={project.id} onDirtyChange={setDeliverablesDirty}
+            onDeliverablesUpdated={() => { void fetchProjectDetails(true); }} />
         </AdminModal>
       )}
     </div>

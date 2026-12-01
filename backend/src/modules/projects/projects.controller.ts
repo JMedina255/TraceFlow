@@ -278,6 +278,14 @@ export class ProjectsController {
     };
   }
 
+  @Get(':id/deliverables-directory')
+  async getDeliverablesDirectory(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser
+  ) {
+    return { data: await this.planningService.getDeliverablesDirectory(id, user) };
+  }
+
   // ==========================================================================
   // H03.5 — ASISTENTE Y CONFIGURACIÓN PROGRESIVA (project_setup, DA-05)
   // ==========================================================================

@@ -11,6 +11,7 @@ import type {
   TeamDirectoryData,
   TeamDirectoryInvitation,
 } from '../../types/teamDirectory';
+import type { DeliverablesDirectoryData } from '../../types/deliverablesDirectory';
 import type { GeneratedProjectPlan, MethodologyCatalogRecord, MethodologyPreviewInput, ProjectMethodologySnapshot } from '../../types/methodology';
 
 export interface ApiErrorResponse {
@@ -223,6 +224,9 @@ export const projectsApi = {
 
   getTeamDirectory: (id: string, signal?: AbortSignal) =>
     request<{ data: TeamDirectoryData }>(`/projects/${encodeURIComponent(id)}/team-directory`, { signal }),
+
+  getDeliverablesDirectory: (id: string, signal?: AbortSignal) =>
+    request<{ data: DeliverablesDirectoryData }>(`/projects/${encodeURIComponent(id)}/deliverables-directory`, { signal }),
 
   getProjectMethodology: async (id: string, signal?: AbortSignal) => {
     return request<{ data: { snapshot: ProjectMethodologySnapshot | null } | null }>(

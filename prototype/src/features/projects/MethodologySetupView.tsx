@@ -13,6 +13,7 @@ import { MethodologyParametersForm } from './MethodologyParametersForm';
 import { MethodologyPlanView } from './MethodologyPlanView';
 import { ProjectWizardSteps } from './ProjectWizardSteps';
 import { ProjectTeamDirectory } from './ProjectTeamDirectory';
+import { ProjectDeliverablesDirectory } from './ProjectDeliverablesDirectory';
 import {
   canEditMethodology, defaultForm, fieldsForModel, formFromSnapshot, makeMethodologyDraft, normalizeTemplate,
   planFromSnapshot, restoreMethodologyDraft, serializeParameters, shortTemplateName,
@@ -42,8 +43,12 @@ export function MethodologySetupView() {
   const { projectId } = useParams<{ projectId: string }>();
   const userId = useAuthStore(state => state.currentUser?.id);
   const [search] = useSearchParams();
-  if (projectId && search.get('paso') === '2') {
+  const step = search.get('paso');
+  if (projectId && step === '2') {
     return <ProjectTeamDirectory key={`${projectId}:${userId}`} projectId={projectId} wizard />;
+  }
+  if (projectId && step === '4') {
+    return <ProjectDeliverablesDirectory key={`${projectId}:${userId}`} projectId={projectId} wizard />;
   }
   return <MethodologySetup key={`${projectId}:${userId}`} projectId={projectId ?? ''} />;
 }
@@ -393,9 +398,14 @@ function Workspace({ data, onRestricted }: { data: WorkspaceData; onRestricted: 
           className="inline-flex items-center gap-2 rounded-md text-sm font-medium text-gray-600 hover:text-indigo-800">
           <ArrowLeft aria-hidden="true" className="size-4" /> Volver a la ficha
         </Link>
-        <Link to="?paso=2" onClick={event => {
-          if (dirty && !window.confirm('Hay cambios sin guardar. ¿Volver al equipo?')) event.preventDefault();
-        }} className={button}>Paso 2 · Equipo y roles</Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to="?paso=2" onClick={event => {
+            if (dirty && !window.confirm('Hay cambios sin guardar. ¿Volver al equipo?')) event.preventDefault();
+          }} className={button}>Paso 2 · Equipo y roles</Link>
+          <Link to="?paso=4" onClick={event => {
+            if (dirty && !window.confirm('Hay cambios sin guardar. ¿Abrir el directorio de entregables?')) event.preventDefault();
+          }} className={button}>Paso 4 · Directorio de entregables</Link>
+        </div>
       </div>
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-200 pb-4">
         <div className="flex items-start gap-3">

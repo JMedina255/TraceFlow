@@ -196,3 +196,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Una instancia efímera de NestJS en loopback con PostgreSQL en solo lectura (`default_transaction_read_only=on`) confirmó HTTP `200` en `health`, `methodologies` (`5`), `setup` y `team-directory` (`PRJ-H02A-OI44A`, `teamConfig` vacío), rechazo `401` anónimo y `187` eventos de auditoría sin cambios.
 
 **APTO PARA PUBLICACIÓN.** H02-B5 queda pendiente de instrucción expresa (sin push ni merge).
+
+## H02-B5.1 — Directorio de entregables (2026-12-01)
+
+- Revisión de `origin/master` (`1334ce5`, fusión previa de `c6893b7`) sin fusionar ramas; base operativa `8679b1a`.
+- API de solo lectura `GET /projects/:id/deliverables-directory` (`build-deliverables-directory.ts`, `project-planning.service.ts`) que consolida snapshot MIMCP, actividades y fechas de planificación, responsables RACI del equipo y registros oficiales existentes (`project_deliverable`). Conserva RBAC, SoD, ocultamiento de borradores a no responsables, rechazo a `PU-08` y aislamiento multitenant.
+- Vista visual de solo lectura en el asistente (`?paso=4` en `MethodologySetupView.tsx`) y la ficha (`ProjectDetailView.tsx`, componente `ProjectDeliverablesDirectory.tsx`), con indicadores KPI, búsqueda, filtros (fase, origen, obligatoriedad, tipo y estado), panel de detalle, diferenciación de propuestas/obligatorios/opcionales/oficiales, inconsistencias y estados sin metodología, planificación o equipo confirmado.
+- ECO-02 `Validar -Perfil B51` (`6/6` backend unitario, `1/1` filtros y `8/8` navegación SSOT) y `Certificar -Perfil B51 -Autorizado` (`7/7` en `traceflow_cert` PG 17 validando `CASCADA`, `SCRUM`, `SCRUMBAN`, `DEVSECOPS`, `SDD`, accesos negativos y Chromium sin escrituras), más `5` suites focalizadas de backend, batería de frontend, lint y build aprobados.
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-b5.1) del asistente Paso 4, filtro/detalle de inconsistencias y ficha sin metodología.
+
+**APTO PARA REVISIÓN VISUAL.** H02-B5.2 queda pendiente de aprobación.

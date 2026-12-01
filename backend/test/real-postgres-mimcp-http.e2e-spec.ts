@@ -1856,5 +1856,174 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
         expect(noMetDir.teamConfig.confirmed.config.coverage.evaluationStatus).toBe('NOT_EVALUABLE_NO_METHODOLOGY');
       }, 90_000);
     });
+
+    describe('H02-B5.1: directorio de entregables', () => {
+      const devsecopsCode = 'PRJ-B51-DEVSECOPS';
+      const noMetCode = 'PRJ-B51-SIN-MET';
+      const pu08User = { id: randomUUID(), code: 'USR-B51-ADM', name: 'Admin B51', email: 'usr-b51-adm@exodo.pe' };
+      const unassignedUser = { id: randomUUID(), code: 'USR-B51-NOASIG', name: 'No Asignado B51', email: 'usr-b51-noasig@exodo.pe' };
+      const assignedReader = { id: randomUUID(), code: 'USR-B51-DEV', name: 'Sofía B51', email: 'usr-b51-dev@exodo.pe' };
+
+      let pu08Cookie = '';
+      let unassignedCookie = '';
+      let readerCookie = '';
+      let devsecopsId = '';
+      let noMetId = '';
+
+      const delivDir = (target: string, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(projectPath(target) + '/deliverables-directory').set('Cookie', cookie);
+
+      beforeAll(async () => {
+        await migrateFileB51();
+        for (const [u, roleId] of [[pu08User, 8], [unassignedUser, 6], [assignedReader, 3]] as const) {
+          await adminPool.query(`INSERT INTO traceflow.app_user (id,code,username,email,full_name,password_hash,position,status)
+            SELECT $1,$2::text,lower($2::text),$3,$4,password_hash,'Área técnica','ACTIVE'
+            FROM traceflow.app_user WHERE id=$5`, [u.id, u.code, u.email, u.name, userPu09Authorized.id]);
+          await adminPool.query("INSERT INTO traceflow.user_role_assignment (user_id,role_id,status) VALUES ($1,$2,'ACTIVE')", [u.id, roleId]);
+          await adminPool.query("INSERT INTO traceflow.organization_member (organization_id,user_id,status) VALUES ($1,$2,'ACTIVE')", [orgExodoId, u.id]);
+        }
+        const login = async (email: string, roleId: string) => {
+          const res = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email, password: testPassword, requestedRoleId: roleId });
+          expect(res.status).toBe(200);
+          return res.headers['set-cookie']?.[0] || '';
+        };
+        pu08Cookie = await login(pu08User.email, 'PU-08');
+        unassignedCookie = await login(unassignedUser.email, 'PU-06');
+        readerCookie = await login(assignedReader.email, 'PU-03');
+
+        devsecopsId = await project(devsecopsCode);
+        noMetId = await project(noMetCode);
+
+        const tpl = new MethodologyCatalogService().getTemplateByCode('DEVSECOPS')!;
+        const input = { templateId: tpl.id, startDate: '2027-01-04', totalDurationDays: 90 };
+        const gen = await preview(devsecopsId, input);
+        expect(gen.status).toBe(201);
+        const confMethod = await confirm(devsecopsId, input, gen.body.data.metadata.deterministicHash, null);
+        expect(confMethod.status).toBe(200);
+        const snapId = confMethod.body.data.methodology.snapshot.id as string;
+
+        const planActs = originalActivities(buildSchedule(gen.body.data));
+        const pDraft = await request(app.getHttpServer()).patch(projectPath(devsecopsId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({ planningDraft: { snapshotId: snapId, baseVersion: 0, expectedRevision: null, activities: planActs } });
+        expect(pDraft.status).toBe(200);
+        const pConf = await request(app.getHttpServer()).put(projectPath(devsecopsId) + '/setup/step-3')
+          .set('Cookie', pu09AuthCookie).send({ planningConfirmation: { snapshotId: snapId, draftRevision: pDraft.body.data.planning.draft.id } });
+        expect(pConf.status).toBe(200);
+        const planRevId = pConf.body.data.planning.confirmed.id as string;
+
+        const tDraft = await request(app.getHttpServer()).patch(projectPath(devsecopsId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({
+            teamDraft: {
+              snapshotId: snapId,
+              planningRevisionId: planRevId,
+              baseVersion: 0,
+              expectedRevision: null,
+              assignments: [
+                {
+                  userId: userPu09Authorized.id,
+                  roleCodes: [],
+                  responsibilityIds: ['DEVSECOPS_LEAD', 'PLATFORM_ENGINEER'],
+                  activityCodes: [],
+                  deliverableLinks: [{ deliverableCode: 'DEL-THREAT-MODEL', raciRole: 'ACCOUNTABLE' }],
+                },
+                {
+                  userId: assignedReader.id,
+                  roleCodes: ['PU-03'],
+                  responsibilityIds: ['SECURITY_CHAMPION'],
+                  activityCodes: [],
+                  deliverableLinks: [{ deliverableCode: 'DEL-THREAT-MODEL', raciRole: 'RESPONSIBLE' }],
+                },
+              ],
+              invitations: [],
+            },
+          });
+        expect(tDraft.status).toBe(200);
+        expect((await request(app.getHttpServer()).put(projectPath(devsecopsId) + '/setup/step-2')
+          .set('Cookie', pu09AuthCookie).send({
+            teamConfirmation: { snapshotId: snapId, planningRevisionId: planRevId, draftRevision: tDraft.body.data.teamConfig.draft.id },
+          })).status).toBe(200);
+
+        // Registro oficial vinculado con fecha distinta para comprobar diferenciación + inconsistencia
+        await adminPool.query(
+          `INSERT INTO traceflow.project_deliverable (project_id,code,name,description,expected_type,status,responsible_user_id,target_date)
+           VALUES ($1,'DEL-PIPELINE-CFG','Configuración CI/CD','Oficial','TECHNICAL_DOCUMENT','ACCEPTED',$2,'2028-01-15'),
+                  ($3,'ENT-HIST-01','Acta heredada sin metodología','Oficial histórico','TECHNICAL_DOCUMENT','PENDING',NULL,'2027-02-01')`,
+          [devsecopsId, assignedReader.id, noMetId],
+        );
+      });
+
+      async function migrateFileB51() {
+        for (const f of ['202612010001_mimcp_planning_versions', '202612010002_mimcp_team_versions']) {
+          await adminPool.query(certMigrationSql(fs.readFileSync(path.resolve('../supabase/migrations', f + '.sql'), 'utf8')));
+        }
+      }
+
+      it.each(['CASCADA', 'SCRUM', 'SCRUMBAN', 'DEVSECOPS', 'SDD'] as const)(
+        'recupera el directorio de entregables en solo lectura para %s',
+        async (code) => {
+          const targetId = code === 'DEVSECOPS' ? devsecopsId : await project('PRJ-B51-' + code);
+          if (code !== 'DEVSECOPS') {
+            const tpl = new MethodologyCatalogService().getTemplateByCode(code)!;
+            const input = {
+              templateId: tpl.id,
+              startDate: '2027-01-04',
+              estimatedTeamSize: 6,
+              ...(code === 'SCRUM' ? { sprintDurationWeeks: 2, totalCyclesEstimated: 4 } : { totalDurationDays: 90 }),
+            };
+            const gen = await preview(targetId, input);
+            expect(gen.status).toBe(201);
+            expect((await confirm(targetId, input, gen.body.data.metadata.deterministicHash, null)).status).toBe(200);
+          }
+
+          const before = await state(targetId);
+          const res = await delivDir(targetId);
+          expect(res.status).toBe(200);
+          const body = res.body.data;
+          expect(body.readOnly).toBe(true);
+          expect(body.sources.methodology.code).toBe(code);
+          expect(body.summary.total).toBeGreaterThanOrEqual(6);
+          if (code === 'SCRUMBAN') expect(body.summary.optional).toBe(1);
+          expect(body.items[0].phase.name).toBeTruthy();
+          expect(body.items[0].activities.length).toBeGreaterThan(0);
+
+          const after = await state(targetId);
+          expect(after).toEqual(before);
+        },
+      );
+
+      it('aplica RBAC, aislamiento, oculta borradores y reporta estados incompletos sin escrituras', async () => {
+        expect((await delivDir(devsecopsId, '')).status).toBe(401);
+        expect((await delivDir(devsecopsId, pu08Cookie)).status).toBe(403);
+        expect((await delivDir(devsecopsId, pu09ForeignCookie)).status).toBe(403);
+        expect((await delivDir(devsecopsId, unassignedCookie)).status).toBe(403);
+
+        // Integrante asignado (PU-03) lee estado confirmado sin ver borradores posteriores
+        const snapshotId = (await delivDir(devsecopsId)).body.data.sources.methodology.snapshotId;
+        await adminPool.query(
+          `INSERT INTO traceflow.project_planning_revision (snapshot_id,base_version,version,activities,content_hash,actor_id)
+           VALUES ($1,1,NULL,'[]'::jsonb,$2,$3)`,
+          [snapshotId, 'a'.repeat(64), userPu09Authorized.id],
+        );
+        const readerView = await delivDir(devsecopsId, readerCookie);
+        expect(readerView.status).toBe(200);
+        expect(readerView.body.data.sources.planning.status).toBe('CONFIRMED');
+        await adminPool.query('DELETE FROM traceflow.project_planning_revision WHERE snapshot_id=$1 AND version IS NULL', [snapshotId]);
+
+        const noMetRes = await delivDir(noMetCode);
+        expect(noMetRes.status).toBe(200);
+        expect(noMetRes.body.data.sources.methodology.status).toBe('MISSING');
+        expect(noMetRes.body.data.items.map((i: { code: string; origin: string }) => [i.code, i.origin])).toEqual([
+          ['ENT-HIST-01', 'OFFICIAL_ONLY'],
+        ]);
+      });
+
+      it('recorre asistente Paso 4 y ficha en Chromium para DEVSECOPS y proyecto sin metodología sin escrituras', async () => {
+        const before = await state(devsecopsId);
+        const beforeNoMet = await state(noMetId);
+        await checkInChromium([devsecopsCode, noMetCode]);
+        expect(await state(devsecopsId)).toEqual(before);
+        expect(await state(noMetId)).toEqual(beforeNoMet);
+      }, 90_000);
+    });
   }
 );

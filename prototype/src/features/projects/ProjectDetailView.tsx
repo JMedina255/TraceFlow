@@ -22,6 +22,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { canEditMethodology } from './methodologyDraft';
 import { ProjectMethodologyDialog } from './ProjectMethodologyDialog';
 import { ProjectTeamDirectory } from './ProjectTeamDirectory';
+import { ProjectDeliverablesDirectory } from './ProjectDeliverablesDirectory';
 import { confirmPendingEditExit } from '../../components/layout/PendingEditContext';
 import { AdminModal } from '../../components/common/AdminModal';
 import type { PlanningState } from '../../types/methodology';
@@ -38,6 +39,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
   const { currentUser, activeRoleId } = useAuthStore();
   const [methodologyDialog, setMethodologyDialog] = useState<'methodology' | 'timeline' | null>(null);
   const [showTeamDirectory, setShowTeamDirectory] = useState(false);
+  const [showDeliverablesDirectory, setShowDeliverablesDirectory] = useState(false);
   const [teamDirty, setTeamDirty] = useState(false);
 
   const [loading, setLoading] = useState<boolean>(true);
@@ -459,6 +461,38 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
               </div>
             )}
           </div>
+
+          {/* Tarjeta: Directorio de Entregables (Solo lectura H02-B5.1) */}
+          <div className="bg-white border border-gray-200 rounded-lg p-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3 mb-4">
+              <div className="flex items-center gap-2">
+                <FileText className="w-5 h-5 text-indigo-600" />
+                <h2 className="text-base font-bold text-gray-900">
+                  Entregables del Proyecto
+                </h2>
+              </div>
+              {setupAvailable && activeRoleId !== 'PU-08' && (
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setShowDeliverablesDirectory(true)}
+                    className="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100">
+                    Ver directorio de entregables
+                  </button>
+                  {canContinue && (
+                    <Link to={`/projects/${encodeURIComponent(project.code)}/setup?paso=4`}
+                      className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50">
+                      Abrir Paso 4
+                      <ChevronRight aria-hidden="true" className="size-3.5" />
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
+            <p className="text-xs text-gray-600">
+              {methodology?.current_snapshot_id
+                ? `Consulta de solo lectura para los entregables del snapshot MIMCP vigente, planificación, RACI y ${projectData.deliverables.length} registros oficiales.`
+                : `Sin metodología MIMCP confirmada. ${projectData.deliverables.length} registros oficiales en base de datos.`}
+            </p>
+          </div>
         </div>
 
         {/* Columna Derecha: Metadatos y Vinculaciones (1 col) */}
@@ -544,6 +578,11 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
       }} title="Equipo del proyecto" maxWidthClass="max-w-6xl">
         <ProjectTeamDirectory projectId={project.id} onDirtyChange={setTeamDirty} onTeamUpdated={fetchProjectDetails} />
       </AdminModal>}
+      {showDeliverablesDirectory && (
+        <AdminModal open onClose={() => setShowDeliverablesDirectory(false)} title="Directorio de entregables" maxWidthClass="max-w-6xl">
+          <ProjectDeliverablesDirectory projectId={project.id} />
+        </AdminModal>
+      )}
     </div>
   );
 };

@@ -53,6 +53,10 @@ import type { ConfirmTeamDto, SaveTeamDraftDto } from './dtos/team-draft.dto.js'
 import { validatePlanning } from './planning/validate-planning.js';
 import { buildSchedule, originalActivities } from './planning/shared/schedule.js';
 import {
+  buildDeliverablesDirectory,
+  type DeliverablesDirectoryResponse,
+} from './deliverables/build-deliverables-directory.js';
+import {
   evaluateTeamRevalidation,
   validateAndNormalizeTeamConfig,
   validateSodRoleCombination,
@@ -1117,6 +1121,69 @@ export class ProjectPlanningService {
   ): Promise<ProjectDeliverableEntity[]> {
     const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
     return this.planningRepo.findDeliverablesByProjectId(project.id);
+  }
+
+  async getDeliverablesDirectory(
+    projectIdOrCode: string,
+    callerUser: AuthenticatedUser,
+  ): Promise<DeliverablesDirectoryResponse> {
+    const project = await this.getAuthorizedMethodologyProject(projectIdOrCode, callerUser);
+    const [setup, team, methodology, officialPhases, officialMilestones, officialDeliverables] = await Promise.all([
+      this.planningRepo.findSetupByProjectId(project.id),
+      this.planningRepo.findTeamRolesByProjectId(project.id),
+      this.planningRepo.findMethodologyByProjectId(project.id),
+      this.planningRepo.findPhasesByProjectId(project.id),
+      this.planningRepo.findMilestonesByProjectId(project.id),
+      this.planningRepo.findDeliverablesByProjectId(project.id),
+    ]);
+    const canReadDraft = callerUser.activeRoleId === 'PU-09'
+      && (project.manager_id || project.created_by) === callerUser.id
+      && (Boolean(methodology) || callerUser.canCreateProjects);
+    const snapshot = methodology?.current_snapshot_id
+      ? await this.persistenceRepo.getCurrentSnapshot(project.id)
+      : null;
+    const [hasPlanning, hasTeam] = await Promise.all([
+      this.planningRepo.hasPlanningRevisions(),
+      this.planningRepo.hasTeamRevisions(),
+    ]);
+    const planning = snapshot && hasPlanning
+      ? await this.planningRepo.findPlanning(snapshot.id, Boolean(canReadDraft))
+      : null;
+    const accounts = project.organization_id && this.db.getDatabaseMode() === 'postgres'
+      ? await this.usersRepo.findProjectDirectoryAccounts(project.organization_id, project.id)
+      : [];
+    const teamConfig = hasTeam
+      ? await this.loadTeamConfigurationState({
+        project,
+        snapshotId: snapshot?.id ?? null,
+        planningRevisionId: planning?.confirmed?.id ?? planning?.draft?.id ?? null,
+        accounts,
+        team,
+        includeDraft: Boolean(canReadDraft),
+      })
+      : null;
+    const teamCompleted = teamConfig
+      ? Boolean(teamConfig.confirmed) && !teamConfig.revalidation.required
+      : Boolean(setup?.team_completed);
+    const methodologyCompleted = planning ? Boolean(planning.confirmed) : Boolean(setup?.methodology_completed);
+    const completedSteps = [
+      1,
+      ...(teamCompleted ? [2] : []),
+      ...(methodologyCompleted ? [3] : []),
+      ...(setup?.validation_completed ? [4] : []),
+    ];
+    return buildDeliverablesDirectory({
+      project,
+      completedSteps,
+      snapshot,
+      planning,
+      teamConfig,
+      teamRoles: team,
+      accounts,
+      officialPhases,
+      officialMilestones,
+      officialDeliverables,
+    });
   }
 
   // ==========================================================================

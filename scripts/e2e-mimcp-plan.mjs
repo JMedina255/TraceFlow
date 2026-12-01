@@ -38,16 +38,17 @@ async function run() {
   const teamDirectory = projectCode === 'PRJ-B41-DIRECTORIO';
   const teamRoles = projectCode === 'PRJ-B42-EQUIPO';
   const teamConfirm = projectCode === 'PRJ-B43-EQUIPO';
+  const deliverablesDir = projectCode === 'PRJ-B51-DEVSECOPS';
   const planning = projectCode === 'PRJ-B33-INTERFAZ';
   const editing = projectCode === 'PRJ-B32-EDITOR';
-  const schedule = !teamDirectory && !teamRoles && !teamConfirm && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
+  const schedule = !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
   const target = new URL(origin);
   assert.ok(target.protocol === 'http:' && target.hostname === '127.0.0.1' && target.port && target.origin === origin);
   assert.ok(schedule
     ? projectCodes.length === 5 && projectCodes.every(code => /^PRJ-B31-(CASCADA|SCRUM|SCRUMBAN|DEVSECOPS|SDD)$/.test(code))
-    : (teamRoles || teamConfirm) ? projectCodes.length === 2 : projectCodes.length === 1);
+    : (teamRoles || teamConfirm || deliverablesDir) ? projectCodes.length === 2 : projectCodes.length === 1);
   evidence = path.join(root, 'docs/evidence/mvp-h02',
-    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : teamConfirm ? 'h02-b4.3' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
+    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : teamConfirm ? 'h02-b4.3' : deliverablesDir ? 'h02-b5.1' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
   Object.assign(process.env, { VITE_SERVICE_MODE: 'api', VITE_API_BASE_URL: '/api/v1' });
   const { createServer } = await import('../prototype/node_modules/vite/dist/node/index.js');
   vite = await createServer({
@@ -78,6 +79,10 @@ async function run() {
   }
   if (teamConfirm) {
     await checkTeamPersistence(page, frontend, projectCode, secondaryCode);
+    return;
+  }
+  if (deliverablesDir) {
+    await checkDeliverablesDirectory(page, frontend, projectCode, secondaryCode);
     return;
   }
   if (planning) {
@@ -730,13 +735,54 @@ async function checkTeamPersistence(page, frontend, code, noMetCode) {
   console.log('Chromium: H02-B4.3 borrador, recuperación, confirmación, invitaciones y ficha verificados.');
 }
 
+async function checkDeliverablesDirectory(page, frontend, code, noMetCode) {
+  const writes = [];
+  page.on('request', request => {
+    if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method());
+  });
+
+  stage = 'entregables: paso 4 asistente con catálogo, RACI e hitos';
+  await page.goto(frontend + '/projects/' + code + '/setup?paso=4');
+  const directory = page.getByRole('region', { name: 'Directorio de entregables' });
+  const table = directory.getByRole('table');
+  await table.getByText('DEL-THREAT-MODEL', { exact: true }).waitFor();
+  await directory.getByText('Consulta sin escrituras', { exact: true }).waitFor();
+  const detail = directory.getByRole('complementary', { name: 'Detalle del entregable' });
+  await detail.getByText('DEL-THREAT-MODEL', { exact: true }).waitFor();
+  await detail.getByText('Matriz RACI', { exact: true }).waitFor();
+  await capture(page, '01-directorio-entregables-paso-4.png', code);
+
+  stage = 'entregables: búsqueda, filtro de inconsistencias y detalle oficial';
+  await directory.getByLabel('Estado').selectOption('INCONSISTENT');
+  await table.getByText('DEL-PIPELINE-CFG', { exact: true }).waitFor();
+  await table.getByRole('row', { name: /DEL-PIPELINE-CFG/ }).getByRole('button', { name: /Ver detalle|En vista/ }).click();
+  await detail.getByText('DEL-PIPELINE-CFG', { exact: true }).waitFor();
+  await detail.getByText('Registro oficial en BD', { exact: true }).waitFor();
+  await detail.getByText(/Inconsistencia:/).first().waitFor();
+  await capture(page, '02-detalle-raci-inconsistencias.png', code);
+
+  stage = 'entregables: ficha sin metodología, planificación ni equipo';
+  await page.goto(frontend + '/projects/' + noMetCode);
+  await page.getByRole('button', { name: 'Ver directorio de entregables' }).click();
+  const modal = page.getByRole('dialog', { name: 'Directorio de entregables' });
+  await modal.getByText('Sin metodología confirmada', { exact: true }).waitFor();
+  await modal.getByText('Sin equipo confirmado', { exact: true }).waitFor();
+  await modal.getByRole('table').getByText('ENT-HIST-01', { exact: true }).waitFor();
+  await capture(page, '03-entregables-ficha-sin-metodologia.png', noMetCode);
+  await modal.getByRole('button', { name: 'Cerrar ventana' }).click();
+  await modal.waitFor({ state: 'hidden' });
+
+  assert.deepEqual(writes, []);
+  console.log('Chromium: H02-B5.1 asistente Paso 4, ficha, filtros, RACI, inconsistencias y solo lectura verificados.');
+}
+
 try {
   await run();
 } catch (error) {
   console.error('Falló la verificación visual en ' + stage + ' (' + error.name + ').');
   if (stage !== 'inicio de sesión') {
     console.error(error.message.split('\n').slice(0, 4).join('\n'));
-    if ((stage === 'editor: apertura del asistente' || stage.startsWith('roles:') || stage.startsWith('equipo:')) && currentPage) {
+    if ((stage === 'editor: apertura del asistente' || stage.startsWith('roles:') || stage.startsWith('equipo:') || stage.startsWith('entregables:')) && currentPage) {
       const path = new URL(currentPage.url()).pathname;
       const alert = await currentPage.getByRole('alert').allTextContents();
       const titles = await currentPage.getByRole('heading').allTextContents();

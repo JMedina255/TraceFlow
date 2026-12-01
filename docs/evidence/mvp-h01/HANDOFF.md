@@ -1080,6 +1080,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Las comprobaciones API de solo lectura verificaron `health` (`200`), catálogo (`5`), `setup` (`200`) y `team-directory` (`200`, `401` anónimo) sin escrituras ni alteración de auditoría. [CURRENT_STATE.md](../../../CURRENT_STATE.md#h02-b43-r--migración-controlada-a-desarrollo-2026-12-01) registra inventario y huella del respaldo.
 - **APTO PARA PUBLICACIÓN.** El inicio de H02-B5 requiere instrucción expresa.
 
+## 41. H02-B5.1 — Directorio de entregables (2026-12-01)
+
+- Directorio visual de solo lectura (`ProjectDeliverablesDirectory.tsx`, `deliverablesDirectory.ts`) en asistente (`?paso=4`) y ficha del proyecto, alimentado por `GET /projects/:id/deliverables-directory` (`build-deliverables-directory.ts`) sin crear entregables oficiales, ECS, versiones ni líneas base.
+- Integra propuestas MIMCP, obligatoriedad (`MANDATORY_GATE`/`MANDATORY_BASELINE`/`OPTIONAL`), registros oficiales en BD, fases, fechas, actividades, hitos/compuertas, RACI asignado, indicadores, búsqueda/filtros, inconsistencias y estados sin metodología, planificación o equipo confirmado.
+- Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-b5.1), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B51` y `-Accion Certificar -Perfil B51 -Plan` (con `-Autorizado` en `traceflow_cert`).
+- **APTO PARA REVISIÓN VISUAL.** H02-B5.2 queda pendiente de aprobación.
+
 
 
 

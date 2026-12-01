@@ -2,10 +2,16 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import { Injectable, Logger } from '@nestjs/common';
 import type { GitHubRepoDetails, GitHubInstallationDetails, GitHubCommitDetails } from './github.entity.js';
+import {
+  type GitHubAppProbeResult,
+  REQUIRED_GITHUB_APP_PERMISSIONS,
+  sanitizeGitHubDiagnosticText,
+} from './github-diagnostics.js';
 
 export interface IGitHubApiClient {
   readonly isMock: boolean;
   generateAppJwt(): string;
+  probeAppConnection(): Promise<GitHubAppProbeResult>;
   getInstallationAccessToken(installationId: number): Promise<{ token: string; expiresAt: string }>;
   getInstallation(installationId: number): Promise<GitHubInstallationDetails>;
   listInstallationRepositories(installationId: number): Promise<GitHubRepoDetails[]>;
@@ -23,12 +29,98 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
 
   private getPrivateKey(): string | null {
     if (process.env.GITHUB_APP_PRIVATE_KEY) {
-      return process.env.GITHUB_APP_PRIVATE_KEY;
+      const raw = process.env.GITHUB_APP_PRIVATE_KEY;
+      return raw.includes('\\n') ? raw.replace(/\\n/g, '\n') : raw;
     }
     if (process.env.GITHUB_APP_PRIVATE_KEY_PATH && fs.existsSync(process.env.GITHUB_APP_PRIVATE_KEY_PATH)) {
       return fs.readFileSync(process.env.GITHUB_APP_PRIVATE_KEY_PATH, 'utf8');
     }
     return null;
+  }
+
+  async probeAppConnection(): Promise<GitHubAppProbeResult> {
+    const appId = process.env.GITHUB_APP_ID?.trim();
+    const keyPath = process.env.GITHUB_APP_PRIVATE_KEY_PATH?.trim();
+    const keyInline = process.env.GITHUB_APP_PRIVATE_KEY?.trim();
+
+    if (!appId) {
+      return {
+        ok: false,
+        state: 'NOT_CONFIGURED',
+        reason: 'Falta definir GITHUB_APP_ID en el entorno del backend.',
+        app: null,
+      };
+    }
+    if (!keyInline && !keyPath) {
+      return {
+        ok: false,
+        state: 'NOT_CONFIGURED',
+        reason: 'Falta configurar GITHUB_APP_PRIVATE_KEY o GITHUB_APP_PRIVATE_KEY_PATH.',
+        app: null,
+      };
+    }
+    const privateKey = this.getPrivateKey();
+    if (!privateKey || !privateKey.trim()) {
+      return {
+        ok: false,
+        state: 'NOT_CONFIGURED',
+        reason: 'El archivo indicado en GITHUB_APP_PRIVATE_KEY_PATH no está accesible o está vacío.',
+        app: null,
+      };
+    }
+
+    let jwt = '';
+    try {
+      jwt = this.generateAppJwt();
+    } catch {
+      return {
+        ok: false,
+        state: 'CONNECTION_ERROR',
+        reason: 'No se pudo firmar el JWT RS256: verifica el formato PEM de la clave privada.',
+        app: null,
+      };
+    }
+
+    try {
+      const response = await fetch('https://api.github.com/app', {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${jwt}`,
+          'X-GitHub-Api-Version': '2022-11-28',
+        },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) {
+        return {
+          ok: false,
+          state: 'CONNECTION_ERROR',
+          reason: `GitHub rechazó la autenticación de la GitHub App (HTTP ${response.status}).`,
+          app: null,
+        };
+      }
+      const data: any = await response.json();
+      return {
+        ok: true,
+        state: 'AUTHENTICATED',
+        reason: null,
+        app: {
+          id: typeof data.id === 'number' ? data.id : null,
+          slug: typeof data.slug === 'string' ? data.slug : (process.env.GITHUB_APP_SLUG?.trim() || null),
+          name: typeof data.name === 'string' ? data.name : null,
+          htmlUrl: typeof data.html_url === 'string' ? data.html_url : null,
+          permissions: (data.permissions && typeof data.permissions === 'object') ? data.permissions : {},
+        },
+      };
+    } catch (err: any) {
+      return {
+        ok: false,
+        state: 'CONNECTION_ERROR',
+        reason: sanitizeGitHubDiagnosticText(
+          err?.message || 'Error de red o tiempo de espera al conectar con api.github.com.',
+        ),
+        app: null,
+      };
+    }
   }
 
   generateAppJwt(): string {
@@ -439,6 +531,21 @@ export class MockGitHubApiClient implements IGitHubApiClient {
 
   generateAppJwt(): string {
     return 'mock_jwt_header.mock_jwt_payload.mock_signature';
+  }
+
+  async probeAppConnection(): Promise<GitHubAppProbeResult> {
+    return {
+      ok: true,
+      state: 'MOCK',
+      reason: 'Cliente simulado activo (ALLOW_MOCK_GITHUB=true / entorno de pruebas).',
+      app: {
+        id: 1234,
+        slug: process.env.GITHUB_APP_SLUG?.trim() || 'traceflow-scm-mock',
+        name: 'TraceFlow SCM (Simulado)',
+        htmlUrl: null,
+        permissions: { ...REQUIRED_GITHUB_APP_PERMISSIONS },
+      },
+    };
   }
 
   async getInstallationAccessToken(installationId: number): Promise<{ token: string; expiresAt: string }> {

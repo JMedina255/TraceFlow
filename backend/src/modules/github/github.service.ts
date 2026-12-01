@@ -16,6 +16,7 @@ import { IGitHubApiClient } from './github-api.client.js';
 import type { AuthenticatedUser } from '../../common/types/index.js';
 import type { LinkRepoDto } from './dtos/link-repo.dto.js';
 import type { CreateRepoDraftDto } from './dtos/create-repo-draft.dto.js';
+import * as fs from 'node:fs';
 import type {
   GitHubIntegrationEntity,
   GitHubRepoDetails,
@@ -23,6 +24,15 @@ import type {
   OrganizationGitHubInstallationEntity,
   GitHubInstallationDetails,
 } from './github.entity.js';
+import {
+  buildGitHubInstallUrl,
+  evaluateMissingAppPermissions,
+  type GitHubConnectionState,
+  type GitHubDiagnosticsResponse,
+  type GitHubInstallationDiagnostic,
+  REQUIRED_GITHUB_APP_PERMISSIONS,
+  sanitizeGitHubDiagnosticText,
+} from './github-diagnostics.js';
 
 @Injectable()
 export class GitHubService {
@@ -50,6 +60,11 @@ export class GitHubService {
     projectIdOrCode: string,
     callerUser: AuthenticatedUser
   ): Promise<ProjectEntity> {
+    if (callerUser.activeRoleId === 'PU-08') {
+      throw new ForbiddenException(
+        'Acceso denegado: el perfil administrativo PU-08 no opera proyectos ni integraciones GitHub.'
+      );
+    }
     const project = await this.projectsRepo.findByIdOrCode(projectIdOrCode);
     if (!project) {
       throw new NotFoundException(`Proyecto '${projectIdOrCode}' no encontrado.`);
@@ -155,6 +170,223 @@ export class GitHubService {
     return {
       configured: !!integration && integration.validation_status === 'VALIDATED',
       integration: integration || null,
+    };
+  }
+
+  async getDiagnostics(
+    projectIdOrCode: string,
+    callerUser: AuthenticatedUser,
+  ): Promise<GitHubDiagnosticsResponse> {
+    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    let canConfigure = false;
+    try {
+      await this.assertAdminOrManager(project, callerUser);
+      canConfigure = true;
+    } catch {
+      canConfigure = false;
+    }
+
+    const [integration, orgInstallations] = await Promise.all([
+      this.githubRepo.findByProjectId(project.id),
+      project.organization_id
+        ? this.githubRepo.findActiveInstallationsByOrg(project.organization_id)
+        : Promise.resolve([]),
+    ]);
+
+    const appIdConfigured = Boolean(process.env.GITHUB_APP_ID?.trim());
+    const keyInline = Boolean(process.env.GITHUB_APP_PRIVATE_KEY?.trim());
+    const keyPath = process.env.GITHUB_APP_PRIVATE_KEY_PATH?.trim() || '';
+    const keyFileAvailable = Boolean(keyPath && fs.existsSync(keyPath));
+    const privateKeySource: 'ENV' | 'FILE' | 'NONE' = keyInline
+      ? 'ENV'
+      : keyPath
+        ? 'FILE'
+        : 'NONE';
+    const privateKeyConfigured = keyInline || keyFileAvailable;
+    const webhookSecretConfigured = Boolean(process.env.GITHUB_WEBHOOK_SECRET?.trim());
+    const clientMode = (process.env.GITHUB_CLIENT_MODE || '').trim() || (this.githubClient.isMock ? 'mock' : 'live');
+    const allowMockEnv = process.env.ALLOW_MOCK_GITHUB === 'true';
+
+    const probe = await this.githubClient.probeAppConnection();
+    const isMockMode = this.githubClient.isMock;
+    const appSlug = probe.app?.slug || process.env.GITHUB_APP_SLUG?.trim() || null;
+    const installUrl = buildGitHubInstallUrl(appSlug);
+
+    const installations: GitHubInstallationDiagnostic[] = [];
+    let liveConnectionFailure: string | null = null;
+
+    for (const orgInst of orgInstallations) {
+      if (isMockMode || probe.state === 'AUTHENTICATED') {
+        try {
+          const remote = await this.githubClient.getInstallation(orgInst.installation_id);
+          const loginMatches = remote.account.login.toLowerCase() === orgInst.account_login.toLowerCase();
+          const targetMatches = !orgInst.target_id
+            || !remote.account.id
+            || Number(orgInst.target_id) === Number(remote.account.id);
+          const identityVerified = loginMatches && targetMatches;
+          const granted = (remote.permissions && Object.keys(remote.permissions).length > 0)
+            ? remote.permissions
+            : (orgInst.permissions ?? {});
+          installations.push({
+            installationId: orgInst.installation_id,
+            accountLogin: orgInst.account_login,
+            accountType: orgInst.account_type,
+            status: orgInst.status,
+            repositorySelection: remote.repository_selection || orgInst.repository_selection || 'selected',
+            reachable: true,
+            identityVerified,
+            permissions: granted,
+            missingPermissions: evaluateMissingAppPermissions(granted),
+            error: identityVerified ? null : 'La cuenta remota de la instalación no coincide con la registrada en la organización.',
+          });
+        } catch (err: any) {
+          const status = err?.status;
+          const isMissing = status === 404 || err?.code === 'INSTALLATION_NOT_FOUND';
+          const msg = sanitizeGitHubDiagnosticText(
+            isMissing
+              ? `Instalación ${orgInst.installation_id} no encontrada o desinstalada en GitHub.`
+              : (err?.message || 'Fallo de comunicación al consultar la instalación en GitHub.'),
+          );
+          if (!isMockMode && !isMissing && !liveConnectionFailure) {
+            liveConnectionFailure = msg;
+          }
+          installations.push({
+            installationId: orgInst.installation_id,
+            accountLogin: orgInst.account_login,
+            accountType: orgInst.account_type,
+            status: orgInst.status,
+            repositorySelection: orgInst.repository_selection || 'selected',
+            reachable: false,
+            identityVerified: false,
+            permissions: orgInst.permissions ?? {},
+            missingPermissions: evaluateMissingAppPermissions(orgInst.permissions),
+            error: msg,
+          });
+        }
+      } else {
+        installations.push({
+          installationId: orgInst.installation_id,
+          accountLogin: orgInst.account_login,
+          accountType: orgInst.account_type,
+          status: orgInst.status,
+          repositorySelection: orgInst.repository_selection || 'selected',
+          reachable: false,
+          identityVerified: false,
+          permissions: orgInst.permissions ?? {},
+          missingPermissions: evaluateMissingAppPermissions(orgInst.permissions),
+          error: null,
+        });
+      }
+    }
+
+    const activeRepo = integration && integration.validation_status !== 'UNLINKED' ? integration : null;
+    const repoPermissionDenied = Boolean(
+      activeRepo && (activeRepo.validation_status === 'PERMISSION_DENIED' || !activeRepo.permissions?.push),
+    );
+    const hasHealthyInstallation = installations.some(
+      inst => inst.reachable && inst.identityVerified && inst.missingPermissions.length === 0,
+    );
+    const hasPermissionGap = repoPermissionDenied || installations.some(
+      inst => inst.reachable && (inst.missingPermissions.length > 0 || !inst.identityVerified),
+    );
+
+    let state: GitHubConnectionState;
+    let summary: string;
+    const remediationSteps: string[] = [];
+
+    if (isMockMode) {
+      state = 'MOCK';
+      summary = 'Modo simulado activo (sin llamadas reales a GitHub API). Prohibido en producción.';
+      remediationSteps.push(
+        'Configura GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY_PATH y GITHUB_WEBHOOK_SECRET con GITHUB_CLIENT_MODE=live y ALLOW_MOCK_GITHUB=false para operar con una GitHub App real.',
+      );
+      if (installations.length === 0) {
+        remediationSteps.push('No hay instalaciones activas registradas para la organización en la base local.');
+      }
+    } else if (probe.state === 'NOT_CONFIGURED') {
+      state = 'NOT_CONFIGURED';
+      summary = probe.reason || 'GitHub App no configurada en el servidor backend.';
+      remediationSteps.push(
+        'Registra la GitHub App siguiendo la guía mínima (docs/guias/GUIA_GITHUB_APP_MINIMA.md).',
+        'Configura GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY_PATH (o GITHUB_APP_PRIVATE_KEY), GITHUB_WEBHOOK_SECRET y GITHUB_CLIENT_MODE=live.',
+      );
+    } else if (probe.state === 'CONNECTION_ERROR' || liveConnectionFailure) {
+      state = 'CONNECTION_ERROR';
+      summary = liveConnectionFailure || probe.reason || 'Error de conexión o autenticación con GitHub API.';
+      remediationSteps.push(
+        'Verifica que GITHUB_APP_ID corresponda a la clave privada PEM vigente y que el reloj del servidor esté sincronizado.',
+        'Confirma conectividad saliente TLS hacia https://api.github.com.',
+      );
+    } else if (hasPermissionGap) {
+      state = 'INSUFFICIENT_PERMISSIONS';
+      summary = 'GitHub App autenticada, pero la instalación o repositorio presenta permisos insuficientes o identidad inconsistente.';
+      remediationSteps.push(
+        'Otorga al menos Metadata (Read), Contents (Read & write), Pull requests (Read & write) e Issues (Read & write) en la configuración de la GitHub App y aprueba los nuevos permisos en la instalación.',
+      );
+      if (installUrl) {
+        remediationSteps.push(`Revisa los permisos de instalación en ${installUrl}.`);
+      }
+    } else if (hasHealthyInstallation) {
+      state = 'INSTALLATION_AVAILABLE';
+      summary = activeRepo
+        ? `GitHub App operativa con instalación verificada y repositorio ${activeRepo.repo_full_name} vinculado.`
+        : 'GitHub App autenticada e instalación verificada disponible para la organización del proyecto.';
+      if (!webhookSecretConfigured) {
+        remediationSteps.push('Configura GITHUB_WEBHOOK_SECRET antes de recibir webhooks firmados de GitHub.');
+      }
+    } else {
+      state = 'AUTHENTICATED';
+      summary = installations.length === 0
+        ? 'GitHub App autenticada correctamente; aún no hay una instalación activa registrada para esta organización.'
+        : 'GitHub App autenticada, pero las instalaciones registradas no están accesibles en GitHub.';
+      remediationSteps.push(
+        installUrl
+          ? `Instala la GitHub App en la organización propietaria desde ${installUrl} y registra su installation_id.`
+          : 'Instala la GitHub App en la organización propietaria y registra el installation_id obtenido.',
+      );
+    }
+
+    return {
+      project: {
+        id: project.id,
+        code: project.code,
+        name: project.name,
+        organizationId: project.organization_id ?? null,
+      },
+      canConfigure,
+      state,
+      mode: isMockMode ? 'mock' : 'live',
+      silentFallbackAllowed: false,
+      summary,
+      checkedAt: new Date().toISOString(),
+      credentials: {
+        appIdConfigured,
+        privateKeyConfigured,
+        privateKeySource,
+        webhookSecretConfigured,
+        clientMode,
+        allowMockEnv,
+      },
+      app: {
+        verified: probe.ok && !isMockMode,
+        slug: appSlug,
+        name: probe.app?.name || null,
+        htmlUrl: probe.app?.htmlUrl || null,
+        installUrl,
+      },
+      requiredPermissions: { ...REQUIRED_GITHUB_APP_PERMISSIONS },
+      installations,
+      repository: {
+        linked: Boolean(activeRepo),
+        repoFullName: activeRepo?.repo_full_name ?? null,
+        defaultBranch: activeRepo?.default_branch ?? null,
+        visibility: activeRepo?.visibility ?? null,
+        validationStatus: activeRepo?.validation_status ?? null,
+        hasPushPermission: Boolean(activeRepo?.permissions?.push),
+        lastValidatedAt: activeRepo?.last_validated_at ?? null,
+        validationErrorMessage: sanitizeGitHubDiagnosticText(activeRepo?.validation_error_message),
+      },
+      remediationSteps,
     };
   }
 

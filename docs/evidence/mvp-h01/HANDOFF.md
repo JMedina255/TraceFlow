@@ -1109,6 +1109,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Las comprobaciones API de solo lectura (`default_transaction_read_only=on`) verificaron `health` (`200`), catálogo (`5`), `setup` (`200`), `team-directory` (`200`) y `deliverables-directory` (`200` en `PRJ-H02A-OLSNL`, `401` anónimo) sin escrituras ni alteración de auditoría. [CURRENT_STATE.md](../../../CURRENT_STATE.md#h02-b53-r--migración-controlada-a-desarrollo-2026-12-01) registra inventario y huella del respaldo.
 - **APTO PARA PUBLICACIÓN.** H02-C requiere instrucción expresa.
 
+## 45. H02-C.1 — Configuración segura de GitHub App (2026-12-01)
+
+- Base `bbf7a1e` (tras comprobar `origin/master` en `1965d6c` sin fusionar ramas). Ampliación de la infraestructura INIT-H04 con `GET /api/v1/projects/:id/github/diagnostics` (`github-diagnostics.ts`, `github-api.client.ts`, `github.module.ts`, `github.service.ts`, `github.controller.ts`) en solo lectura, diferenciando `NOT_CONFIGURED`, `MOCK`, `AUTHENTICATED`, `INSTALLATION_AVAILABLE`, `INSUFFICIENT_PERMISSIONS` y `CONNECTION_ERROR`, con rechazo explícito de `PU-08`, aislamiento multitenant `DA-06`, redacción de secretos y bloqueo de fallback silencioso (`GITHUB_CLIENT_MODE=live` + `ALLOW_MOCK_GITHUB=true` o valor inválido).
+- UI en la ficha (`ProjectDetailView.tsx`) y paso dedicado (`?paso=github` en `MethodologySetupView.tsx`, `ProjectGitHubDiagnostics.tsx`, `githubDiagnostics.ts`) junto con plantilla segura `backend/.env.example` y guía operativa [GUIA_GITHUB_APP_MINIMA.md](../../../docs/guias/GUIA_GITHUB_APP_MINIMA.md), sin crear apps, instalaciones, repositorios ni webhooks externos reales.
+- Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-c1), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil C1` y `-Accion Certificar -Perfil C1 -Plan` (con `-Autorizado` en `traceflow_cert`).
+- **LISTO PARA CONFIGURACIÓN DE GITHUB APP REAL.** H02-C.2 queda detenido hasta autorización expresa.
+
 
 
 

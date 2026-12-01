@@ -41,16 +41,17 @@ async function run() {
   const deliverablesDir = projectCode === 'PRJ-B51-DEVSECOPS';
   const deliverablesEditor = projectCode === 'PRJ-B52-DEVSECOPS';
   const deliverablesConfirm = projectCode === 'PRJ-B53-DEVSECOPS';
+  const githubDiagnostics = projectCode === 'PRJ-C1-GITHUB';
   const planning = projectCode === 'PRJ-B33-INTERFAZ';
   const editing = projectCode === 'PRJ-B32-EDITOR';
-  const schedule = !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !deliverablesEditor && !deliverablesConfirm && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
+  const schedule = !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !deliverablesEditor && !deliverablesConfirm && !githubDiagnostics && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
   const target = new URL(origin);
   assert.ok(target.protocol === 'http:' && target.hostname === '127.0.0.1' && target.port && target.origin === origin);
   assert.ok(schedule
     ? projectCodes.length === 5 && projectCodes.every(code => /^PRJ-B31-(CASCADA|SCRUM|SCRUMBAN|DEVSECOPS|SDD)$/.test(code))
     : (teamRoles || teamConfirm || deliverablesDir || deliverablesEditor || deliverablesConfirm) ? projectCodes.length === 2 : projectCodes.length === 1);
   evidence = path.join(root, 'docs/evidence/mvp-h02',
-    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : teamConfirm ? 'h02-b4.3' : deliverablesDir ? 'h02-b5.1' : deliverablesEditor ? 'h02-b5.2' : deliverablesConfirm ? 'h02-b5.3' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
+    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : teamConfirm ? 'h02-b4.3' : deliverablesDir ? 'h02-b5.1' : deliverablesEditor ? 'h02-b5.2' : deliverablesConfirm ? 'h02-b5.3' : githubDiagnostics ? 'h02-c1' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
   Object.assign(process.env, { VITE_SERVICE_MODE: 'api', VITE_API_BASE_URL: '/api/v1' });
   const { createServer } = await import('../prototype/node_modules/vite/dist/node/index.js');
   vite = await createServer({
@@ -93,6 +94,10 @@ async function run() {
   }
   if (deliverablesConfirm) {
     await checkDeliverablesPersistence(page, frontend, projectCode, secondaryCode);
+    return;
+  }
+  if (githubDiagnostics) {
+    await checkGitHubDiagnostics(page, frontend, projectCode);
     return;
   }
   if (planning) {
@@ -899,13 +904,61 @@ async function checkDeliverablesPersistence(page, frontend, code, noMetCode) {
   console.log('Chromium: H02-B5.3 borrador, recuperación, confirmación versionada, trazabilidad ECS y ficha sin metodología verificados.');
 }
 
+async function checkGitHubDiagnostics(page, frontend, code) {
+  const writes = [];
+  page.on('request', req => {
+    const pathname = new URL(req.url()).pathname;
+    if (pathname.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method())) {
+      writes.push(`${req.method()} ${pathname}`);
+    }
+  });
+
+  stage = 'github: tarjeta de diagnóstico seguro en ficha del proyecto';
+  await page.goto(frontend + '/projects/' + code);
+  const card = page.getByTestId('github-diagnostics-card');
+  await card.waitFor();
+  await card.getByText('Simulado', { exact: true }).waitFor();
+  await card.getByText('Sin vincular', { exact: true }).waitFor();
+  const detailLink = card.getByRole('link', { name: 'Diagnóstico y guía GitHub App' });
+  await detailLink.waitFor();
+  await card.scrollIntoViewIfNeeded();
+  await capture(page, '01-diagnostico-github-ficha.png', code);
+
+  stage = 'github: vista dedicada de diagnóstico, estados y guía mínima en asistente';
+  await detailLink.click();
+  await page.waitForURL(url => url.searchParams.get('paso') === 'github');
+  await page.getByRole('heading', { name: 'Configuración segura de GitHub App' }).waitFor();
+  const statePanel = page.getByRole('region', { name: 'Estado actual de GitHub App' });
+  await statePanel.waitFor();
+  await statePanel.getByText('Sin fallback silencioso', { exact: true }).waitFor();
+  for (const stateCode of [
+    'NOT_CONFIGURED',
+    'MOCK',
+    'AUTHENTICATED',
+    'INSTALLATION_AVAILABLE',
+    'INSUFFICIENT_PERMISSIONS',
+    'CONNECTION_ERROR',
+  ]) {
+    await statePanel.getByText(stateCode, { exact: true }).waitFor();
+  }
+  await page.getByText('metadata: read', { exact: true }).waitFor();
+  await page.getByText('contents: write', { exact: true }).waitFor();
+  await page.getByText('pull_requests: write', { exact: true }).waitFor();
+  await page.getByText('issues: write', { exact: true }).waitFor();
+  await page.getByText('GITHUB_APP_PRIVATE_KEY_PATH', { exact: true }).waitFor();
+  await capture(page, '02-diagnostico-github-asistente.png', code);
+
+  assert.deepEqual(writes, []);
+  console.log('Chromium: H02-C.1 diagnóstico seguro GitHub App, 6 estados, permisos mínimos y guía verificados sin escrituras.');
+}
+
 try {
   await run();
 } catch (error) {
   console.error('Falló la verificación visual en ' + stage + ' (' + error.name + ').');
   if (stage !== 'inicio de sesión') {
     console.error(error.message.split('\n').slice(0, 4).join('\n'));
-    if ((stage === 'editor: apertura del asistente' || stage.startsWith('roles:') || stage.startsWith('equipo:') || stage.startsWith('entregables:')) && currentPage) {
+    if ((stage === 'editor: apertura del asistente' || stage.startsWith('roles:') || stage.startsWith('equipo:') || stage.startsWith('entregables:') || stage.startsWith('github:')) && currentPage) {
       const path = new URL(currentPage.url()).pathname;
       const alert = await currentPage.getByRole('alert').allTextContents();
       const titles = await currentPage.getByRole('heading').allTextContents();

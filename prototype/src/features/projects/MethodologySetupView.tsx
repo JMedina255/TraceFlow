@@ -14,6 +14,7 @@ import { MethodologyPlanView } from './MethodologyPlanView';
 import { ProjectWizardSteps } from './ProjectWizardSteps';
 import { ProjectTeamDirectory } from './ProjectTeamDirectory';
 import { ProjectDeliverablesDirectory } from './ProjectDeliverablesDirectory';
+import { ProjectGitHubDiagnostics } from './ProjectGitHubDiagnostics';
 import {
   canEditMethodology, defaultForm, fieldsForModel, formFromSnapshot, makeMethodologyDraft, normalizeTemplate,
   planFromSnapshot, restoreMethodologyDraft, serializeParameters, shortTemplateName,
@@ -49,6 +50,9 @@ export function MethodologySetupView() {
   }
   if (projectId && step === '4') {
     return <ProjectDeliverablesDirectory key={`${projectId}:${userId}`} projectId={projectId} wizard />;
+  }
+  if (projectId && step === 'github') {
+    return <ProjectGitHubDiagnostics key={`${projectId}:${userId}`} projectId={projectId} wizard />;
   }
   return <MethodologySetup key={`${projectId}:${userId}`} projectId={projectId ?? ''} />;
 }

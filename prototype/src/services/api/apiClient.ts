@@ -17,6 +17,7 @@ import type {
   DeliverablesDirectoryData,
   SaveDeliverablesDraftInput,
 } from '../../types/deliverablesDirectory';
+import type { GitHubDiagnosticsData } from '../../types/github';
 import type { GeneratedProjectPlan, MethodologyCatalogRecord, MethodologyPreviewInput, ProjectMethodologySnapshot } from '../../types/methodology';
 
 export interface ApiErrorResponse {
@@ -301,6 +302,9 @@ export const projectsApi = {
     request<{ data: DeliverablesConfirmReceipt }>(`/projects/${encodeURIComponent(id)}/setup/step-4`, {
       method: 'PUT', body: JSON.stringify({ deliverablesConfirmation }), signal,
     }),
+
+  getGitHubDiagnostics: (id: string, signal?: AbortSignal) =>
+    request<{ data: GitHubDiagnosticsData }>(`/projects/${encodeURIComponent(id)}/github/diagnostics`, { signal }),
 };
 
 export const methodologiesApi = {

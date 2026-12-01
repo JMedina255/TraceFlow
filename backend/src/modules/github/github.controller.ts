@@ -34,6 +34,18 @@ export class GitHubController {
     };
   }
 
+  @Get('diagnostics')
+  async getDiagnostics(
+    @Param('id') projectId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const data = await this.githubService.getDiagnostics(projectId, user);
+    return {
+      message: 'Diagnóstico de conexión GitHub recuperado exitosamente (0 escrituras en BD)',
+      data,
+    };
+  }
+
   @Get('available-repos')
   async getAvailableRepos(
     @Param('id') projectId: string,

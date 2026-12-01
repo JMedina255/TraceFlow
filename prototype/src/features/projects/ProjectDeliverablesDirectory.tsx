@@ -98,6 +98,10 @@ export function ProjectDeliverablesDirectory({ projectId, wizard = false, onDirt
                 className="rounded-lg border border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-50">
                 Paso 3 · Metodología y WBS
               </Link>
+              <Link to={`/projects/${encodeURIComponent(project?.code ?? projectId)}/setup?paso=github`}
+                className="rounded-lg border border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-50">
+                GitHub App · Diagnóstico
+              </Link>
             </div>
           </div>
           <header className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-200 pb-4">

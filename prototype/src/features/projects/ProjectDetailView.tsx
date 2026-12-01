@@ -10,7 +10,6 @@ import {
   AlertCircle,
   Users,
   Layers,
-  GitBranch,
   ShieldCheck,
   FileText,
   RefreshCw,
@@ -23,6 +22,7 @@ import { canEditMethodology } from './methodologyDraft';
 import { ProjectMethodologyDialog } from './ProjectMethodologyDialog';
 import { ProjectTeamDirectory } from './ProjectTeamDirectory';
 import { ProjectDeliverablesDirectory } from './ProjectDeliverablesDirectory';
+import { ProjectGitHubDiagnostics } from './ProjectGitHubDiagnostics';
 import { confirmPendingEditExit } from '../../components/layout/PendingEditContext';
 import { AdminModal } from '../../components/common/AdminModal';
 import type { PlanningState } from '../../types/methodology';
@@ -535,23 +535,8 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
             </div>
           </div>
 
-          {/* Tarjeta: Repositorio GitHub / SCM */}
-          <div className="bg-white border border-gray-200 rounded-lg p-5 shadow-sm space-y-3">
-            <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
-              <GitBranch className="w-4 h-4 text-gray-700" />
-              <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">
-                Integración GitHub
-              </h3>
-            </div>
-
-            <div className="py-6 text-center bg-gray-50/60 border border-dashed border-gray-200 rounded-lg">
-              <GitBranch className="w-6 h-6 text-gray-300 mx-auto mb-1.5" />
-              <p className="text-xs font-semibold text-gray-700">Sin repositorio vinculado</p>
-              <p className="text-[11px] text-gray-500 mt-1 px-3">
-                La vinculación con repositorios de GitHub (webhook, verificación de commits y sincronización de ECS) se habilitará una vez configurada la GitHub App del proyecto.
-              </p>
-            </div>
-          </div>
+          {/* Tarjeta: Repositorio GitHub / SCM (H02-C.1 diagnóstico seguro) */}
+          <ProjectGitHubDiagnostics projectId={project.code || project.id} />
 
           {/* Tarjeta: Gobernanza SCM */}
           <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2 text-xs text-slate-700">

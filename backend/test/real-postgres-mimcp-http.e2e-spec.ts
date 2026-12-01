@@ -2511,5 +2511,93 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
         expect(noMetDir.deliverablesConfig.confirmed.version).toBe(1);
       }, 90_000);
     });
+
+    describe('H02-C.1: configuración segura de GitHub App', () => {
+      const code = 'PRJ-C1-GITHUB';
+      const pu08User = { id: randomUUID(), code: 'USR-C1-ADM', name: 'Admin C1', email: 'usr-c1-adm@exodo.pe' };
+      const readerUser = { id: randomUUID(), code: 'USR-C1-ARQ', name: 'Elena C1', email: 'usr-c1-arq@exodo.pe' };
+      const unassignedUser = { id: randomUUID(), code: 'USR-C1-DEV', name: 'No Asignado C1', email: 'usr-c1-dev@exodo.pe' };
+
+      let projectId = '';
+      let pu08Cookie = '';
+      let readerCookie = '';
+      let unassignedCookie = '';
+
+      const diagnostics = (target: string, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(projectPath(target) + '/github/diagnostics').set('Cookie', cookie);
+
+      beforeAll(async () => {
+        for (const [u, roleId] of [[pu08User, 8], [readerUser, 3], [unassignedUser, 6]] as const) {
+          await adminPool.query(`INSERT INTO traceflow.app_user (id,code,username,email,full_name,password_hash,position,status)
+            SELECT $1,$2::text,lower($2::text),$3,$4,password_hash,'Área técnica','ACTIVE'
+            FROM traceflow.app_user WHERE id=$5`, [u.id, u.code, u.email, u.name, userPu09Authorized.id]);
+          await adminPool.query("INSERT INTO traceflow.user_role_assignment (user_id,role_id,status) VALUES ($1,$2,'ACTIVE')", [u.id, roleId]);
+          await adminPool.query("INSERT INTO traceflow.organization_member (organization_id,user_id,status) VALUES ($1,$2,'ACTIVE')", [orgExodoId, u.id]);
+        }
+        const login = async (email: string, roleId: string) => {
+          const res = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email, password: testPassword, requestedRoleId: roleId });
+          expect(res.status).toBe(200);
+          return res.headers['set-cookie']?.[0] || '';
+        };
+        pu08Cookie = await login(pu08User.email, 'PU-08');
+        readerCookie = await login(readerUser.email, 'PU-03');
+        unassignedCookie = await login(unassignedUser.email, 'PU-06');
+
+        projectId = await project(code);
+        await adminPool.query(
+          `INSERT INTO traceflow.user_project_assignment (user_id, project_id, assigned_by)
+           VALUES ($1, $2, $3)`,
+          [readerUser.id, projectId, userPu09Authorized.id],
+        );
+      });
+
+      it('expone diagnóstico GitHub solo lectura con RBAC, aislamiento multitenant y protección de secretos', async () => {
+        const beforeState = await state(projectId);
+        const beforeAudits = await adminPool.query<{ n: number }>('SELECT count(*)::int AS n FROM traceflow.audit_log WHERE project_id=$1', [projectId]);
+
+        expect((await request(app.getHttpServer()).get(projectPath(projectId) + '/github/diagnostics')).status).toBe(401);
+        expect((await diagnostics(projectId, pu08Cookie)).status).toBe(403);
+        expect((await diagnostics(projectId, pu09ForeignCookie)).status).toBe(403);
+        expect((await diagnostics(projectId, unassignedCookie)).status).toBe(403);
+
+        const readerRes = await diagnostics(projectId, readerCookie);
+        expect(readerRes.status).toBe(200);
+        expect(readerRes.body.data).toMatchObject({
+          canConfigure: false,
+          state: 'MOCK',
+          mode: 'mock',
+          silentFallbackAllowed: false,
+          requiredPermissions: {
+            metadata: 'read',
+            contents: 'write',
+            pull_requests: 'write',
+            issues: 'write',
+          },
+        });
+
+        const managerRes = await diagnostics(projectId, pu09AuthCookie);
+        expect(managerRes.status).toBe(200);
+        expect(managerRes.body.data).toMatchObject({
+          project: { id: projectId, code },
+          canConfigure: true,
+          state: 'MOCK',
+          mode: 'mock',
+          silentFallbackAllowed: false,
+        });
+
+        const serialized = JSON.stringify(managerRes.body);
+        expect(serialized).not.toMatch(/BEGIN (?:RSA )?PRIVATE KEY|gh[ps]_[A-Za-z0-9]+|Authorization/i);
+
+        const afterAudits = await adminPool.query<{ n: number }>('SELECT count(*)::int AS n FROM traceflow.audit_log WHERE project_id=$1', [projectId]);
+        expect(afterAudits.rows[0].n).toBe(beforeAudits.rows[0].n);
+        expect(await state(projectId)).toEqual(beforeState);
+      });
+
+      it('renderiza diagnóstico GitHub en ficha y asistente sin escrituras ni secretos', async () => {
+        const beforeState = await state(projectId);
+        await checkInChromium([code]);
+        expect(await state(projectId)).toEqual(beforeState);
+      }, 90_000);
+    });
   }
 );

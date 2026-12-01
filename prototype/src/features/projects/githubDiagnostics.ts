@@ -11,14 +11,25 @@ export const GITHUB_STATES_ORDER: GitHubConnectionState[] = [
 ];
 
 export const GITHUB_REQUIRED_PERMISSION_ITEMS: ReadonlyArray<{
-  key: 'metadata' | 'contents' | 'pull_requests' | 'issues';
+  key: 'metadata' | 'contents';
   level: 'read' | 'write';
+  scopeGroup: 'Consulta (H02-C.2)' | 'Vinculación y escritura (push)';
   label: string;
 }> = [
-  { key: 'metadata', level: 'read', label: 'Metadatos del repositorio (read)' },
-  { key: 'contents', level: 'write', label: 'Contenidos y ramas (read/write)' },
-  { key: 'pull_requests', level: 'write', label: 'Pull requests y estado SCM (read/write)' },
-  { key: 'issues', level: 'write', label: 'Incidencias y trazabilidad (read/write)' },
+  { key: 'metadata', level: 'read', scopeGroup: 'Consulta (H02-C.2)', label: 'Metadatos de App, instalaciones y repositorios (solo lectura)' },
+  { key: 'contents', level: 'read', scopeGroup: 'Consulta (H02-C.2)', label: 'Lectura de ramas y commits (getBranch / getCommit)' },
+  { key: 'contents', level: 'write', scopeGroup: 'Vinculación y escritura (push)', label: 'Guarda push en linkExistingRepository / validateIntegrationAccess' },
+];
+
+export const GITHUB_CAPABILITY_LABELS: ReadonlyArray<{
+  key: 'readCatalog' | 'linkRepository' | 'writeOperations' | 'webhooks' | 'projectActivation';
+  label: string;
+}> = [
+  { key: 'readCatalog', label: 'Consulta y catálogo (solo lectura)' },
+  { key: 'linkRepository', label: 'Vinculación de repositorio (link)' },
+  { key: 'writeOperations', label: 'Escritura SCM (push)' },
+  { key: 'webhooks', label: 'Webhooks HMAC entrantes' },
+  { key: 'projectActivation', label: 'Activación integral (github_completed)' },
 ];
 
 export const GITHUB_ENV_PLACEHOLDERS: ReadonlyArray<{
@@ -39,8 +50,8 @@ export const GITHUB_MINIMAL_SETUP_GUIDE: ReadonlyArray<{
 }> = [
   {
     step: 1,
-    title: 'Crear GitHub App con permisos mínimos',
-    detail: 'En GitHub Settings → Developer settings → GitHub Apps, habilitar únicamente Metadata (Read), Contents (Read & Write), Pull requests (Read & Write) e Issues (Read & Write).',
+    title: 'Crear GitHub App con permisos separados por capacidad',
+    detail: 'Para diagnóstico y catálogo de solo lectura basta Metadata (Read) y Contents (Read). Para vinculación SCM (guarda push) habilitar Contents (Read & Write).',
   },
   {
     step: 2,

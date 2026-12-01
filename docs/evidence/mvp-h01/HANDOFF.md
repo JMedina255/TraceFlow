@@ -1123,6 +1123,12 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - `GitHubService.getDiagnostics` (`github.service.ts`) evalúa también los permisos propios de la App y diagnosticó `INSUFFICIENT_PERMISSIONS` (`contents:write`, `pull_requests:write`, `issues:write` faltantes) sobre `traceflow_mvp_dev` en solo lectura (`187` eventos de auditoría intactos, `0` fugas de secretos, bloqueo activo de fallback a mock). ECO-02 incorpora `-Accion Iniciar -GitHubLive -Plan/-Autorizado` (`operar.ps1`, `postgres.cjs`) preservando `mock` en arranques/pruebas estándar.
 - **NO APTO PARA H02-C.2** hasta habilitar `contents:write`, `pull_requests:write`, `issues:write` en la App/instalación y configurar `GITHUB_WEBHOOK_SECRET`. Sin push, merge ni H02-C.2.
 
+## 47. H02-C.1-R2 — Separación de capacidades y permisos justificados (2026-12-01)
+
+- Auditadas las operaciones reales de `IGitHubApiClient`, `GitHubService` y `GitHubEventProcessorService`: solo consulta/catálogo requiere `metadata:read` + `contents:read` (`GET /app`, `/app/installations/:id`, `/installation/repositories`, `getRepository`, `getBranch`, `getCommit`); la vinculación formal y escritura SCM (`linkExistingRepository`, `validateIntegrationAccess`) exigen `contents:write` (`permissions.push === true`) para marcar `github_completed`; los webhooks exigen `GITHUB_WEBHOOK_SECRET`; y no existen mutaciones remotas en `pull_requests` ni `issues`.
+- `GET /projects/:id/github/diagnostics` y `ProjectGitHubDiagnostics.tsx` incorporan `capabilities` (`readCatalog`, `linkRepository`, `writeOperations`, `webhooks`, `projectActivation`), `linkRequiredPermissions` y [GUIA_GITHUB_APP_MINIMA.md](../../../docs/guias/GUIA_GITHUB_APP_MINIMA.md) actualizada para distinguir conexión válida de solo lectura de capacidades operativas pendientes sin relajar guardas.
+- Pruebas focalizadas aprobadas (`Validar -Perfil C1`: `77/77` backend GitHub, `2/2` UI helpers, `8/8` navegación SSOT; `Validar -Perfil Rapido`: `16/16`; `backend`/`prototype` lint/build). H02-C.2 queda habilitado únicamente para alcance de solo lectura (`readCatalog`) y detenido hasta instrucción expresa.
+
 
 
 

@@ -22,6 +22,7 @@ import type { GitHubDiagnosticsData } from '../../types/github';
 import {
   getGitHubCardHeadline,
   getGitHubCredentialChecklist,
+  GITHUB_CAPABILITY_LABELS,
   GITHUB_ENV_PLACEHOLDERS,
   GITHUB_MINIMAL_SETUP_GUIDE,
   GITHUB_REQUIRED_PERMISSION_ITEMS,
@@ -403,30 +404,60 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
               <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm space-y-3">
                 <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
                   <ShieldCheck className="size-4 text-indigo-700" />
-                  <h2 className="text-sm font-bold text-gray-950">Permisos mínimos requeridos</h2>
+                  <h2 className="text-sm font-bold text-gray-950">Permisos mínimos y capacidades operativas</h2>
                 </div>
                 <ul className="space-y-2">
                   {GITHUB_REQUIRED_PERMISSION_ITEMS.map(perm => {
-                    const missingInSome = data.installations.some(i => i.missingPermissions.includes(perm.key));
+                    const missingInRead = data.installations.some(i => i.missingPermissions.includes(perm.key));
+                    const writePending = perm.level === 'write' && !data.capabilities.linkRepository.enabled;
                     return (
-                      <li key={perm.key} className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-xs">
+                      <li key={`${perm.key}-${perm.level}`} className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-xs">
                         <div>
                           <p className="font-mono font-semibold text-gray-900">{perm.key}: {perm.level}</p>
-                          <p className="text-gray-600">{perm.label}</p>
+                          <p className="text-gray-600">{perm.scopeGroup} · {perm.label}</p>
                         </div>
-                        {missingInSome ? (
+                        {missingInRead ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-semibold text-orange-900">
                             <ShieldAlert className="size-3" /> Faltante
                           </span>
+                        ) : writePending ? (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                            Pendiente escritura
+                          </span>
                         ) : (
                           <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">
-                            Requerido
+                            {perm.level === 'read' ? 'Lectura mínima' : 'Vinculación / push'}
                           </span>
                         )}
                       </li>
                     );
                   })}
                 </ul>
+                <div className="border-t border-gray-100 pt-2 space-y-1.5" aria-label="Capacidades operativas GitHub">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Matriz de capacidades</p>
+                  <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    {GITHUB_CAPABILITY_LABELS.map(item => {
+                      const cap = data.capabilities[item.key];
+                      return (
+                        <li key={item.key} className="rounded-lg border border-gray-100 bg-gray-50 px-2.5 py-1.5 text-[11px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-gray-900">{item.label}</span>
+                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              cap.enabled ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-200 text-slate-800'
+                            }`}>
+                              {cap.enabled ? 'Habilitada' : 'Pendiente'}
+                            </span>
+                          </div>
+                          {!cap.enabled && cap.missingRequirements.length > 0 && (
+                            <p className="mt-0.5 text-[10px] text-gray-600 truncate" title={cap.missingRequirements.join(', ')}>
+                              Falta: {cap.missingRequirements.join(', ')}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
               </section>
             </div>
 

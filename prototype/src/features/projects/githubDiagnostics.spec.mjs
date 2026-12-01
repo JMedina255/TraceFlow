@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   getGitHubCardHeadline,
   getGitHubCredentialChecklist,
+  GITHUB_CAPABILITY_LABELS,
   GITHUB_ENV_PLACEHOLDERS,
   GITHUB_MINIMAL_SETUP_GUIDE,
   GITHUB_REQUIRED_PERMISSION_ITEMS,
@@ -36,9 +37,18 @@ function buildFixture(overrides = {}) {
     },
     requiredPermissions: {
       metadata: 'read',
+      contents: 'read',
+    },
+    linkRequiredPermissions: {
+      metadata: 'read',
       contents: 'write',
-      pull_requests: 'write',
-      issues: 'write',
+    },
+    capabilities: {
+      readCatalog: { enabled: false, missingRequirements: ['credenciales'], reason: 'Pendiente.' },
+      linkRepository: { enabled: false, missingRequirements: ['contents:write'], reason: 'Pendiente.' },
+      writeOperations: { enabled: false, missingRequirements: ['contents:write'], reason: 'Pendiente.' },
+      webhooks: { enabled: false, missingRequirements: ['GITHUB_WEBHOOK_SECRET'], reason: 'Pendiente.' },
+      projectActivation: { enabled: false, missingRequirements: ['github_completed'], reason: 'Pendiente.' },
     },
     installations: [],
     repository: {
@@ -90,7 +100,8 @@ test('Checklist de credenciales redacta clave PEM y reporta permisos mínimos y 
   }));
   assert.equal(checklist.every(item => item.configured), true);
   assert.match(checklist.find(item => item.id === 'private-key').detail, /origen: FILE, redactada/);
-  assert.equal(GITHUB_REQUIRED_PERMISSION_ITEMS.length, 4);
+  assert.equal(GITHUB_REQUIRED_PERMISSION_ITEMS.length, 3);
+  assert.equal(GITHUB_CAPABILITY_LABELS.length, 5);
   assert.equal(GITHUB_MINIMAL_SETUP_GUIDE.length, 4);
   assert.ok(GITHUB_ENV_PLACEHOLDERS.some(item => item.variable === 'GITHUB_APP_PRIVATE_KEY_PATH'));
 });

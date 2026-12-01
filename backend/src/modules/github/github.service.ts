@@ -27,10 +27,12 @@ import type {
 import {
   buildGitHubInstallUrl,
   evaluateMissingAppPermissions,
+  type GitHubCapabilitiesMatrix,
   type GitHubConnectionState,
   type GitHubDiagnosticsResponse,
   type GitHubInstallationDiagnostic,
-  REQUIRED_GITHUB_APP_PERMISSIONS,
+  LINK_GITHUB_APP_PERMISSIONS,
+  READ_GITHUB_APP_PERMISSIONS,
   sanitizeGitHubDiagnosticText,
 } from './github-diagnostics.js';
 
@@ -236,7 +238,7 @@ export class GitHubService {
             reachable: true,
             identityVerified,
             permissions: granted,
-            missingPermissions: evaluateMissingAppPermissions(granted),
+            missingPermissions: evaluateMissingAppPermissions(granted, READ_GITHUB_APP_PERMISSIONS),
             error: identityVerified ? null : 'La cuenta remota de la instalación no coincide con la registrada en la organización.',
           });
         } catch (err: any) {
@@ -259,7 +261,7 @@ export class GitHubService {
             reachable: false,
             identityVerified: false,
             permissions: orgInst.permissions ?? {},
-            missingPermissions: evaluateMissingAppPermissions(orgInst.permissions),
+            missingPermissions: evaluateMissingAppPermissions(orgInst.permissions, READ_GITHUB_APP_PERMISSIONS),
             error: msg,
           });
         }
@@ -273,7 +275,7 @@ export class GitHubService {
           reachable: false,
           identityVerified: false,
           permissions: orgInst.permissions ?? {},
-          missingPermissions: evaluateMissingAppPermissions(orgInst.permissions),
+          missingPermissions: evaluateMissingAppPermissions(orgInst.permissions, READ_GITHUB_APP_PERMISSIONS),
           error: null,
         });
       }
@@ -283,17 +285,92 @@ export class GitHubService {
     const repoPermissionDenied = Boolean(
       activeRepo && (activeRepo.validation_status === 'PERMISSION_DENIED' || !activeRepo.permissions?.push),
     );
-    const appMissingPermissions = (!isMockMode && probe.ok && probe.app?.permissions && Object.keys(probe.app.permissions).length > 0)
-      ? evaluateMissingAppPermissions(probe.app.permissions)
+    const hasProbePermissions = Boolean(!isMockMode && probe.ok && probe.app?.permissions && Object.keys(probe.app.permissions).length > 0);
+    const appMissingReadPermissions = hasProbePermissions
+      ? evaluateMissingAppPermissions(probe.app?.permissions, READ_GITHUB_APP_PERMISSIONS)
       : [];
-    const hasHealthyInstallation = appMissingPermissions.length === 0 && installations.some(
+    const appMissingLinkPermissions = hasProbePermissions
+      ? evaluateMissingAppPermissions(probe.app?.permissions, LINK_GITHUB_APP_PERMISSIONS)
+      : [];
+    const healthyInstallations = installations.filter(
       inst => inst.reachable && inst.identityVerified && inst.missingPermissions.length === 0,
     );
+    const hasHealthyInstallation = appMissingReadPermissions.length === 0 && healthyInstallations.length > 0;
+    const writableInstallations = healthyInstallations.filter(
+      inst => evaluateMissingAppPermissions(inst.permissions, LINK_GITHUB_APP_PERMISSIONS).length === 0,
+    );
     const hasPermissionGap = repoPermissionDenied
-      || appMissingPermissions.length > 0
+      || appMissingReadPermissions.length > 0
       || installations.some(
         inst => inst.reachable && (inst.missingPermissions.length > 0 || !inst.identityVerified),
       );
+
+    const canReadApp = (isMockMode || (probe.ok && appMissingReadPermissions.length === 0)) && !liveConnectionFailure;
+    const canReadCatalog = canReadApp && (installations.length === 0 || hasHealthyInstallation);
+    const linkMissing: string[] = [];
+    if (!canReadApp) {
+      linkMissing.push(...(appMissingReadPermissions.length > 0 ? appMissingReadPermissions : ['autenticación GitHub App']));
+    }
+    if (!hasHealthyInstallation) {
+      linkMissing.push('instalación organizacional activa');
+    }
+    if (appMissingLinkPermissions.length > 0 || (healthyInstallations.length > 0 && writableInstallations.length === 0)) {
+      for (const perm of (appMissingLinkPermissions.length > 0 ? appMissingLinkPermissions : ['contents:write'])) {
+        if (!linkMissing.includes(perm)) linkMissing.push(perm);
+      }
+    }
+    if (repoPermissionDenied && !linkMissing.includes('push en repositorio')) {
+      linkMissing.push('push en repositorio');
+    }
+
+    const canLink = canReadApp && hasHealthyInstallation && appMissingLinkPermissions.length === 0 && writableInstallations.length > 0 && !repoPermissionDenied;
+    const writeMissing = [...new Set([...(canLink ? [] : linkMissing), ...(appMissingLinkPermissions.length > 0 ? appMissingLinkPermissions : [])])];
+    const webhookMissing: string[] = [];
+    if (!webhookSecretConfigured) webhookMissing.push('GITHUB_WEBHOOK_SECRET');
+    if (!hasHealthyInstallation) webhookMissing.push('instalación organizacional activa');
+    const repoActivated = Boolean(activeRepo && activeRepo.validation_status === 'VALIDATED' && activeRepo.permissions?.push);
+    const activationMissing: string[] = [];
+    if (!repoActivated) activationMissing.push('vinculación VALIDATED con permiso push (github_completed)');
+
+    const capabilities: GitHubCapabilitiesMatrix = {
+      readCatalog: {
+        enabled: canReadCatalog,
+        missingRequirements: canReadApp
+          ? (installations.length > 0 && !hasHealthyInstallation ? ['instalación organizacional accesible y verificada'] : [])
+          : (appMissingReadPermissions.length > 0 ? appMissingReadPermissions : ['credenciales/conexión GitHub App']),
+        reason: canReadCatalog
+          ? 'Permite autenticación /app, verificación de instalaciones y consulta de repositorios/ramas en solo lectura.'
+          : 'No es posible consultar el catálogo GitHub hasta autenticar con metadata:read y contents:read.',
+      },
+      linkRepository: {
+        enabled: canLink,
+        missingRequirements: linkMissing,
+        reason: canLink
+          ? 'Permite vincular y revalidar repositorios existentes verificando permiso push (contents:write).'
+          : 'Bloqueado hasta contar con instalación organizacional activa y permiso push / contents:write.',
+      },
+      writeOperations: {
+        enabled: canLink,
+        missingRequirements: writeMissing,
+        reason: canLink
+          ? 'Escritura SCM habilitada sobre contenidos/ramas (nota: mutaciones remotas de PRs/Issues no implementadas).'
+          : 'Operaciones de escritura bloqueadas: requieren contents:write (push) e instalación verificada.',
+      },
+      webhooks: {
+        enabled: webhookSecretConfigured && hasHealthyInstallation,
+        missingRequirements: webhookMissing,
+        reason: webhookSecretConfigured && hasHealthyInstallation
+          ? 'Recepción HMAC-SHA256 lista para eventos firmados de la instalación.'
+          : 'Webhooks deshabilitados hasta configurar GITHUB_WEBHOOK_SECRET y registrar instalación activa.',
+      },
+      projectActivation: {
+        enabled: repoActivated,
+        missingRequirements: activationMissing,
+        reason: repoActivated
+          ? 'Integración SCM acreditada para requisito github_completed en activación integral.'
+          : 'La consulta en solo lectura no habilita activación integral; exige vinculación VALIDATED con push.',
+      },
+    };
 
     let state: GitHubConnectionState;
     let summary: string;
@@ -313,7 +390,7 @@ export class GitHubService {
       summary = probe.reason || 'GitHub App no configurada en el servidor backend.';
       remediationSteps.push(
         'Registra la GitHub App siguiendo la guía mínima (docs/guias/GUIA_GITHUB_APP_MINIMA.md).',
-        'Configura GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY_PATH (o GITHUB_APP_PRIVATE_KEY), GITHUB_WEBHOOK_SECRET y GITHUB_CLIENT_MODE=live.',
+        'Configura GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY_PATH (o GITHUB_APP_PRIVATE_KEY) y GITHUB_CLIENT_MODE=live.',
       );
     } else if (probe.state === 'CONNECTION_ERROR' || liveConnectionFailure) {
       state = 'CONNECTION_ERROR';
@@ -324,36 +401,54 @@ export class GitHubService {
       );
     } else if (hasPermissionGap) {
       state = 'INSUFFICIENT_PERMISSIONS';
-      summary = appMissingPermissions.length > 0
-        ? `GitHub App autenticada (${appSlug ?? 'app'}), pero faltan permisos mínimos requeridos en su configuración: ${appMissingPermissions.join(', ')}.`
+      summary = appMissingReadPermissions.length > 0
+        ? `GitHub App autenticada (${appSlug ?? 'app'}), pero faltan permisos mínimos de consulta: ${appMissingReadPermissions.join(', ')}.`
         : 'GitHub App autenticada, pero la instalación o repositorio presenta permisos insuficientes o identidad inconsistente.';
       remediationSteps.push(
-        'Otorga al menos Metadata (Read), Contents (Read & write), Pull requests (Read & write) e Issues (Read & write) en la configuración de la GitHub App y aprueba los nuevos permisos en la instalación.',
+        'Para consulta en solo lectura otorga Metadata (Read) y Contents (Read); para vincular repositorios con push otorga Contents (Read & write).',
       );
-      if (appMissingPermissions.length > 0) {
-        remediationSteps.push(`Permisos faltantes detectados en la GitHub App: ${appMissingPermissions.join(', ')}.`);
+      if (appMissingReadPermissions.length > 0) {
+        remediationSteps.push(`Permisos de lectura faltantes en la GitHub App: ${appMissingReadPermissions.join(', ')}.`);
       }
       if (installUrl) {
         remediationSteps.push(`Revisa los permisos de instalación en ${installUrl}.`);
       }
     } else if (hasHealthyInstallation) {
       state = 'INSTALLATION_AVAILABLE';
+      const pendingOps: string[] = [];
+      if (!capabilities.linkRepository.enabled) pendingOps.push('vinculación/escritura (contents:write / push)');
+      if (!capabilities.webhooks.enabled) pendingOps.push('webhooks (GITHUB_WEBHOOK_SECRET)');
+      if (!capabilities.projectActivation.enabled) pendingOps.push('activación integral (github_completed)');
       summary = activeRepo
         ? `GitHub App operativa con instalación verificada y repositorio ${activeRepo.repo_full_name} vinculado.`
-        : 'GitHub App autenticada e instalación verificada disponible para la organización del proyecto.';
+        : pendingOps.length > 0
+          ? `Conexión e instalación válidas para consulta en solo lectura; capacidades operativas pendientes: ${pendingOps.join(', ')}.`
+          : 'GitHub App autenticada e instalación verificada disponible para la organización del proyecto.';
+      if (!capabilities.linkRepository.enabled) {
+        remediationSteps.push('Consulta en solo lectura lista. Para vincular repositorios existentes (linkExistingRepository) se requiere Contents: Read & write (push).');
+      }
       if (!webhookSecretConfigured) {
         remediationSteps.push('Configura GITHUB_WEBHOOK_SECRET antes de recibir webhooks firmados de GitHub.');
       }
     } else {
       state = 'AUTHENTICATED';
+      const writeNote = appMissingLinkPermissions.length > 0
+        ? ` Lectura mínima lista (${Object.keys(READ_GITHUB_APP_PERMISSIONS).join(', ')}); vinculación/escritura pendiente (${appMissingLinkPermissions.join(', ')}).`
+        : '';
       summary = installations.length === 0
-        ? 'GitHub App autenticada correctamente; aún no hay una instalación activa registrada para esta organización.'
-        : 'GitHub App autenticada, pero las instalaciones registradas no están accesibles en GitHub.';
+        ? `GitHub App autenticada en solo lectura; falta registrar la instalación en la organización del proyecto.${writeNote}`
+        : `GitHub App autenticada, pero las instalaciones registradas no están accesibles en GitHub.${writeNote}`;
       remediationSteps.push(
         installUrl
           ? `Instala la GitHub App en la organización propietaria desde ${installUrl} y registra su installation_id.`
           : 'Instala la GitHub App en la organización propietaria y registra el installation_id obtenido.',
       );
+      if (appMissingLinkPermissions.length > 0) {
+        remediationSteps.push(`Capacidades de vinculación y escritura en espera: requieren ${appMissingLinkPermissions.join(', ')} (push).`);
+      }
+      if (!webhookSecretConfigured) {
+        remediationSteps.push('Webhooks entrantes inactivos hasta configurar GITHUB_WEBHOOK_SECRET.');
+      }
     }
 
     return {
@@ -384,7 +479,9 @@ export class GitHubService {
         htmlUrl: probe.app?.htmlUrl || null,
         installUrl,
       },
-      requiredPermissions: { ...REQUIRED_GITHUB_APP_PERMISSIONS },
+      requiredPermissions: { ...READ_GITHUB_APP_PERMISSIONS },
+      linkRequiredPermissions: { ...LINK_GITHUB_APP_PERMISSIONS },
+      capabilities,
       installations,
       repository: {
         linked: Boolean(activeRepo),

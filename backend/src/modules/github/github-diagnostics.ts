@@ -32,6 +32,20 @@ export interface GitHubInstallationDiagnostic {
   error: string | null;
 }
 
+export interface GitHubCapabilityStatus {
+  enabled: boolean;
+  missingRequirements: string[];
+  reason: string;
+}
+
+export interface GitHubCapabilitiesMatrix {
+  readCatalog: GitHubCapabilityStatus;
+  linkRepository: GitHubCapabilityStatus;
+  writeOperations: GitHubCapabilityStatus;
+  webhooks: GitHubCapabilityStatus;
+  projectActivation: GitHubCapabilityStatus;
+}
+
 export interface GitHubDiagnosticsResponse {
   project: {
     id: string;
@@ -61,6 +75,8 @@ export interface GitHubDiagnosticsResponse {
     installUrl: string | null;
   };
   requiredPermissions: Record<string, 'read' | 'write'>;
+  linkRequiredPermissions: Record<string, 'read' | 'write'>;
+  capabilities: GitHubCapabilitiesMatrix;
   installations: GitHubInstallationDiagnostic[];
   repository: {
     linked: boolean;
@@ -75,11 +91,18 @@ export interface GitHubDiagnosticsResponse {
   remediationSteps: string[];
 }
 
-export const REQUIRED_GITHUB_APP_PERMISSIONS: Record<string, 'read' | 'write'> = {
+export const READ_GITHUB_APP_PERMISSIONS: Record<string, 'read' | 'write'> = {
+  metadata: 'read',
+  contents: 'read',
+};
+
+export const LINK_GITHUB_APP_PERMISSIONS: Record<string, 'read' | 'write'> = {
   metadata: 'read',
   contents: 'write',
-  pull_requests: 'write',
-  issues: 'write',
+};
+
+export const REQUIRED_GITHUB_APP_PERMISSIONS: Record<string, 'read' | 'write'> = {
+  ...READ_GITHUB_APP_PERMISSIONS,
 };
 
 const PERMISSION_RANK: Record<string, number> = {

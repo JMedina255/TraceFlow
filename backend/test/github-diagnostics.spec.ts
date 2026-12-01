@@ -188,7 +188,7 @@ describe('H02-C.1: Diagnóstico seguro y sin fallback de GitHub App', () => {
     expect(JSON.stringify(authenticated)).not.toContain('secreto_webhook_super_largo_local');
     expect(JSON.stringify(authenticated)).not.toContain('PRIVATE KEY');
 
-    // 4b. INSUFFICIENT_PERMISSIONS si la propia GitHub App solo tiene permisos de lectura aun sin instalación en BD
+    // 4b. App solo lectura (metadata:read, contents:read) mantiene conexión AUTHENTICATED y separa capacidades pendientes
     fetchStub.mockImplementationOnce(async (url: string) => {
       if (url === 'https://api.github.com/app') {
         return new Response(
@@ -205,29 +205,87 @@ describe('H02-C.1: Diagnóstico seguro y sin fallback de GitHub App', () => {
       return new Response('Not found', { status: 404 });
     });
     const appReadOnly = await liveSvc.getDiagnostics('PRJ-001', userJoanManager);
-    expect(appReadOnly.state).toBe('INSUFFICIENT_PERMISSIONS');
-    expect(appReadOnly.summary).toContain('contents:write');
-    expect(appReadOnly.summary).toContain('pull_requests:write');
-    expect(appReadOnly.summary).toContain('issues:write');
+    expect(appReadOnly.state).toBe('AUTHENTICATED');
+    expect(appReadOnly.capabilities.readCatalog.enabled).toBe(true);
+    expect(appReadOnly.capabilities.linkRepository.enabled).toBe(false);
+    expect(appReadOnly.capabilities.linkRepository.missingRequirements).toEqual(
+      expect.arrayContaining(['contents:write', 'instalación organizacional activa']),
+    );
+    expect(appReadOnly.capabilities.writeOperations.enabled).toBe(false);
+    expect(appReadOnly.capabilities.webhooks.enabled).toBe(false);
+    expect(appReadOnly.capabilities.projectActivation.enabled).toBe(false);
 
-    // 5. INSUFFICIENT_PERMISSIONS cuando la instalación registrada carece de permisos mínimos
+    // 5. INSUFFICIENT_PERMISSIONS cuando la instalación registrada carece de permisos mínimos de lectura
     await githubRepo.saveOrganizationInstallation({
       organizationId: 'c0000001-0000-0000-0000-000000000001',
       installationId: 12345678,
       accountLogin: 'exodo-org',
       accountType: 'Organization',
       targetId: 501,
-      permissions: { metadata: 'read', contents: 'read' },
+      permissions: { metadata: 'read' },
       status: 'ACTIVE',
       installedBy: userJoanManager.id,
+    });
+    fetchStub.mockImplementation(async (url: string) => {
+      if (url === 'https://api.github.com/app') {
+        return new Response(
+          JSON.stringify({ id: 987654, slug: 'traceflow-scm-exodo', permissions: { metadata: 'read', contents: 'read' } }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/app/installations/12345678')) {
+        return new Response(
+          JSON.stringify({
+            id: 12345678,
+            account: { login: 'exodo-org', id: 501, type: 'Organization' },
+            repository_selection: 'selected',
+            permissions: { metadata: 'read' }, // falta contents:read
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response('Not found', { status: 404 });
     });
     const insufficient = await liveSvc.getDiagnostics('PRJ-001', userJoanManager);
     expect(insufficient.state).toBe('INSUFFICIENT_PERMISSIONS');
     expect(insufficient.installations[0].missingPermissions).toEqual(
-      expect.arrayContaining(['contents:write', 'pull_requests:write', 'issues:write']),
+      expect.arrayContaining(['contents:read']),
     );
+    expect(insufficient.capabilities.readCatalog.enabled).toBe(false);
 
-    // 6. INSTALLATION_AVAILABLE cuando la instalación cubre los permisos mínimos
+    // 5b. Instalación en solo lectura (metadata:read, contents:read) -> INSTALLATION_AVAILABLE en lectura, pero link/write bloqueados
+    fetchStub.mockImplementation(async (url: string) => {
+      if (url === 'https://api.github.com/app') {
+        return new Response(
+          JSON.stringify({
+            id: 6014041,
+            slug: 'traceflow-scm-dev',
+            permissions: { metadata: 'read', contents: 'read' },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/app/installations/12345678')) {
+        return new Response(
+          JSON.stringify({
+            id: 12345678,
+            account: { login: 'exodo-org', id: 501, type: 'Organization' },
+            repository_selection: 'selected',
+            permissions: { metadata: 'read', contents: 'read' },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response('Not found', { status: 404 });
+    });
+    const readOnlyInstalled = await liveSvc.getDiagnostics('PRJ-001', userJoanManager);
+    expect(readOnlyInstalled.state).toBe('INSTALLATION_AVAILABLE');
+    expect(readOnlyInstalled.capabilities.readCatalog.enabled).toBe(true);
+    expect(readOnlyInstalled.capabilities.linkRepository.enabled).toBe(false);
+    expect(readOnlyInstalled.capabilities.writeOperations.enabled).toBe(false);
+    expect(readOnlyInstalled.capabilities.projectActivation.enabled).toBe(false);
+
+    // 6. INSTALLATION_AVAILABLE cuando la instalación cubre lectura + escritura/push y webhooks
     fetchStub.mockImplementation(async (url: string) => {
       if (url === 'https://api.github.com/app') {
         return new Response(

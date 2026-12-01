@@ -2569,9 +2569,11 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
           silentFallbackAllowed: false,
           requiredPermissions: {
             metadata: 'read',
+            contents: 'read',
+          },
+          linkRequiredPermissions: {
+            metadata: 'read',
             contents: 'write',
-            pull_requests: 'write',
-            issues: 'write',
           },
         });
 

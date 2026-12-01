@@ -942,9 +942,8 @@ async function checkGitHubDiagnostics(page, frontend, code) {
     await statePanel.getByText(stateCode, { exact: true }).waitFor();
   }
   await page.getByText('metadata: read', { exact: true }).waitFor();
+  await page.getByText('contents: read', { exact: true }).waitFor();
   await page.getByText('contents: write', { exact: true }).waitFor();
-  await page.getByText('pull_requests: write', { exact: true }).waitFor();
-  await page.getByText('issues: write', { exact: true }).waitFor();
   await page.getByText('GITHUB_APP_PRIVATE_KEY_PATH', { exact: true }).waitFor();
   await capture(page, '02-diagnostico-github-asistente.png', code);
 

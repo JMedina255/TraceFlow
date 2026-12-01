@@ -19,6 +19,20 @@ export interface GitHubInstallationDiagnostic {
   error: string | null;
 }
 
+export interface GitHubCapabilityStatus {
+  enabled: boolean;
+  missingRequirements: string[];
+  reason: string;
+}
+
+export interface GitHubCapabilitiesMatrix {
+  readCatalog: GitHubCapabilityStatus;
+  linkRepository: GitHubCapabilityStatus;
+  writeOperations: GitHubCapabilityStatus;
+  webhooks: GitHubCapabilityStatus;
+  projectActivation: GitHubCapabilityStatus;
+}
+
 export interface GitHubDiagnosticsData {
   project: {
     id: string;
@@ -48,6 +62,8 @@ export interface GitHubDiagnosticsData {
     installUrl: string | null;
   };
   requiredPermissions: Record<string, 'read' | 'write'>;
+  linkRequiredPermissions: Record<string, 'read' | 'write'>;
+  capabilities: GitHubCapabilitiesMatrix;
   installations: GitHubInstallationDiagnostic[];
   repository: {
     linked: boolean;

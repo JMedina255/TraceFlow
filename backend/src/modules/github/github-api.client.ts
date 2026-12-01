@@ -4,7 +4,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { GitHubRepoDetails, GitHubInstallationDetails, GitHubCommitDetails } from './github.entity.js';
 import {
   type GitHubAppProbeResult,
-  REQUIRED_GITHUB_APP_PERMISSIONS,
+  LINK_GITHUB_APP_PERMISSIONS,
   sanitizeGitHubDiagnosticText,
 } from './github-diagnostics.js';
 
@@ -543,7 +543,7 @@ export class MockGitHubApiClient implements IGitHubApiClient {
         slug: process.env.GITHUB_APP_SLUG?.trim() || 'traceflow-scm-mock',
         name: 'TraceFlow SCM (Simulado)',
         htmlUrl: null,
-        permissions: { ...REQUIRED_GITHUB_APP_PERMISSIONS },
+        permissions: { ...LINK_GITHUB_APP_PERMISSIONS },
       },
     };
   }

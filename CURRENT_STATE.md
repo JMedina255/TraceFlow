@@ -257,3 +257,15 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Validación post-cambio sin repetir C1: `backend` `lint`/`build`, `github-diagnostics.spec.ts` (`3/3`), `cert-runner-safeguards.spec.ts` (`16/16`) y `Validar -Perfil Rapido` aprobados.
 
 **NO APTO PARA H02-C.2.** La App `6014041` y la instalación `187993171` solo tienen permisos de lectura (`push: false`, faltan `contents:write`, `pull_requests:write`, `issues:write` y `GITHUB_WEBHOOK_SECRET`). Sin push, merge ni H02-C.2.
+
+## H02-C.1-R2 — Separación de permisos y capacidades operativas (2026-12-01)
+
+- Revisión de `github-diagnostics.ts`, `github-api.client.ts`, `github.service.ts` y `webhooks/` sobre `645287a` (sin repetir C1/C1-R ni modificar GitHub ni `traceflow_mvp_dev`):
+  - **Consulta/catálogo (solo lectura):** `metadata:read` + `contents:read` (`probeAppConnection`, `getInstallation`, `listInstallationRepositories`, `getRepository`, `getBranch`, `getCommit`).
+  - **Vinculación formal y escritura SCM:** `contents:write` (`repoDetails.permissions.push === true` exigido por `linkExistingRepository` y `validateIntegrationAccess`).
+  - **Webhooks:** `GITHUB_WEBHOOK_SECRET` (HMAC-SHA256) + eventos suscritos; el procesador solo invoca `getCommit` (`contents:read`).
+  - **Activación integral:** `github_completed=true` tras vinculación `VALIDATED` con `push`; `pull_requests`/`issues` en escritura carecen de operaciones en el cliente actual.
+- Refinado el diagnóstico y su UI (`github-diagnostics.ts`, `github.service.ts`, `types/github.ts`, `githubDiagnostics.ts`, `ProjectGitHubDiagnostics.tsx`, `GUIA_GITHUB_APP_MINIMA.md`) para exponer `capabilities` (`readCatalog`, `linkRepository`, `writeOperations`, `webhooks`, `projectActivation`) distinguiendo conexión válida en lectura (`readCatalog`) de capacidades operativas pendientes, preservando intactas las guardas de escritura/vinculación y activación.
+- Validación focalizada (`backend`/`prototype` lint/build/test, `Validar -Perfil C1`: `77/77` backend GitHub, `2/2` `githubDiagnostics.spec.mjs`, `8/8` `navigation.spec.mjs`; `Validar -Perfil Rapido`: `16/16`) aprobada.
+
+**APTO PARA H02-C.2 EN SOLO LECTURA (`readCatalog`); BLOQUEADAS VINCULACIÓN/ESCRITURA (`contents:write`), WEBHOOKS (`GITHUB_WEBHOOK_SECRET`) Y ACTIVACIÓN INTEGRAL.** Sin push, merge ni inicio de C2.

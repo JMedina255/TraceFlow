@@ -4,6 +4,7 @@
  */
 
 import type { CanonicalRoleId } from '../../types/auth';
+import type { TeamDirectoryData } from '../../types/teamDirectory';
 import type { GeneratedProjectPlan, MethodologyCatalogRecord, MethodologyPreviewInput, ProjectMethodologySnapshot } from '../../types/methodology';
 
 export interface ApiErrorResponse {
@@ -199,6 +200,9 @@ export const projectsApi = {
       signal,
     });
   },
+
+  getTeamDirectory: (id: string, signal?: AbortSignal) =>
+    request<{ data: TeamDirectoryData }>(`/projects/${encodeURIComponent(id)}/team-directory`, { signal }),
 
   getProjectMethodology: async (id: string, signal?: AbortSignal) => {
     return request<{ data: { snapshot: ProjectMethodologySnapshot | null } | null }>(

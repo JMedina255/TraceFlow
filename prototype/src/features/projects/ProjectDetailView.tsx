@@ -21,6 +21,8 @@ import { projectsApi, TraceFlowApiError, type ProjectRecord, type ProjectSetupPr
 import { useAuthStore } from '../../store/useAuthStore';
 import { canEditMethodology } from './methodologyDraft';
 import { ProjectMethodologyDialog } from './ProjectMethodologyDialog';
+import { ProjectTeamDirectory } from './ProjectTeamDirectory';
+import { AdminModal } from '../../components/common/AdminModal';
 import type { PlanningState } from '../../types/methodology';
 
 export const ProjectDetailView: React.FC = () => {
@@ -34,6 +36,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
   const navigate = useNavigate();
   const { currentUser, activeRoleId } = useAuthStore();
   const [methodologyDialog, setMethodologyDialog] = useState<'methodology' | 'timeline' | null>(null);
+  const [showTeamDirectory, setShowTeamDirectory] = useState(false);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -187,6 +190,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
   const { project, team, methodology, phases, setup, setupAvailable, planning } = projectData;
   const canContinue = setupAvailable && canEditMethodology(project, Boolean(methodology), currentUser, activeRoleId);
   const hasMethodologyDraft = canContinue && !methodology?.current_snapshot_id && Boolean(setup?.draft_payload.mimcp);
+  const activeTeamCount = new Set(team.filter(member => member.status === 'ACTIVE').map(member => member.user_id)).size;
 
   return (
     <div className="space-y-6">
@@ -305,7 +309,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
                 </div>
                 <p className="text-xs font-bold text-gray-800 mt-1">Equipo y Roles</p>
                 <p className="text-[11px] text-gray-500 mt-0.5">
-                  {team && team.length > 0 ? `${team.length} miembros` : 'Pendiente (H02-B)'}
+                  {activeTeamCount ? `${activeTeamCount} integrantes con roles activos` : 'Pendiente'}
                 </p>
               </div>
 
@@ -342,9 +346,10 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
                 <Users className="w-5 h-5 text-indigo-600" />
                 <h2 className="text-base font-bold text-gray-900">Equipo de Proyecto</h2>
               </div>
-              <span className="text-xs text-gray-500 font-medium">
-                {team && team.length > 0 ? `${team.length} integrantes` : '0 integrantes'}
-              </span>
+              {canContinue && <button type="button" onClick={() => setShowTeamDirectory(true)}
+                className="shrink-0 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100">
+                Ver directorio de integrantes
+              </button>}
             </div>
 
             {team && team.length > 0 ? (
@@ -354,7 +359,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
                     <tr>
                       <th className="px-4 py-2 text-left">Integrante</th>
                       <th className="px-4 py-2 text-left">Rol Canónico SCM</th>
-                      <th className="px-4 py-2 text-left">Rol Metodológico</th>
+                      <th className="px-4 py-2 text-left">Función registrada</th>
                       <th className="px-4 py-2 text-left">Estado</th>
                     </tr>
                   </thead>
@@ -368,7 +373,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
                           {member.canonical_role_code || member.canonical_role_id}
                         </td>
                         <td className="px-4 py-2.5 text-gray-600">
-                          {member.project_role_name || '-'}
+                          {member.functional_title || '—'}
                         </td>
                         <td className="px-4 py-2.5">
                           <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800">
@@ -385,7 +390,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
                 <Users className="w-8 h-8 text-gray-300 mx-auto mb-2" />
                 <p className="text-xs font-semibold text-gray-700">Sin integrantes asignados</p>
                 <p className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">
-                  La asignación de integrantes y roles canónicos SCM (PU-01..PU-09) se configura en el Paso 2 de inicialización.
+                  Consulta el directorio del Paso 2 para revisar integrantes y candidatos.
                 </p>
               </div>
             )}
@@ -529,6 +534,10 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
           onPlanningUpdate={(next, progress) => setProjectData(current => current?.project.id === project.id
             ? { ...current, planning: next, setup: progress ?? current.setup } : current)} />
       )}
+      {showTeamDirectory && <AdminModal open onClose={() => setShowTeamDirectory(false)}
+        title="Equipo del proyecto" maxWidthClass="max-w-6xl">
+        <ProjectTeamDirectory projectId={project.id} />
+      </AdminModal>}
     </div>
   );
 };

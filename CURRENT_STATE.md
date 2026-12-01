@@ -157,3 +157,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - ECO-02 escaneó los siete commits de entrada desde `46a06d9`, con OCR de 19 capturas y cero hallazgos. El alcance de publicación incluye el commit documental de cierre.
 
 **APTO PARA PUBLICACIÓN.** El inicio de H02-B4 requiere instrucción expresa.
+
+## H02-B4.1 — Directorio y selección de integrantes (2026-12-01)
+
+- Modo STD sobre `c6893b7`. `origin/master` en `103a1cc` añade tres commits de fusión con el mismo árbol que `46a06d9`. Su árbol carece de las pantallas de H02-B2 y la persistencia de H02-B3, incluida `202612010001`. No hay cambios de contenido exclusivos de master que requieran adaptación.
+- El Paso 2 y la ficha consultan `GET /projects/:id/team-directory`. El responsable PU-09 puede revisar integrantes registrados, candidatos activos con perfiles operativos de la organización e invitaciones vigentes del proyecto. La selección múltiple y los retiros viven en memoria.
+- El directorio utiliza el cargo y los perfiles registrados, y las responsabilidades sugeridas del snapshot MIMCP. La API indica que el esquema carece de competencias individuales registradas.
+- Recuperación H02-B4.1-R: respaldados los 18 archivos en `..\backup-h02-b41-interrumpido-20261201-0610` y corregida la asociación `htmlFor`/`id` del filtro `Perfil` en `ProjectTeamDirectory.tsx`. ECO-02 `B41` aprobó 3/3 pruebas físicas en `traceflow_cert` y Chromium (búsqueda, filtros, selección temporal, retiro de candidatos, permisos, aislamiento y cero escrituras). Pasaron 83 pruebas focalizadas de backend, 9 suites de frontend, lint y build de backend y frontend (con los 2 avisos preexistentes de hooks y tamaño de bundle).
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-b4.1) del Paso 2, las invitaciones y los integrantes de la ficha.
+
+**APTO PARA REVISIÓN VISUAL.** H02-B4.2 queda pendiente de aprobación.

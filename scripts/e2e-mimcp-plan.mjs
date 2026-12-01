@@ -35,15 +35,17 @@ async function run() {
   for await (const chunk of process.stdin) input += chunk;
   const { origin, projectCodes, email, password, readerEmail } = JSON.parse(input);
   const [projectCode] = projectCodes;
+  const teamDirectory = projectCode === 'PRJ-B41-DIRECTORIO';
   const planning = projectCode === 'PRJ-B33-INTERFAZ';
   const editing = projectCode === 'PRJ-B32-EDITOR';
-  const schedule = !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
+  const schedule = !teamDirectory && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
   const target = new URL(origin);
   assert.ok(target.protocol === 'http:' && target.hostname === '127.0.0.1' && target.port && target.origin === origin);
   assert.ok(schedule
     ? projectCodes.length === 5 && projectCodes.every(code => /^PRJ-B31-(CASCADA|SCRUM|SCRUMBAN|DEVSECOPS|SDD)$/.test(code))
     : projectCodes.length === 1);
-  evidence = path.join(root, 'docs/evidence/mvp-h02', planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
+  evidence = path.join(root, 'docs/evidence/mvp-h02',
+    teamDirectory ? 'h02-b4.1' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
   Object.assign(process.env, { VITE_SERVICE_MODE: 'api', VITE_API_BASE_URL: '/api/v1' });
   const { createServer } = await import('../prototype/node_modules/vite/dist/node/index.js');
   vite = await createServer({
@@ -64,6 +66,10 @@ async function run() {
 
   stage = 'inicio de sesión';
   await logIn(page, frontend, email, password);
+  if (teamDirectory) {
+    await checkTeamDirectory(page, context, frontend, projectCode);
+    return;
+  }
   if (planning) {
     await checkPlanning(page, context, frontend, projectCode);
     return;
@@ -473,6 +479,90 @@ async function checkPlanning(page, context, frontend, code) {
   await detail.getByRole('rowheader').getByText(activity, { exact: true }).waitFor();
 
   console.log('Chromium: borrador recuperado, confirmación explícita, avance y consulta desde la ficha comprobados.');
+}
+
+async function checkTeamDirectory(page, context, frontend, code) {
+  const root = frontend + '/projects/' + code;
+  const endpoint = frontend + '/api/v1/projects/' + code + '/team-directory';
+  const response = await context.request.get(endpoint);
+  assert.equal(response.status(), 200);
+  const { data } = await response.json();
+  const writes = [];
+  page.on('request', request => {
+    if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method());
+  });
+  stage = 'directorio: carga, reintento y selección';
+  let allowFailure;
+  const failAfterCheck = new Promise(resolve => { allowFailure = resolve; });
+  const showError = async route => {
+    await failAfterCheck;
+    await route.fulfill({ status: 500, json: { message: 'Error sintético' } });
+  };
+  await page.route(endpoint, showError);
+  await page.goto(root + '/setup?paso=2');
+  await page.getByRole('status').getByText('Cargando directorio de integrantes…').waitFor();
+  allowFailure();
+  await page.getByRole('alert').getByText('No se pudo cargar el directorio de integrantes.').waitFor();
+  await page.unroute(endpoint, showError);
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  const directory = page.getByRole('region', { name: 'Directorio de integrantes' });
+  const shortlist = directory.getByRole('region', { name: 'Selección temporal' });
+  const search = directory.getByRole('searchbox', { name: 'Buscar' });
+  const ines = directory.getByRole('checkbox', { name: 'Seleccionar Inés Torres' });
+  const mateo = directory.getByRole('checkbox', { name: 'Seleccionar Mateo Núñez' });
+  await search.fill('ines');
+  await ines.check();
+  assert.equal(await mateo.count(), 0);
+  await search.fill('');
+  await directory.getByLabel('Perfil', { exact: true }).selectOption('PU-07');
+  await mateo.check();
+  assert.equal(await ines.count(), 0);
+  await directory.getByLabel('Perfil', { exact: true }).selectOption('');
+  await shortlist.getByText('Inés Torres').waitFor();
+  await shortlist.getByText('Mateo Núñez').waitFor();
+  await shortlist.getByRole('button', { name: 'Retirar Mateo Núñez de la selección' }).click();
+  assert.equal(await mateo.isChecked(), false);
+  await search.fill('área técnica');
+  await mateo.check();
+  await directory.getByText('Ingeniero de Software Seguro', { exact: false }).first().waitFor();
+  await capture(page, '01-candidatos-paso-2.png', code);
+  await search.fill('');
+  await directory.getByRole('button', { name: /^Invitaciones pendientes/ }).click();
+  await directory.getByText('plataforma@example.invalid', { exact: true }).waitFor();
+  assert.equal(await directory.getByRole('checkbox').count(), 0);
+  await capture(page, '02-invitaciones-pendientes.png', code);
+  await page.getByRole('link', { name: 'Continuar a metodología' }).click();
+  await page.getByRole('heading', { name: 'Metodología confirmada' }).waitFor();
+  await page.getByRole('link', { name: /Paso 2 · Equipo y roles/ }).click();
+  await ines.waitFor();
+  assert.equal(await ines.isChecked(), false);
+
+  stage = 'directorio: ficha, vacío y acceso denegado';
+  await page.getByRole('link', { name: 'Volver a la ficha' }).click();
+  await page.getByRole('button', { name: 'Ver directorio de integrantes' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Equipo del proyecto' });
+  await dialog.getByRole('button', { name: /^Integrantes actuales/ }).click();
+  await dialog.getByText('Sofía Rojas', { exact: false }).waitFor();
+  await dialog.getByText('Arquitectura de seguridad', { exact: false }).last().waitFor();
+  assert.equal(await dialog.getByRole('checkbox').count(), 0);
+  await capture(page, '03-integrantes-ficha.png', code);
+  await dialog.getByRole('button', { name: 'Cerrar ventana' }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  const byId = '**/projects/' + data.project.id + '/team-directory';
+  const deny = route => route.fulfill({ status: 403, json: { message: 'Acceso denegado' } });
+  await page.route(byId, deny);
+  await page.getByRole('button', { name: 'Ver directorio de integrantes' }).click();
+  await dialog.getByRole('alert').filter({ hasText: 'Acceso denegado al directorio del proyecto.' }).waitFor();
+  await dialog.getByRole('button', { name: 'Cerrar ventana' }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await page.unroute(byId, deny);
+  await page.route(byId, route => route.fulfill({ status: 200, json: {
+    data: { ...data, candidates: [], members: [], invitations: [] },
+  } }));
+  await page.getByRole('button', { name: 'Ver directorio de integrantes' }).click();
+  await dialog.getByText('No hay candidatos elegibles en esta organización.').waitFor();
+  assert.deepEqual(writes, []);
+  console.log('Chromium: Paso 2, ficha, búsqueda, filtros, selección y estados comprobados sin escrituras.');
 }
 
 try {

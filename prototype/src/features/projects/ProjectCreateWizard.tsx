@@ -238,7 +238,7 @@ export const ProjectCreateWizard: React.FC = () => {
 
           <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
             <Link
-              to={`/projects/${encodeURIComponent(successData.code)}/setup`}
+              to={`/projects/${encodeURIComponent(successData.code)}/setup?paso=2`}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-md shadow-sm transition-colors"
             >
               Continuar configuración

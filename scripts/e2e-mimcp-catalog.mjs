@@ -118,6 +118,7 @@ async function run() {
   await page.getByTestId('input-project-client').fill('Entidad sintética');
   await page.getByTestId('btn-submit-create-project').click();
   await page.getByRole('link', { name: 'Continuar configuración' }).click();
+  await page.getByRole('link', { name: 'Continuar a metodología' }).click();
   await page.getByRole('heading', { name: 'Catálogo metodológico' }).waitFor();
   const pathToSetup = '/projects/PRJ-MIMCP-DEMO/setup';
   assert.equal(new URL(page.url()).pathname, pathToSetup);

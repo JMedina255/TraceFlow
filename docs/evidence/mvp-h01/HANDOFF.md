@@ -1052,6 +1052,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Las comprobaciones HTTP de solo lectura devolvieron health, cinco plantillas MIMCP y planificación vacía en la ficha histórica consultada. [CURRENT_STATE.md](../../../CURRENT_STATE.md#h02-b33-r--migración-controlada-a-desarrollo-2026-12-01) recoge el inventario y la huella del respaldo.
 - **APTO PARA PUBLICACIÓN.** H02-B4 queda pendiente de instrucción expresa.
 
+## 37. H02-B4.1 — Directorio y selección de integrantes (2026-12-01)
+
+- Directorio de solo lectura en el Paso 2 y la ficha. La selección de candidatos se mantiene en memoria y las sugerencias MIMCP conservan su carácter metodológico.
+- Para reproducir las pruebas y [capturas sintéticas](../mvp-h02/h02-b4.1), usar `pwsh -File scripts/ops/operar.ps1 -Accion Certificar -Perfil B41 -Plan` y ejecutar con `-Autorizado` en la ventana aprobada.
+- Validación completada en H02-B4.1-R tras corregir el enlace accesible del selector `Perfil`: 3/3 pruebas físicas `B41` en `traceflow_cert` y Chromium (búsqueda, filtros, selección temporal, retiro, permisos, aislamiento y cero escrituras), 83 pruebas focalizadas de backend, 9 suites de frontend, lint y build aprobados.
+- **APTO PARA REVISIÓN VISUAL.** H02-B4.2 queda pendiente de aprobación.
+
 
 
 

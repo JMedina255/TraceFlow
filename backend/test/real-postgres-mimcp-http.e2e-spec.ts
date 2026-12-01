@@ -1421,5 +1421,90 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
           setup: { wizard_step: 4, methodology_completed: true, validation_completed: false } });
       }, 90_000);
     });
+
+    describe('H02-B4.1: directorio de integrantes', () => {
+      const code = 'PRJ-B41-DIRECTORIO';
+      let id: string;
+      const people = [
+        { code: 'USR-B41-01', name: 'Inés Torres', role: 6, account: 'ACTIVE', member: 'ACTIVE', org: orgExodoId },
+        { code: 'USR-B41-02', name: 'Mateo Núñez', role: 7, account: 'ACTIVE', member: 'ACTIVE', org: orgExodoId },
+        { code: 'USR-B41-03', name: 'Sofía Rojas', role: 3, account: 'ACTIVE', member: 'ACTIVE', org: orgExodoId },
+        { code: 'USR-B41-04', name: 'Cuenta suspendida', role: 6, account: 'SUSPENDED', member: 'ACTIVE', org: orgExodoId },
+        { code: 'USR-B41-05', name: 'Membresía suspendida', role: 6, account: 'ACTIVE', member: 'SUSPENDED', org: orgExodoId },
+        { code: 'USR-B41-06', name: 'Cuenta externa', role: 6, account: 'ACTIVE', member: 'ACTIVE', org: orgIncaId },
+        { code: 'USR-B41-07', name: 'Administración exclusiva', role: 8, account: 'ACTIVE', member: 'ACTIVE', org: orgExodoId },
+        { code: 'USR-B41-08', name: 'Julia Prado', role: 2, account: 'ACTIVE', member: 'ACTIVE', org: orgExodoId },
+      ].map(person => ({ ...person, id: randomUUID() }));
+      const directory = (cookie = pu09AuthCookie) => request(app.getHttpServer())
+        .get(projectPath(code) + '/team-directory').set('Cookie', cookie);
+      beforeAll(async () => {
+        id = await project(code);
+        const other = await project('PRJ-B41-OTRO');
+        const input = { templateId: 'tpl-devsecops-continuous-v1', startDate: '2027-01-04', totalDurationDays: 90 };
+        const generated = await preview(id, input);
+        expect(generated.status).toBe(201);
+        expect((await confirm(id, input, generated.body.data.metadata.deterministicHash, null)).status).toBe(200);
+        for (const person of people) {
+          await adminPool.query(`INSERT INTO traceflow.app_user (id,code,username,email,full_name,password_hash,position,status)
+            SELECT $1,$2::text,lower($2::text),lower($2::text)||'@example.invalid',$3,password_hash,'Área técnica',$4
+            FROM traceflow.app_user WHERE id=$5`, [person.id, person.code, person.name, person.account, userPu09Authorized.id]);
+          await adminPool.query("INSERT INTO traceflow.user_role_assignment (user_id,role_id,status) VALUES ($1,$2,'ACTIVE')",
+            [person.id, person.role]);
+          await adminPool.query('INSERT INTO traceflow.organization_member (organization_id,user_id,status) VALUES ($1,$2,$3)',
+            [person.org, person.id, person.member]);
+        }
+        await adminPool.query(`INSERT INTO traceflow.project_team_role (project_id,user_id,role_id,functional_title,assigned_by)
+          VALUES ($1,$2,3,'Arquitectura de seguridad',$3)`, [id, people[2].id, userPu09Authorized.id]);
+        await adminPool.query('INSERT INTO traceflow.user_project_assignment (project_id,user_id,assigned_by) VALUES ($1,$2,$3)',
+          [id, people[7].id, userPu09Authorized.id]);
+        await adminPool.query(`INSERT INTO traceflow.user_invitation (channel,email,organization_id,project_id,intended_role_id,invited_by,status,expires_at)
+          VALUES ('EMAIL','plataforma@example.invalid',$1,$2,6,$3,'PENDING',NULL),
+                 ('EMAIL','expired@example.invalid',$1,$2,6,$3,'PENDING',now() - interval '1 day'),
+                 ('EMAIL','cancelled@example.invalid',$1,$2,6,$3,'CANCELLED',NULL),
+                 ('EMAIL','other-project@example.invalid',$1,$4,6,$3,'PENDING',NULL),
+                 ('EMAIL','cross-org@example.invalid',$5,$2,6,$3,'PENDING',NULL)`,
+          [orgExodoId, id, userPu09Authorized.id, other, orgIncaId]);
+      });
+
+      it('distingue integrantes y candidatos activos con perfiles registrados y sugerencias del snapshot', async () => {
+        const result = await directory();
+        expect(result.status).toBe(200);
+        const data = result.body.data;
+        expect(data.project).toMatchObject({ id, code });
+        expect(data.candidates.filter((person: { code: string }) => person.code.startsWith('USR-B41-')))
+          .toMatchObject([
+            { id: people[0].id, position: 'Área técnica', profiles: ['PU-06'], competencies: null },
+            { id: people[1].id, profiles: ['PU-07'], competencies: null },
+          ]);
+        expect(data.members).toEqual(expect.arrayContaining([
+          expect.objectContaining({ id: people[2].id, roles: [{ profile: 'PU-03', title: 'Arquitectura de seguridad' }] }),
+          expect.objectContaining({ id: people[7].id, projectAssigned: true, roles: [] }),
+        ]));
+        expect(data.responsibilities).toEqual(expect.arrayContaining([
+          expect.objectContaining({ name: 'Ingeniero de Software Seguro', profile: 'PU-06' }),
+        ]));
+        expect(JSON.stringify(data)).not.toMatch(/password_hash|token|invited_by/);
+      });
+
+      it('aísla invitaciones vigentes y deniega a perfiles ajenos al responsable', async () => {
+        expect((await directory()).body.data.invitations).toMatchObject([
+          { channel: 'EMAIL', recipient: 'plataforma@example.invalid', intendedProfile: 'PU-06' },
+        ]);
+        for (const [cookie, status] of [['', 401], [pu09RevokedCookie, 403], [pu09ForeignCookie, 403], [pu01StakeholderCookie, 403]] as const) {
+          const response = await directory(cookie);
+          expect(response.status).toBe(status);
+          expect(response.body.data).toBeUndefined();
+        }
+      });
+
+      it('recorre Paso 2 y ficha en Chromium con selección temporal y sin escrituras', async () => {
+        const before = await state(id);
+        const invitations = () => adminPool.query('SELECT id,status,updated_at FROM traceflow.user_invitation WHERE project_id=$1 ORDER BY id', [id]);
+        const beforeInvitations = (await invitations()).rows;
+        await checkInChromium([code]);
+        expect(await state(id)).toEqual(before);
+        expect((await invitations()).rows).toEqual(beforeInvitations);
+      }, 90_000);
+    });
   }
 );

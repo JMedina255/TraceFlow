@@ -37,6 +37,25 @@ export interface UserInvitationEntity {
   expires_at?: string | Date | null;
 }
 
+export interface ProjectDirectoryAccount {
+  id: string;
+  code: string;
+  name: string;
+  position: string | null;
+  profiles: CanonicalRoleId[];
+  accountActive: boolean;
+  membershipActive: boolean;
+  projectAssigned: boolean;
+}
+
+export interface PendingProjectInvitation {
+  id: string;
+  channel: InvitationChannel;
+  recipient: string;
+  intendedProfile: CanonicalRoleId;
+  expiresAt: string | Date | null;
+}
+
 @Injectable()
 export class UsersRepository {
   private mockInvitations: UserInvitationEntity[] = [];
@@ -47,6 +66,32 @@ export class UsersRepository {
   ) {}
 
   private getRunner(client?: pg.PoolClient | null): { query: DatabaseService["query"] } { return (client || this.db) as unknown as { query: DatabaseService["query"] }; }
+
+  async findProjectDirectoryAccounts(organizationId: string, projectId: string): Promise<ProjectDirectoryAccount[]> {
+    const { rows } = await this.db.query<ProjectDirectoryAccount>(
+      `SELECT u.id, u.code, u.full_name AS name, NULLIF(trim(u.position), '') AS position,
+        ARRAY(SELECT r.code FROM traceflow.user_role_assignment a JOIN traceflow.app_role r ON r.id = a.role_id
+              WHERE a.user_id = u.id AND a.status = 'ACTIVE' ORDER BY r.id) AS profiles,
+        (u.status = 'ACTIVE') AS "accountActive", (m.status = 'ACTIVE') AS "membershipActive",
+        EXISTS (SELECT 1 FROM traceflow.user_project_assignment p WHERE p.project_id = $2 AND p.user_id = u.id) AS "projectAssigned"
+       FROM traceflow.organization_member m JOIN traceflow.app_user u ON u.id = m.user_id
+       WHERE m.organization_id = $1
+       ORDER BY u.full_name, u.code`, [organizationId, projectId],
+    );
+    return rows;
+  }
+
+  async findPendingProjectInvitations(organizationId: string, projectId: string): Promise<PendingProjectInvitation[]> {
+    const { rows } = await this.db.query<PendingProjectInvitation>(
+      `SELECT i.id, i.channel, CASE WHEN i.channel = 'EMAIL' THEN i.email ELSE i.github_username END AS recipient,
+        r.code AS "intendedProfile", i.expires_at AS "expiresAt"
+       FROM traceflow.user_invitation i JOIN traceflow.app_role r ON r.id = i.intended_role_id
+       WHERE i.organization_id = $1 AND i.project_id = $2 AND i.status = 'PENDING'
+         AND (i.expires_at IS NULL OR i.expires_at > now())
+       ORDER BY i.created_at DESC, i.id`, [organizationId, projectId],
+    );
+    return rows;
+  }
 
   private buildListSelectQuery(whereClause = ''): string {
     return `

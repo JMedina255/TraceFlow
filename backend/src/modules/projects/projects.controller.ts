@@ -105,6 +105,11 @@ export class ProjectsController {
     };
   }
 
+  @Get(':id/team-directory')
+  async getTeamDirectory(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return { data: await this.planningService.getTeamDirectory(id, user) };
+  }
+
   @Patch(':id/team-members/:roleAssignmentId/status')
   async updateTeamRoleStatus(
     @Param('id') id: string,

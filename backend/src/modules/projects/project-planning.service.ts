@@ -12,6 +12,7 @@ import { ProjectsRepository, ProjectEntity } from './projects.repository.js';
 import { OrganizationsRepository } from '../organizations/organizations.repository.js';
 import { AuthRepository } from '../auth/auth.repository.js';
 import { AuditService } from '../audit/audit.service.js';
+import { UsersRepository } from '../users/users.repository.js';
 import {
   ProjectPlanningRepository,
   ProjectTeamRoleEntity,
@@ -22,6 +23,7 @@ import {
   ProjectSetupEntity,
   PlanningState,
   PlanningRevision,
+  CANONICAL_APP_ROLES,
 } from './project-planning.repository.js';
 import type { AuthenticatedUser } from '../../common/types/index.js';
 import type { AssignTeamRoleDto } from './dtos/assign-team-role.dto.js';
@@ -38,7 +40,7 @@ import type {
 import { MethodologyCatalogService } from './mimcp/catalog/methodology-catalog.service.js';
 import { ProjectPlanGeneratorService } from './mimcp/generator/project-plan-generator.service.js';
 import { MethodologyPersistenceRepository } from './mimcp/persistence/methodology-persistence.repository.js';
-import type { MethodologyTemplateContract } from './mimcp/contracts/methodology-template.contract.js';
+import type { MethodologicalRoleSpec, MethodologyTemplateContract } from './mimcp/contracts/methodology-template.contract.js';
 import type {
   GeneratedProjectPlan,
   GeneratePlanInputParams,
@@ -53,6 +55,7 @@ export class ProjectPlanningService {
   private readonly catalogService: MethodologyCatalogService;
   private readonly planGenerator: ProjectPlanGeneratorService;
   private readonly persistenceRepo: MethodologyPersistenceRepository;
+  private readonly usersRepo: UsersRepository;
 
   constructor(
     @Inject(DatabaseService)
@@ -72,9 +75,12 @@ export class ProjectPlanningService {
     @Inject(ProjectPlanGeneratorService)
     planGenerator?: ProjectPlanGeneratorService,
     @Inject(MethodologyPersistenceRepository)
-    persistenceRepo?: MethodologyPersistenceRepository
+    persistenceRepo?: MethodologyPersistenceRepository,
+    @Inject(UsersRepository)
+    usersRepo?: UsersRepository,
   ) {
     this.catalogService = catalogService ?? new MethodologyCatalogService();
+    this.usersRepo = usersRepo ?? new UsersRepository(db, authRepo);
     this.planGenerator =
       planGenerator ?? new ProjectPlanGeneratorService(this.catalogService);
     this.persistenceRepo =
@@ -464,6 +470,45 @@ export class ProjectPlanningService {
 
       return updated;
     });
+  }
+
+  async getTeamDirectory(id: string, caller: AuthenticatedUser) {
+    const project = await this.getAuthorizedMethodologyProject(id, caller);
+    if (!project.organization_id) throw new ForbiddenException('El proyecto requiere una organización propietaria.');
+    const methodology = await this.planningRepo.findMethodologyByProjectId(project.id);
+    await this.assertMethodologyConfigAuthorization(project, caller, true, Boolean(methodology));
+    if (this.db.getDatabaseMode() !== 'postgres') {
+      throw new ConflictException('El directorio necesita la API conectada a PostgreSQL.');
+    }
+    const [accounts, team, invitations, snapshot, setup] = await Promise.all([
+      this.usersRepo.findProjectDirectoryAccounts(project.organization_id, project.id),
+      this.planningRepo.findTeamRolesByProjectId(project.id),
+      this.usersRepo.findPendingProjectInvitations(project.organization_id, project.id),
+      methodology?.current_snapshot_id ? this.persistenceRepo.getCurrentSnapshot(project.id) : null,
+      this.planningRepo.findSetupByProjectId(project.id),
+    ]);
+    const activeRoles = new Map<string, { profile?: string; title: string | null }[]>();
+    for (const assignment of team) {
+      if (assignment.status !== 'ACTIVE') continue;
+      const roles = activeRoles.get(assignment.user_id) ?? [];
+      roles.push({ profile: assignment.role_code, title: assignment.functional_title ?? null });
+      activeRoles.set(assignment.user_id, roles);
+    }
+    const operational = new Set<string>(CANONICAL_APP_ROLES.map(role => role.code));
+    const people = accounts.map(account => ({ ...account, competencies: null, roles: activeRoles.get(account.id) ?? [] }));
+    const members = people.filter(person => person.projectAssigned || person.roles.length > 0);
+    const candidates = people.filter(person => person.accountActive && person.membershipActive
+      && !person.projectAssigned && !person.roles.length && person.profiles.some(code => operational.has(code)));
+    const responsibilities = (snapshot?.rolesSnapshot ?? []).map(row => {
+      const role = row as unknown as MethodologicalRoleSpec;
+      return { id: role.roleIdentifier, name: role.roleName, description: role.description, profile: role.suggestedScmProfile };
+    });
+    return {
+      project: { id: project.id, code: project.code, name: project.name },
+      completedSteps: [1, ...(setup?.team_completed ? [2] : []), ...(setup?.methodology_completed ? [3] : []),
+        ...(setup?.validation_completed ? [4] : [])],
+      members, candidates, invitations, responsibilities,
+    };
   }
 
   // ==========================================================================

@@ -49,6 +49,7 @@ import type { PreviewMethodologyDto } from './mimcp/dtos/preview-methodology.dto
 import type { ProjectMethodologySnapshotEntity } from './mimcp/persistence/methodology-persistence.types.js';
 import type { ConfirmPlanningDto, SavePlanningDraftDto } from './dtos/planning-draft.dto.js';
 import { validatePlanning } from './planning/validate-planning.js';
+import { buildSchedule, originalActivities } from './planning/shared/schedule.js';
 
 @Injectable()
 export class ProjectPlanningService {
@@ -480,13 +481,15 @@ export class ProjectPlanningService {
     if (this.db.getDatabaseMode() !== 'postgres') {
       throw new ConflictException('El directorio necesita la API conectada a PostgreSQL.');
     }
-    const [accounts, team, invitations, snapshot, setup] = await Promise.all([
+    const [accounts, team, invitations, snapshot, setup, hasPlanning] = await Promise.all([
       this.usersRepo.findProjectDirectoryAccounts(project.organization_id, project.id),
       this.planningRepo.findTeamRolesByProjectId(project.id),
       this.usersRepo.findPendingProjectInvitations(project.organization_id, project.id),
       methodology?.current_snapshot_id ? this.persistenceRepo.getCurrentSnapshot(project.id) : null,
       this.planningRepo.findSetupByProjectId(project.id),
+      this.planningRepo.hasPlanningRevisions(),
     ]);
+    const planning = snapshot && hasPlanning ? await this.planningRepo.findPlanning(snapshot.id, false) : null;
     const activeRoles = new Map<string, { profile?: string; title: string | null }[]>();
     for (const assignment of team) {
       if (assignment.status !== 'ACTIVE') continue;
@@ -501,13 +504,32 @@ export class ProjectPlanningService {
       && !person.projectAssigned && !person.roles.length && person.profiles.some(code => operational.has(code)));
     const responsibilities = (snapshot?.rolesSnapshot ?? []).map(row => {
       const role = row as unknown as MethodologicalRoleSpec;
-      return { id: role.roleIdentifier, name: role.roleName, description: role.description, profile: role.suggestedScmProfile };
+      return {
+        id: role.roleIdentifier, name: role.roleName, description: role.description,
+        profile: role.suggestedScmProfile, isMandatory: role.isMandatory,
+        canBeShared: role.canBeShared, raciDefault: role.raciDefault,
+      };
     });
+    const deliverables = (snapshot?.deliverablesSnapshot ?? []).map(item => ({
+      code: item.deliverableCode, name: item.deliverableName, phaseCode: item.phaseCode,
+      responsibleRole: item.responsibleRole, raci: item.raci,
+    }));
+    const rawActivities = snapshot ? (planning?.confirmed?.activities ?? planning?.draft?.activities
+      ?? originalActivities(buildSchedule({
+        parameters: snapshot.parameters, phases: snapshot.phasesSnapshot,
+        cycles: snapshot.cyclesSnapshot ?? undefined, wbs: snapshot.wbsSnapshot,
+      }))) : [];
+    const activities = rawActivities.map(item => ({
+      code: item.code, name: item.name, phaseCode: item.phaseCode, deliverableCode: item.deliverableCode ?? null,
+    }));
     return {
       project: { id: project.id, code: project.code, name: project.name },
       completedSteps: [1, ...(setup?.team_completed ? [2] : []), ...(setup?.methodology_completed ? [3] : []),
         ...(setup?.validation_completed ? [4] : [])],
-      members, candidates, invitations, responsibilities,
+      methodology: snapshot ? {
+        snapshotId: snapshot.id, code: snapshot.methodologyCode, version: snapshot.snapshotVersion,
+      } : null,
+      members, candidates, invitations, responsibilities, deliverables, activities,
     };
   }
 

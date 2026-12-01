@@ -1059,6 +1059,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Validación completada en H02-B4.1-R tras corregir el enlace accesible del selector `Perfil`: 3/3 pruebas físicas `B41` en `traceflow_cert` y Chromium (búsqueda, filtros, selección temporal, retiro, permisos, aislamiento y cero escrituras), 83 pruebas focalizadas de backend, 9 suites de frontend, lint y build aprobados.
 - **APTO PARA REVISIÓN VISUAL.** H02-B4.2 queda pendiente de aprobación.
 
+## 38. H02-B4.2 — Roles y responsabilidades del equipo (2026-12-01)
+
+- Configuración temporal en memoria para integrantes actuales y candidatos seleccionados (`ProjectTeamConfigurator.tsx`, `teamRoleConfig.ts`), con sugerencias MIMCP, vinculación a actividades y matriz RACI, validación RBAC/SoD, duplicidades y cobertura, preservación entre pestañas y avisos antes de descartar.
+- Funciona sin metodología confirmada y reserva persistencia, invitaciones y confirmación definitiva para H02-B4.3.
+- Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-b4.2), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B42` y `-Accion Certificar -Perfil B42 -Plan` (con `-Autorizado` en `traceflow_cert`).
+- **APTO PARA REVISIÓN VISUAL.** H02-B4.3 queda pendiente de aprobación.
+
 
 
 

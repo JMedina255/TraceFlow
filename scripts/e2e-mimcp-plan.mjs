@@ -34,18 +34,19 @@ async function run() {
   let input = '';
   for await (const chunk of process.stdin) input += chunk;
   const { origin, projectCodes, email, password, readerEmail } = JSON.parse(input);
-  const [projectCode] = projectCodes;
+  const [projectCode, secondaryCode] = projectCodes;
   const teamDirectory = projectCode === 'PRJ-B41-DIRECTORIO';
+  const teamRoles = projectCode === 'PRJ-B42-EQUIPO';
   const planning = projectCode === 'PRJ-B33-INTERFAZ';
   const editing = projectCode === 'PRJ-B32-EDITOR';
-  const schedule = !teamDirectory && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
+  const schedule = !teamDirectory && !teamRoles && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
   const target = new URL(origin);
   assert.ok(target.protocol === 'http:' && target.hostname === '127.0.0.1' && target.port && target.origin === origin);
   assert.ok(schedule
     ? projectCodes.length === 5 && projectCodes.every(code => /^PRJ-B31-(CASCADA|SCRUM|SCRUMBAN|DEVSECOPS|SDD)$/.test(code))
-    : projectCodes.length === 1);
+    : teamRoles ? projectCodes.length === 2 : projectCodes.length === 1);
   evidence = path.join(root, 'docs/evidence/mvp-h02',
-    teamDirectory ? 'h02-b4.1' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
+    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
   Object.assign(process.env, { VITE_SERVICE_MODE: 'api', VITE_API_BASE_URL: '/api/v1' });
   const { createServer } = await import('../prototype/node_modules/vite/dist/node/index.js');
   vite = await createServer({
@@ -68,6 +69,10 @@ async function run() {
   await logIn(page, frontend, email, password);
   if (teamDirectory) {
     await checkTeamDirectory(page, context, frontend, projectCode);
+    return;
+  }
+  if (teamRoles) {
+    await checkTeamRoleConfig(page, frontend, projectCode, secondaryCode);
     return;
   }
   if (planning) {
@@ -565,13 +570,89 @@ async function checkTeamDirectory(page, context, frontend, code) {
   console.log('Chromium: Paso 2, ficha, búsqueda, filtros, selección y estados comprobados sin escrituras.');
 }
 
+async function checkTeamRoleConfig(page, frontend, code, noMetCode) {
+  const writes = [];
+  page.on('request', request => {
+    if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method());
+  });
+
+  stage = 'roles: selección y preservación al navegar tabs';
+  await page.goto(frontend + '/projects/' + code + '/setup?paso=2');
+  const directory = page.getByRole('region', { name: 'Directorio de integrantes' });
+  await directory.getByRole('checkbox', { name: 'Seleccionar Inés Torres' }).check();
+  await directory.getByRole('checkbox', { name: 'Seleccionar Mateo Núñez' }).check();
+  await directory.getByRole('button', { name: /^Roles y RACI/ }).click();
+
+  const list = directory.getByRole('region', { name: 'Validación y cobertura del equipo' });
+  const inesCard = directory.getByRole('listitem').filter({ hasText: 'Inés Torres' }).filter({ hasText: 'USR-B42-01' });
+  const mateoCard = directory.getByRole('listitem').filter({ hasText: 'Mateo Núñez' }).filter({ hasText: 'USR-B42-02' });
+  const sofiaCard = directory.getByRole('listitem').filter({ hasText: 'Sofía Rojas' }).filter({ hasText: 'USR-B42-03' });
+  await inesCard.getByLabel('Rol propuesto en el proyecto (Inés Torres)').selectOption('PU-06');
+  await mateoCard.getByLabel('Rol propuesto en el proyecto (Mateo Núñez)').selectOption('PU-07');
+  await sofiaCard.getByRole('button', { name: 'Aplicar sugerencia MIMCP' }).click();
+  await inesCard.getByRole('button', { name: 'Aplicar sugerencia MIMCP' }).click();
+  await mateoCard.getByRole('button', { name: 'Aplicar sugerencia MIMCP' }).click();
+
+  await directory.getByRole('button', { name: /^Candidatos/ }).click();
+  assert.equal(await directory.getByRole('checkbox', { name: 'Seleccionar Inés Torres' }).isChecked(), true);
+  await directory.getByRole('button', { name: /^Roles y RACI/ }).click();
+  assert.equal(await inesCard.getByLabel('Rol propuesto en el proyecto (Inés Torres)').inputValue(), 'PU-06');
+
+  stage = 'roles: sugerencias, RACI y captura limpia';
+  await list.locator('summary').click();
+  await list.getByRole('table').waitFor();
+  await capture(page, '01-roles-sugerencias-raci.png', code);
+
+  stage = 'roles: validación SoD, perfil no elegible, duplicidades y pendientes';
+  await inesCard.getByLabel('Rol adicional propuesto (Inés Torres)').selectOption('PU-07');
+  await inesCard.getByRole('button', { name: 'Añadir rol' }).click();
+  await inesCard.getByLabel('Security Champion', { exact: false }).check();
+  const alerts = list.getByRole('alert', { name: 'Errores e incompatibilidades' });
+  await alerts.getByText(/no posee el perfil efectivo PU-07/i).waitFor();
+  await alerts.getByText(/incompatibilidad SoD entre Desarrollo \(PU-06\) y Calidad QA \(PU-07\)/i).waitFor();
+  await alerts.getByText(/Duplicidad en responsabilidad única «Security Champion/i).waitFor();
+  await list.evaluate(element => element.scrollIntoView({ block: 'start' }));
+  await capture(page, '02-validacion-sod-pendientes.png', code);
+
+  stage = 'roles: aviso antes de descartar cambios';
+  await answerPrompt(page, () => page.getByRole('link', { name: 'Continuar a metodología' }).click(), false, /cambios temporales/);
+  assert.equal(new URL(page.url()).pathname, '/projects/' + code + '/setup');
+  await answerPrompt(page, () => directory.getByRole('button', { name: 'Descartar cambios' }).click(), true, /Descartar los cambios temporales/);
+  await alerts.waitFor({ state: 'hidden' });
+
+  stage = 'roles: equipo sin metodología confirmada';
+  await page.goto(frontend + '/projects/' + noMetCode + '/setup?paso=2');
+  await directory.getByRole('checkbox', { name: 'Seleccionar Inés Torres' }).check();
+  await directory.getByRole('button', { name: /^Roles y RACI/ }).click();
+  await directory.getByText('Sin metodología confirmada', { exact: true }).waitFor();
+  const noMetInes = directory.getByRole('listitem').filter({ hasText: 'Inés Torres' }).filter({ hasText: 'USR-B42-01' });
+  await noMetInes.getByLabel('Rol propuesto en el proyecto (Inés Torres)').selectOption('PU-06');
+  await noMetInes.getByLabel('Responsabilidad propuesta sin metodología (Inés Torres)').fill('Implementación de módulos núcleo');
+  await capture(page, '03-equipo-sin-metodologia.png', noMetCode);
+  await answerPrompt(page, () => directory.getByRole('button', { name: 'Descartar cambios' }).click(), true, /Descartar los cambios temporales/);
+
+  stage = 'roles: acceso desde la ficha sin escrituras';
+  await page.goto(frontend + '/projects/' + code);
+  await page.getByRole('button', { name: 'Ver directorio de integrantes' }).click();
+  const modal = page.getByRole('dialog', { name: 'Equipo del proyecto' });
+  await modal.getByRole('button', { name: /^Roles y RACI/ }).click();
+  await modal.getByRole('region', { name: 'Validación y cobertura del equipo' }).waitFor();
+  await modal.getByLabel('Función en el proyecto (Sofía Rojas)').fill('Arquitectura modificada');
+  await answerPrompt(page, () => modal.getByRole('button', { name: 'Cerrar ventana' }).click(), false, /cambios temporales/);
+  await modal.waitFor({ state: 'visible' });
+  await answerPrompt(page, () => modal.getByRole('button', { name: 'Cerrar ventana' }).click(), true, /cambios temporales/);
+  await modal.waitFor({ state: 'hidden' });
+  assert.deepEqual(writes, []);
+  console.log('Chromium: H02-B4.2 roles, RACI, SoD, duplicidades, sin metodología y avisos comprobados sin escrituras.');
+}
+
 try {
   await run();
 } catch (error) {
   console.error('Falló la verificación visual en ' + stage + ' (' + error.name + ').');
   if (stage !== 'inicio de sesión') {
     console.error(error.message.split('\n').slice(0, 4).join('\n'));
-    if (stage === 'editor: apertura del asistente' && currentPage) {
+    if ((stage === 'editor: apertura del asistente' || stage.startsWith('roles:')) && currentPage) {
       const path = new URL(currentPage.url()).pathname;
       const alert = await currentPage.getByRole('alert').allTextContents();
       const titles = await currentPage.getByRole('heading').allTextContents();

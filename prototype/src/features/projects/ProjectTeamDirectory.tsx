@@ -1,17 +1,22 @@
-import { useEffect, useId, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useState } from 'react';
 import { AlertCircle, ArrowLeft, ArrowRight, Mail, Search, Users, X } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useBlocker } from 'react-router-dom';
+import { confirmPendingEditExit, PendingEditContext } from '../../components/layout/PendingEditContext';
 import { projectsApi, TraceFlowApiError } from '../../services/api/apiClient';
 import { CANONICAL_ROLES } from '../../types/auth';
 import type { CanonicalRoleId } from '../../types/auth';
 import type { TeamDirectoryData, TeamDirectoryPerson, TeamResponsibility } from '../../types/teamDirectory';
+import { ProjectTeamConfigurator } from './ProjectTeamConfigurator';
 import { ProjectWizardSteps } from './ProjectWizardSteps';
+import { createInitialTeamDraft, hasTeamDraftChanges, validateTeamConfiguration } from './teamRoleConfig';
+import type { TeamRoleDraft } from './teamRoleConfig';
 
 type LoadState = { kind: 'loading' | 'denied' | 'error' } | { kind: 'ready'; directory: TeamDirectoryData };
 const tabs = [
   ['candidates', 'Candidatos'],
   ['members', 'Integrantes actuales'],
   ['invitations', 'Invitaciones pendientes'],
+  ['configure', 'Roles y RACI'],
 ] as const;
 type Tab = (typeof tabs)[number][0];
 const empty = {
@@ -23,7 +28,9 @@ const button = 'rounded-lg border border-indigo-200 px-3 py-2 text-sm font-semib
 const normalize = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es').trim();
 const profileLabel = (role: CanonicalRoleId) => CANONICAL_ROLES[role]?.label ?? role;
 
-export function ProjectTeamDirectory({ projectId, wizard = false }: { projectId: string; wizard?: boolean }) {
+export function ProjectTeamDirectory({ projectId, wizard = false, onDirtyChange }: {
+  projectId: string; wizard?: boolean; onDirtyChange?: (dirty: boolean) => void;
+}) {
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -67,7 +74,7 @@ export function ProjectTeamDirectory({ projectId, wizard = false }: { projectId:
         <p>No se pudo cargar el directorio de integrantes.</p>
         <button type="button" className={button} onClick={() => { setState({ kind: 'loading' }); setAttempt(value => value + 1); }}>Reintentar</button>
       </div>}
-      {state.kind === 'ready' && <DirectoryContents directory={state.directory} />}
+      {state.kind === 'ready' && <DirectoryContents directory={state.directory} onDirtyChange={onDirtyChange} />}
       {wizard && (project || state.kind === 'error') && (
         <div className="flex justify-end">
           <Link to={`/projects/${encodeURIComponent(project?.code ?? projectId)}/setup`}
@@ -80,31 +87,87 @@ export function ProjectTeamDirectory({ projectId, wizard = false }: { projectId:
   );
 }
 
-function DirectoryContents({ directory }: { directory: TeamDirectoryData }) {
+function DirectoryContents({ directory, onDirtyChange }: {
+  directory: TeamDirectoryData; onDirtyChange?: (dirty: boolean) => void;
+}) {
   const profileSelectId = useId();
   const [tab, setTab] = useState<Tab>('candidates');
   const [search, setSearch] = useState('');
   const [profile, setProfile] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, TeamRoleDraft>>({});
+  const baselines = useMemo(
+    () => Object.fromEntries(directory.members.map(member => [member.id, createInitialTeamDraft(member)])),
+    [directory.members],
+  );
+  const shortlist = directory.candidates.filter(person => selected.includes(person.id));
+  const participants = [...directory.members, ...shortlist];
+  const dirty = hasTeamDraftChanges(participants, drafts, baselines);
+  const validation = validateTeamConfiguration(directory, participants, drafts);
+
+  const pendingEdit = useContext(PendingEditContext);
+  const blocker = useBlocker(() => pendingEdit?.hasPending() ?? dirty);
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    if (confirmPendingEditExit('Hay cambios temporales en la configuración de roles del equipo. ¿Salir y descartarlos?')) {
+      pendingEdit?.setPending(false);
+      onDirtyChange?.(false);
+      blocker.proceed();
+    } else {
+      blocker.reset();
+    }
+  }, [blocker, onDirtyChange, pendingEdit]);
+  useEffect(() => {
+    pendingEdit?.setPending(dirty);
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange, pendingEdit]);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+  useEffect(() => () => {
+    pendingEdit?.setPending(false);
+    onDirtyChange?.(false);
+  }, [onDirtyChange, pendingEdit]);
+
   const term = normalize(search);
   const matches = (...values: (string | null)[]) => !term || values.some(value => value !== null && normalize(value).includes(term));
-  const people = tab === 'invitations' ? [] : directory[tab];
+  const people = tab === 'invitations' || tab === 'configure' ? [] : directory[tab];
   const profiles = [...new Set(tab === 'invitations' ? directory.invitations.map(item => item.intendedProfile)
     : people.flatMap(person => person.profiles))].sort();
   const visiblePeople = people.filter(person => (!profile || person.profiles.some(code => code === profile))
     && matches(person.name, person.code, person.position, ...(person.competencies ?? [])));
   const visibleInvitations = directory.invitations.filter(item => (!profile || item.intendedProfile === profile)
     && matches(item.recipient, item.channel === 'EMAIL' ? 'Correo' : 'GitHub'));
-  const shortlist = directory.candidates.filter(person => selected.includes(person.id));
   function toggle(id: string) {
-    setSelected(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
+    setSelected(current => {
+      if (current.includes(id)) {
+        setDrafts(prev => {
+          if (!Object.hasOwn(prev, id)) return prev;
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+        return current.filter(item => item !== id);
+      }
+      return [...current, id];
+    });
+  }
+  function updateDraft(userId: string, next: TeamRoleDraft) {
+    setDrafts(current => ({ ...current, [userId]: next }));
+  }
+  function discardDraftChanges() {
+    if (!dirty || !confirmPendingEditExit('¿Descartar los cambios temporales de roles y responsabilidades?')) return;
+    setDrafts({});
   }
   const hasResults = tab === 'invitations' ? visibleInvitations.length > 0 : visiblePeople.length > 0;
   return (
     <section aria-label="Directorio de integrantes" className="rounded-xl border border-gray-200 bg-white shadow-sm">
       <div className="border-b border-gray-200 px-5 py-4">
         <h2 className="text-base font-bold text-gray-950">Directorio de integrantes</h2>
-        <p className="mt-1 text-sm text-gray-600">Consulta el equipo y prepara una selección de candidatos de la organización.</p>
+        <p className="mt-1 text-sm text-gray-600">Consulta el equipo, prepara candidatos y configura roles temporales en memoria.</p>
       </div>
       <div className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
         <div className="min-w-0 space-y-4">
@@ -112,50 +175,55 @@ function DirectoryContents({ directory }: { directory: TeamDirectoryData }) {
             {tabs.map(([key, label]) => (
               <button key={key} type="button" aria-pressed={tab === key} onClick={() => { setTab(key); setProfile(''); }}
                 className={`rounded-md px-3 py-2 text-xs font-semibold ${tab === key ? 'bg-indigo-100 text-indigo-950' : 'text-gray-700 hover:bg-gray-100'}`}>
-                {label} <span className="ml-1 tabular-nums">{directory[key].length}</span>
+                {label} <span className="ml-1 tabular-nums">{key === 'configure' ? participants.length : directory[key].length}</span>
               </button>
             ))}
           </nav>
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-            <label className="block text-xs font-semibold text-gray-700">Buscar
-              <span className="mt-1 flex min-h-10 items-center gap-2 rounded-lg border border-gray-300 px-3 focus-within:ring-2 focus-within:ring-indigo-500">
-                <Search aria-hidden="true" className="size-4 shrink-0 text-gray-500" />
-                <input type="search" value={search} onChange={event => setSearch(event.target.value)}
-                  placeholder={tab === 'invitations' ? 'Destinatario o canal' : 'Nombre, código o cargo'}
-                  className="min-w-0 flex-1 bg-transparent text-sm font-normal outline-none" />
-              </span>
-            </label>
-            <div>
-              <label htmlFor={profileSelectId} className="block text-xs font-semibold text-gray-700">Perfil</label>
-              <select id={profileSelectId} value={profile} onChange={event => setProfile(event.target.value)}
-                className="mt-1 block min-h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm font-normal">
-                <option value="">Todos los perfiles</option>
-                {profiles.map(code => <option key={code} value={code}>{code} · {profileLabel(code)}</option>)}
-              </select>
+          {tab === 'configure' ? (
+            <ProjectTeamConfigurator directory={directory} participants={participants} drafts={drafts}
+              dirty={dirty} onChangeDraft={updateDraft} onDiscard={discardDraftChanges} />
+          ) : <>
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <label className="block text-xs font-semibold text-gray-700">Buscar
+                <span className="mt-1 flex min-h-10 items-center gap-2 rounded-lg border border-gray-300 px-3 focus-within:ring-2 focus-within:ring-indigo-500">
+                  <Search aria-hidden="true" className="size-4 shrink-0 text-gray-500" />
+                  <input type="search" value={search} onChange={event => setSearch(event.target.value)}
+                    placeholder={tab === 'invitations' ? 'Destinatario o canal' : 'Nombre, código o cargo'}
+                    className="min-w-0 flex-1 bg-transparent text-sm font-normal outline-none" />
+                </span>
+              </label>
+              <div>
+                <label htmlFor={profileSelectId} className="block text-xs font-semibold text-gray-700">Perfil</label>
+                <select id={profileSelectId} value={profile} onChange={event => setProfile(event.target.value)}
+                  className="mt-1 block min-h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm font-normal">
+                  <option value="">Todos los perfiles</option>
+                  {profiles.map(code => <option key={code} value={code}>{code} · {profileLabel(code)}</option>)}
+                </select>
+              </div>
             </div>
-          </div>
-          {!hasResults && <p role="status" className="rounded-lg border border-dashed border-gray-200 bg-gray-50 p-5 text-sm text-gray-700">
-            {directory[tab].length ? 'No hay coincidencias con los filtros.' : empty[tab]}</p>}
-          {tab === 'invitations' && hasResults && (
-            <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
-              {visibleInvitations.map(item => (
-                <li key={item.id} className="flex flex-wrap items-start gap-3 px-3 py-3">
-                  <Mail aria-hidden="true" className="mt-1 size-4 text-amber-700" />
-                  <div className="min-w-0 flex-1"><p className="break-all text-sm font-semibold text-gray-950">{item.recipient}</p>
-                    <p className="mt-1 text-xs text-gray-600">{item.channel === 'EMAIL' ? 'Correo' : 'GitHub'} · Perfil previsto {item.intendedProfile}</p></div>
-                  <span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900">Pendiente</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {tab !== 'invitations' && hasResults && (
-            <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
-              {visiblePeople.map(person => (
-                <PersonRow key={person.id} person={person} responsibilities={directory.responsibilities}
-                  selected={selected.includes(person.id)} onToggle={tab === 'candidates' ? () => toggle(person.id) : undefined} />
-              ))}
-            </ul>
-          )}
+            {!hasResults && <p role="status" className="rounded-lg border border-dashed border-gray-200 bg-gray-50 p-5 text-sm text-gray-700">
+              {directory[tab].length ? 'No hay coincidencias con los filtros.' : empty[tab]}</p>}
+            {tab === 'invitations' && hasResults && (
+              <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
+                {visibleInvitations.map(item => (
+                  <li key={item.id} className="flex flex-wrap items-start gap-3 px-3 py-3">
+                    <Mail aria-hidden="true" className="mt-1 size-4 text-amber-700" />
+                    <div className="min-w-0 flex-1"><p className="break-all text-sm font-semibold text-gray-950">{item.recipient}</p>
+                      <p className="mt-1 text-xs text-gray-600">{item.channel === 'EMAIL' ? 'Correo' : 'GitHub'} · Perfil previsto {item.intendedProfile}</p></div>
+                    <span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900">Pendiente</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {tab !== 'invitations' && hasResults && (
+              <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
+                {visiblePeople.map(person => (
+                  <PersonRow key={person.id} person={person} responsibilities={directory.responsibilities}
+                    selected={selected.includes(person.id)} onToggle={tab === 'candidates' ? () => toggle(person.id) : undefined} />
+                ))}
+              </ul>
+            )}
+          </>}
         </div>
         <aside className="space-y-3">
           <section aria-label="Selección temporal" className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-3">
@@ -170,6 +238,17 @@ function DirectoryContents({ directory }: { directory: TeamDirectoryData }) {
                 </li>
               ))}
             </ul>}
+            {tab !== 'configure' && (
+              <button type="button" onClick={() => setTab('configure')}
+                className="mt-3 w-full rounded-md border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100">
+                Configurar roles y RACI ({participants.length})
+              </button>
+            )}
+            {dirty && (
+              <p className="mt-2 text-[11px] font-semibold text-amber-900">
+                Cambios temporales activos · {validation.errors.length} incompatibilidades
+              </p>
+            )}
           </section>
           <section className="rounded-lg border border-gray-200 p-3">
             <h3 className="text-sm font-bold text-gray-900">Responsabilidades metodológicas</h3>

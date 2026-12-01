@@ -22,6 +22,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { canEditMethodology } from './methodologyDraft';
 import { ProjectMethodologyDialog } from './ProjectMethodologyDialog';
 import { ProjectTeamDirectory } from './ProjectTeamDirectory';
+import { confirmPendingEditExit } from '../../components/layout/PendingEditContext';
 import { AdminModal } from '../../components/common/AdminModal';
 import type { PlanningState } from '../../types/methodology';
 
@@ -37,6 +38,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
   const { currentUser, activeRoleId } = useAuthStore();
   const [methodologyDialog, setMethodologyDialog] = useState<'methodology' | 'timeline' | null>(null);
   const [showTeamDirectory, setShowTeamDirectory] = useState(false);
+  const [teamDirty, setTeamDirty] = useState(false);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -534,9 +536,13 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
           onPlanningUpdate={(next, progress) => setProjectData(current => current?.project.id === project.id
             ? { ...current, planning: next, setup: progress ?? current.setup } : current)} />
       )}
-      {showTeamDirectory && <AdminModal open onClose={() => setShowTeamDirectory(false)}
-        title="Equipo del proyecto" maxWidthClass="max-w-6xl">
-        <ProjectTeamDirectory projectId={project.id} />
+      {showTeamDirectory && <AdminModal open onClose={() => {
+        if (!teamDirty || confirmPendingEditExit('Hay cambios temporales en la configuración de roles del equipo. ¿Salir y descartarlos?')) {
+          setTeamDirty(false);
+          setShowTeamDirectory(false);
+        }
+      }} title="Equipo del proyecto" maxWidthClass="max-w-6xl">
+        <ProjectTeamDirectory projectId={project.id} onDirtyChange={setTeamDirty} />
       </AdminModal>}
     </div>
   );

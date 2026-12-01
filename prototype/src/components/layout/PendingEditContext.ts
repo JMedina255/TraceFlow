@@ -4,6 +4,6 @@ export const PendingEditContext = createContext<{
   setPending: (pending: boolean) => void;
 } | null>(null);
 
-export function confirmPendingEditExit() {
-  return window.confirm('Hay cambios en la copia temporal del cronograma. ¿Salir y descartarlos?');
+export function confirmPendingEditExit(message = 'Hay cambios en la copia temporal del cronograma. ¿Salir y descartarlos?') {
+  return window.confirm(message);
 }

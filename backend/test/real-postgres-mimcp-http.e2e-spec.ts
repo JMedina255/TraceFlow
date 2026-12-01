@@ -1506,5 +1506,78 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
         expect((await invitations()).rows).toEqual(beforeInvitations);
       }, 90_000);
     });
+
+    describe('H02-B4.2: roles y responsabilidades del equipo', () => {
+      const code = 'PRJ-B42-EQUIPO';
+      const noMetCode = 'PRJ-B42-SIN-MET';
+      let id: string;
+      const people = [
+        { code: 'USR-B42-01', name: 'Inés Torres', role: 6, account: 'ACTIVE', member: 'ACTIVE', org: orgExodoId },
+        { code: 'USR-B42-02', name: 'Mateo Núñez', role: 7, account: 'ACTIVE', member: 'ACTIVE', org: orgExodoId },
+        { code: 'USR-B42-03', name: 'Sofía Rojas', role: 3, account: 'ACTIVE', member: 'ACTIVE', org: orgExodoId },
+      ].map(person => ({ ...person, id: randomUUID() }));
+      const directory = (targetCode = code, cookie = pu09AuthCookie) => request(app.getHttpServer())
+        .get(projectPath(targetCode) + '/team-directory').set('Cookie', cookie);
+      beforeAll(async () => {
+        id = await project(code);
+        await project(noMetCode);
+        const input = { templateId: 'tpl-devsecops-continuous-v1', startDate: '2027-01-04', totalDurationDays: 90 };
+        const generated = await preview(id, input);
+        expect(generated.status).toBe(201);
+        expect((await confirm(id, input, generated.body.data.metadata.deterministicHash, null)).status).toBe(200);
+        for (const person of people) {
+          await adminPool.query(`INSERT INTO traceflow.app_user (id,code,username,email,full_name,password_hash,position,status)
+            SELECT $1,$2::text,lower($2::text),lower($2::text)||'@example.invalid',$3,password_hash,'Área técnica',$4
+            FROM traceflow.app_user WHERE id=$5`, [person.id, person.code, person.name, person.account, userPu09Authorized.id]);
+          await adminPool.query("INSERT INTO traceflow.user_role_assignment (user_id,role_id,status) VALUES ($1,$2,'ACTIVE')",
+            [person.id, person.role]);
+          await adminPool.query('INSERT INTO traceflow.organization_member (organization_id,user_id,status) VALUES ($1,$2,$3)',
+            [person.org, person.id, person.member]);
+        }
+        await adminPool.query(`INSERT INTO traceflow.project_team_role (project_id,user_id,role_id,functional_title,assigned_by)
+          VALUES ($1,$2,3,'Arquitectura de seguridad',$3)`, [id, people[2].id, userPu09Authorized.id]);
+      });
+
+      it('expone responsabilidades, entregables RACI y actividades del snapshot vigente para configurar roles', async () => {
+        const result = await directory(code);
+        expect(result.status).toBe(200);
+        const data = result.body.data;
+        expect(data.methodology).toMatchObject({ code: 'DEVSECOPS', version: 1 });
+        expect(data.responsibilities).toEqual(expect.arrayContaining([
+          expect.objectContaining({ id: 'SECURITY_CHAMPION', profile: 'PU-03', isMandatory: true, canBeShared: false }),
+        ]));
+        expect(data.deliverables.length).toBeGreaterThan(0);
+        expect(data.deliverables[0]).toMatchObject({
+          code: expect.any(String),
+          raci: expect.objectContaining({ accountable: expect.any(String), responsible: expect.any(Array) }),
+        });
+        expect(data.activities.length).toBeGreaterThan(0);
+      });
+
+      it('permite consultar el directorio sin metodología confirmada sin bloquear el equipo', async () => {
+        const result = await directory(noMetCode);
+        expect(result.status).toBe(200);
+        expect(result.body.data.methodology).toBeNull();
+        expect(result.body.data.responsibilities).toEqual([]);
+        expect(result.body.data.deliverables).toEqual([]);
+        expect(result.body.data.activities).toEqual([]);
+        expect(result.body.data.candidates.some((item: { code: string }) => item.code === 'USR-B42-01')).toBe(true);
+      });
+
+      it('configura roles temporales, RACI, SoD y avisos en Chromium sin persistir ni conceder privilegios', async () => {
+        const before = await state(id);
+        const rolesBefore = await adminPool.query(
+          'SELECT user_id,role_id,status FROM traceflow.user_role_assignment WHERE user_id = ANY($1) ORDER BY user_id,role_id',
+          [people.map(person => person.id)],
+        );
+        await checkInChromium([code, noMetCode]);
+        expect(await state(id)).toEqual(before);
+        const rolesAfter = await adminPool.query(
+          'SELECT user_id,role_id,status FROM traceflow.user_role_assignment WHERE user_id = ANY($1) ORDER BY user_id,role_id',
+          [people.map(person => person.id)],
+        );
+        expect(rolesAfter.rows).toEqual(rolesBefore.rows);
+      }, 90_000);
+    });
   }
 );

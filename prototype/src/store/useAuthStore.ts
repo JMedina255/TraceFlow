@@ -5,6 +5,7 @@ import { INITIAL_USER_ACCOUNTS, INITIAL_DEMO_USERS, type DemoUserConfig } from '
 import { authService } from '../services/auth.service';
 import { storageService } from '../services/storage.service';
 import { traceFlowAdapter } from '../services/api/apiAdapter';
+import { TraceFlowApiError } from '../services/api/apiClient';
 
 interface AuthState {
   currentUser: User | null;
@@ -148,10 +149,12 @@ export const useAuthStore = create<AuthState>((set) => ({
         isAuthenticated: true,
       });
       return true;
-    } catch {
-      storageService.remove('tf_api_user');
-      storageService.remove('tf_api_role_id');
-      set({ currentUser: null, activeRoleId: null, activeRole: null, isAuthenticated: false });
+    } catch (error) {
+      if (error instanceof TraceFlowApiError && [401, 403].includes(error.statusCode)) {
+        storageService.remove('tf_api_user');
+        storageService.remove('tf_api_role_id');
+        set({ currentUser: null, activeRoleId: null, activeRole: null, isAuthenticated: false });
+      }
       return false;
     }
   },

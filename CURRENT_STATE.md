@@ -167,3 +167,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - [Capturas sintéticas](docs/evidence/mvp-h02/h02-b4.1) del Paso 2, las invitaciones y los integrantes de la ficha.
 
 **APTO PARA REVISIÓN VISUAL.** H02-B4.2 queda pendiente de aprobación.
+
+## H02-B4.2 — Roles y responsabilidades del equipo (2026-12-01)
+
+- Modo STD sobre `cf61bb3`. El configurador temporal (`Roles y RACI`) en el Paso 2 y la ficha permite proponer roles de proyecto (`PU-01..PU-07`), funciones, responsabilidades metodológicas, actividades y vínculos RACI en memoria, sin persistir asignaciones, enviar invitaciones ni conceder perfiles globales.
+- `GET /projects/:id/team-directory` entrega de solo lectura el snapshot vigente (`methodology`, `responsibilities`, `deliverables`, `activities`). Permite configurar el equipo sin metodología confirmada y muestra sugerencias MIMCP cuando está disponible.
+- Valida perfiles elegibles (`PU-01..PU-07` efectivos), duplicidades (roles, responsabilidades únicas `canBeShared: false`, múltiples `A` en RACI), cobertura pendiente y segregación de funciones (`PU-06`/`PU-07`, `PU-01` vs `PU-02..PU-04`, `PU-05`/`PU-06`, `PU-08`). Preserva la selección entre pestañas internas y advierte antes de descartar cambios.
+- ECO-02 `Validar -Perfil B42` (3/3 pruebas unitarias de reglas y 8/8 de navegación) y `Certificar -Perfil B42` (`3/3` en `traceflow_cert` y Chromium sin escrituras ni concesión de privilegios), más 83 pruebas focalizadas de backend, 9 suites de frontend, lint y build aprobados.
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-b4.2) de sugerencias RACI, validación SoD/pendientes y equipo sin metodología.
+
+**APTO PARA REVISIÓN VISUAL.** H02-B4.3 queda pendiente de aprobación.

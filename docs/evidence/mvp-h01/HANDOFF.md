@@ -1010,6 +1010,10 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 
 - [Guía de operación](../../../scripts/ops/README.md) para estado, servicios de loopback, validación no física, certificación PostgreSQL aislada, respaldo, resumen y escaneo de secretos. [CURRENT_STATE.md](../../../CURRENT_STATE.md#eco-02--automatización-operativa-2026-12-01) registra las comprobaciones.
 
+## 30. H02-B2.1 — Diseño funcional y visual (2026-12-01)
+
+- Diseño en revisión sobre `bf94a04`. El catálogo y la vista previa se integran en el Paso 3 del asistente. La reanudación usa `project_setup` y el snapshot confirmado por la API. El inicio de H02-B2.2 queda sujeto a la aprobación del [diseño funcional y visual](../../arquitectura/H02-B2.1_DISENO_FUNCIONAL_VISUAL.md).
+
 
 
 

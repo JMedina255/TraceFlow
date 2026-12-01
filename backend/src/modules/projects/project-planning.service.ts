@@ -13,6 +13,7 @@ import { OrganizationsRepository } from '../organizations/organizations.reposito
 import { AuthRepository } from '../auth/auth.repository.js';
 import { AuditService } from '../audit/audit.service.js';
 import { UsersRepository } from '../users/users.repository.js';
+import type { ProjectDirectoryAccount } from '../users/users.repository.js';
 import {
   ProjectPlanningRepository,
   ProjectTeamRoleEntity,
@@ -25,7 +26,7 @@ import {
   PlanningRevision,
   CANONICAL_APP_ROLES,
 } from './project-planning.repository.js';
-import type { AuthenticatedUser } from '../../common/types/index.js';
+import type { AuthenticatedUser, CanonicalRoleId } from '../../common/types/index.js';
 import type { AssignTeamRoleDto } from './dtos/assign-team-role.dto.js';
 import type { ConfigureMethodologyDto } from './dtos/configure-methodology.dto.js';
 import type { CreatePhaseDto } from './dtos/create-phase.dto.js';
@@ -48,8 +49,15 @@ import type {
 import type { PreviewMethodologyDto } from './mimcp/dtos/preview-methodology.dto.js';
 import type { ProjectMethodologySnapshotEntity } from './mimcp/persistence/methodology-persistence.types.js';
 import type { ConfirmPlanningDto, SavePlanningDraftDto } from './dtos/planning-draft.dto.js';
+import type { ConfirmTeamDto, SaveTeamDraftDto } from './dtos/team-draft.dto.js';
 import { validatePlanning } from './planning/validate-planning.js';
 import { buildSchedule, originalActivities } from './planning/shared/schedule.js';
+import {
+  evaluateTeamRevalidation,
+  validateAndNormalizeTeamConfig,
+  validateSodRoleCombination,
+} from './team/validate-team.js';
+import type { TeamConfigurationState, TeamRevision } from './project-planning.repository.js';
 
 @Injectable()
 export class ProjectPlanningService {
@@ -281,6 +289,9 @@ export class ProjectPlanningService {
     callerUser: AuthenticatedUser,
     client?: pg.PoolClient | null
   ): Promise<ProjectTeamRoleEntity> {
+    if (callerUser.activeRoleId === 'PU-08') {
+      throw new ForbiddenException('Acceso denegado: el perfil administrativo PU-08 no opera proyectos.');
+    }
     const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
     await this.assertAdminOrManager(project, callerUser);
 
@@ -327,14 +338,23 @@ export class ProjectPlanningService {
         `Rol '${dto.roleIdOrCode}' inválido. Debe corresponder a uno de los 7 roles canónicos (PU-01 a PU-07).`
       );
     }
+    if (role.code === 'PU-08') {
+      throw new ForbiddenException('Violación SoD: no está permitido asignar el rol PU-08 a un equipo de proyecto.');
+    }
 
-    // 4. Comprobar que no exista asignación activa duplicada
-    const existing = await this.planningRepo.findTeamRole(project.id, targetUser.id, role.id);
+    // 4. Comprobar que no exista asignación activa duplicada ni conflicto SoD
+    const existing = await this.planningRepo.findTeamRole(project.id, targetUser.id, role.id, client);
     if (existing && existing.status === 'ACTIVE') {
       throw new ConflictException(
         `El usuario '${targetUser.code}' ya tiene asignado el rol '${role.code}' (${role.name}) en el proyecto.`
       );
     }
+    const existingProjectRoles = await this.planningRepo.findTeamRolesByProjectId(project.id, client ?? undefined);
+    const activeRolesForUser = existingProjectRoles
+      .filter((item) => item.user_id === targetUser.id && item.status === 'ACTIVE')
+      .map((item) => item.role_code as CanonicalRoleId)
+      .filter(Boolean);
+    validateSodRoleCombination([...activeRolesForUser, role.code as CanonicalRoleId], targetUser.code);
 
     // 5. Persistencia atómica con compatibilidad en user_project_assignment y auditoría SHA-256
     let teamRole: ProjectTeamRoleEntity;
@@ -365,15 +385,17 @@ export class ProjectPlanningService {
     // Compatibilidad garantizada con user_project_assignment
     await this.projectsRepo.assignUserToProject(targetUser.id, project.id, callerUser.id, client);
 
-    // Actualizar estado del asistente de configuración
-    await this.planningRepo.saveSetup(
-      project.id,
-      {
-        team_completed: true,
-        last_saved_by: callerUser.id,
-      },
-      client
-    );
+    // Con persistencia versionada B4.3, solo la confirmación válida del Paso 2 marca team_completed.
+    if (!(await this.planningRepo.hasTeamRevisions(client ?? undefined))) {
+      await this.planningRepo.saveSetup(
+        project.id,
+        {
+          team_completed: true,
+          last_saved_by: callerUser.id,
+        },
+        client
+      );
+    }
 
     // Auditoría inmutable SHA-256
     await this.auditService.logEvent(
@@ -424,6 +446,9 @@ export class ProjectPlanningService {
     status: 'ACTIVE' | 'INACTIVE',
     callerUser: AuthenticatedUser
   ): Promise<ProjectTeamRoleEntity> {
+    if (callerUser.activeRoleId === 'PU-08') {
+      throw new ForbiddenException('Acceso denegado: el perfil administrativo PU-08 no opera proyectos.');
+    }
     if (!['ACTIVE', 'INACTIVE'].includes(status)) {
       throw new BadRequestException(
         `Estado '${status}' inválido para asignación de rol. Debe ser 'ACTIVE' o 'INACTIVE'.`
@@ -445,9 +470,30 @@ export class ProjectPlanningService {
         );
       }
 
+      if (status === 'ACTIVE' && assignment.role_code) {
+        const currentRoles = await this.planningRepo.findTeamRolesByProjectId(project.id, client ?? undefined);
+        const activeUserRoles = currentRoles
+          .filter((item) => item.user_id === assignment.user_id && item.status === 'ACTIVE' && item.id !== assignment.id)
+          .map((item) => item.role_code as CanonicalRoleId)
+          .filter(Boolean);
+        validateSodRoleCombination(
+          [...activeUserRoles, assignment.role_code as CanonicalRoleId],
+          assignment.user_code ?? assignment.user_id,
+        );
+      }
+
       const updated = await this.planningRepo.updateTeamRole(roleAssignmentId, { status }, client);
       if (!updated) {
         throw new NotFoundException(`Asignación de rol '${roleAssignmentId}' no encontrada al actualizar.`);
+      }
+
+      if (status === 'INACTIVE' && client && await this.planningRepo.hasTeamRevisions(client)) {
+        const revisions = await this.planningRepo.findTeamRevisions(project.id, false, client);
+        if (revisions.confirmed?.config.assignments.some(
+          (item) => item.userId === assignment.user_id && item.roleCodes.includes(assignment.role_code as CanonicalRoleId),
+        )) {
+          await this.planningRepo.invalidateTeamProgress(project.id, client);
+        }
       }
 
       await this.auditService.logEvent(
@@ -473,6 +519,34 @@ export class ProjectPlanningService {
     });
   }
 
+  private async loadTeamConfigurationState(params: {
+    project: ProjectEntity;
+    snapshotId: string | null;
+    planningRevisionId: string | null;
+    accounts: ProjectDirectoryAccount[];
+    team: ProjectTeamRoleEntity[];
+    includeDraft: boolean;
+    client?: pg.PoolClient;
+  }): Promise<TeamConfigurationState | null> {
+    const { project, snapshotId, planningRevisionId, accounts, team, includeDraft, client } = params;
+    if (!(await this.planningRepo.hasTeamRevisions(client))) return null;
+    const revisions = await this.planningRepo.findTeamRevisions(project.id, includeDraft, client);
+    const revalidation = evaluateTeamRevalidation({
+      confirmed: revisions.confirmed,
+      currentSnapshotId: snapshotId,
+      currentPlanningRevisionId: planningRevisionId,
+      accounts,
+      teamRoles: team,
+    });
+    return {
+      snapshotId,
+      planningRevisionId,
+      draft: revisions.draft,
+      confirmed: revisions.confirmed,
+      revalidation,
+    };
+  }
+
   async getTeamDirectory(id: string, caller: AuthenticatedUser) {
     const project = await this.getAuthorizedMethodologyProject(id, caller);
     if (!project.organization_id) throw new ForbiddenException('El proyecto requiere una organización propietaria.');
@@ -490,6 +564,18 @@ export class ProjectPlanningService {
       this.planningRepo.hasPlanningRevisions(),
     ]);
     const planning = snapshot && hasPlanning ? await this.planningRepo.findPlanning(snapshot.id, false) : null;
+    const planningRevisionId = planning?.confirmed?.id ?? planning?.draft?.id ?? null;
+    const teamConfig = await this.loadTeamConfigurationState({
+      project,
+      snapshotId: snapshot?.id ?? null,
+      planningRevisionId,
+      accounts,
+      team,
+      includeDraft: true,
+    });
+    const teamCompleted = teamConfig
+      ? Boolean(teamConfig.confirmed) && !teamConfig.revalidation.required
+      : Boolean(setup?.team_completed);
     const activeRoles = new Map<string, { profile?: string; title: string | null }[]>();
     for (const assignment of team) {
       if (assignment.status !== 'ACTIVE') continue;
@@ -523,13 +609,16 @@ export class ProjectPlanningService {
       code: item.code, name: item.name, phaseCode: item.phaseCode, deliverableCode: item.deliverableCode ?? null,
     }));
     return {
-      project: { id: project.id, code: project.code, name: project.name },
-      completedSteps: [1, ...(setup?.team_completed ? [2] : []), ...(setup?.methodology_completed ? [3] : []),
+      project: {
+        id: project.id, code: project.code, name: project.name,
+        managerId: project.manager_id || project.created_by || null,
+      },
+      completedSteps: [1, ...(teamCompleted ? [2] : []), ...(setup?.methodology_completed ? [3] : []),
         ...(setup?.validation_completed ? [4] : [])],
       methodology: snapshot ? {
         snapshotId: snapshot.id, code: snapshot.methodologyCode, version: snapshot.snapshotVersion,
       } : null,
-      members, candidates, invitations, responsibilities, deliverables, activities,
+      members, candidates, invitations, responsibilities, deliverables, activities, teamConfig,
     };
   }
 
@@ -691,6 +780,12 @@ export class ProjectPlanningService {
           methodology_completed: true,
           last_saved_by: caller.id,
         }, client);
+      }
+      if (versioned && client && await this.planningRepo.hasTeamRevisions(client)) {
+        const teamRevs = await this.planningRepo.findTeamRevisions(project.id, false, client);
+        if (teamRevs.confirmed && teamRevs.confirmed.snapshotId !== (methodology.current_snapshot_id ?? null)) {
+          await this.planningRepo.invalidateTeamProgress(project.id, client);
+        }
       }
       await this.auditService.logEvent({
         eventCode: 'PROJECT_METHODOLOGY_CONFIGURED',
@@ -1039,6 +1134,7 @@ export class ProjectPlanningService {
     milestones: ProjectMilestoneEntity[];
     deliverables: ProjectDeliverableEntity[];
     planning: PlanningState | null;
+    teamConfig: TeamConfigurationState | null;
   }> {
     const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
     const [setup, team, methodology, phases, milestones, deliverables] = await Promise.all([
@@ -1063,10 +1159,30 @@ export class ProjectPlanningService {
       && await this.planningRepo.hasPlanningRevisions()
       ? await this.planningRepo.findPlanning(methodology.current_snapshot_id, Boolean(canReadMethodologyDraft))
       : null;
+    const accounts = project.organization_id && callerUser.activeRoleId !== 'PU-08'
+      && await this.planningRepo.hasTeamRevisions()
+      ? await this.usersRepo.findProjectDirectoryAccounts(project.organization_id, project.id)
+      : [];
+    const teamConfig = callerUser.activeRoleId !== 'PU-08'
+      ? await this.loadTeamConfigurationState({
+        project,
+        snapshotId: methodology?.current_snapshot_id ?? null,
+        planningRevisionId: planning?.confirmed?.id ?? planning?.draft?.id ?? null,
+        accounts,
+        team,
+        includeDraft: Boolean(canReadMethodologyDraft),
+      })
+      : null;
     if (visibleSetup && planning) {
       const confirmed = Boolean(planning.confirmed);
       visibleSetup = { ...visibleSetup, methodology_completed: confirmed,
         wizard_step: confirmed ? Math.max(visibleSetup.wizard_step, 4) : Math.min(visibleSetup.wizard_step, 3) };
+    }
+    if (visibleSetup && teamConfig) {
+      visibleSetup = {
+        ...visibleSetup,
+        team_completed: Boolean(teamConfig.confirmed) && !teamConfig.revalidation.required,
+      };
     }
 
     return {
@@ -1078,6 +1194,7 @@ export class ProjectPlanningService {
       milestones,
       deliverables,
       planning,
+      teamConfig,
     };
   }
 
@@ -1086,10 +1203,14 @@ export class ProjectPlanningService {
     dto: SaveStep2TeamDto,
     callerUser: AuthenticatedUser
   ): Promise<{ team: ProjectTeamRoleEntity[]; setup: ProjectSetupEntity }> {
+    if (callerUser.activeRoleId === 'PU-08') {
+      throw new ForbiddenException('Acceso denegado: el perfil administrativo PU-08 no opera proyectos.');
+    }
     const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
     await this.assertAdminOrManager(project, callerUser);
 
-    if (!dto.members || dto.members.length === 0) {
+    const members = dto.members ?? [];
+    if (members.length === 0) {
       throw new BadRequestException('Se debe especificar al menos un integrante del equipo.');
     }
 
@@ -1097,9 +1218,12 @@ export class ProjectPlanningService {
     const assignmentSnapshot = this.projectsRepo.snapshotMockAssignments();
 
     return await this.db.transaction(async (client) => {
+      if (client && await this.planningRepo.hasTeamRevisions(client)) {
+        throw new ConflictException('Guarda un borrador del equipo y confirma la versión vigente del Paso 2.');
+      }
       try {
         const assignedRoles: ProjectTeamRoleEntity[] = [];
-        for (const memberDto of dto.members) {
+        for (const memberDto of members) {
           try {
             const assigned = await this.executeAssignTeamRole(project, memberDto, callerUser, client);
             assignedRoles.push(assigned);
@@ -1331,9 +1455,261 @@ export class ProjectPlanningService {
       const setup = await this.planningRepo.saveSetup(snapshot.projectId, {
         wizard_step: 4, methodology_completed: true, last_saved_by: caller.id,
       }, client);
+      if (await this.planningRepo.hasTeamRevisions(client ?? undefined)) {
+        const teamRevs = await this.planningRepo.findTeamRevisions(snapshot.projectId, false, client ?? undefined);
+        if (teamRevs.confirmed && teamRevs.confirmed.planningRevisionId !== confirmed.id && client) {
+          await this.planningRepo.invalidateTeamProgress(snapshot.projectId, client);
+        }
+      }
       await this.auditPlanning('PROJECT_PLANNING_CONFIRMED', confirmed, snapshot.projectId, caller, client);
       return { planning: { snapshotId: snapshot.id, draft: null, confirmed }, setup, wasIdempotent: false };
     });
+  }
+
+  private async withTeamContext<T>(id: string, caller: AuthenticatedUser,
+    perform: (client: pg.PoolClient, context: {
+      project: ProjectEntity;
+      snapshot: ProjectMethodologySnapshotEntity | null;
+      planning: PlanningState | null;
+      planningRevisionId: string | null;
+      accounts: Awaited<ReturnType<UsersRepository['findProjectDirectoryAccounts']>>;
+      team: ProjectTeamRoleEntity[];
+    }) => Promise<T>) {
+    const project = await this.getAuthorizedMethodologyProject(id, caller);
+    return this.db.transaction(async (client) => {
+      if (!client || !(await this.planningRepo.hasTeamRevisions(client))) {
+        throw new ConflictException('El esquema de configuración versionada del equipo no está disponible.');
+      }
+      const locked = await this.lockMethodologyProject(project, client);
+      if (!locked.organization_id) throw new ForbiddenException('El proyecto requiere una organización propietaria.');
+      const existing = await this.planningRepo.findMethodologyByProjectId(locked.id, client);
+      await this.assertMethodologyConfigAuthorization(locked, caller, true, Boolean(existing), client);
+      const snapshot = existing?.current_snapshot_id ? await this.persistenceRepo.getCurrentSnapshot(locked.id, client) : null;
+      const hasPlanning = snapshot ? await this.planningRepo.hasPlanningRevisions(client) : false;
+      const planning = snapshot && hasPlanning ? await this.planningRepo.findPlanning(snapshot.id, true, client) : null;
+      const planningRevisionId = planning?.confirmed?.id ?? planning?.draft?.id ?? null;
+      const [accounts, team] = await Promise.all([
+        this.usersRepo.findProjectDirectoryAccounts(locked.organization_id, locked.id, client),
+        this.planningRepo.findTeamRolesByProjectId(locked.id, client),
+      ]);
+      return perform(client, { project: locked, snapshot, planning, planningRevisionId, accounts, team });
+    });
+  }
+
+  async saveTeamDraftProgress(id: string, dto: SaveTeamDraftDto, caller: AuthenticatedUser) {
+    return this.withTeamContext(id, caller, async (client, ctx) => {
+      const { project, snapshot, planning, planningRevisionId, accounts, team } = ctx;
+      const currentSnapshotId = snapshot?.id ?? null;
+      if (dto.snapshotId !== currentSnapshotId || dto.planningRevisionId !== planningRevisionId) {
+        throw new ConflictException('La versión de metodología o planificación cambió. Recarga el equipo antes de continuar.');
+      }
+      const revisions = await this.planningRepo.findTeamRevisions(project.id, true, client);
+      if ((revisions.confirmed?.version ?? 0) !== dto.baseVersion) {
+        throw new ConflictException('Hay una configuración del equipo confirmada más reciente. Recarga para continuar.');
+      }
+      const { config, hash } = validateAndNormalizeTeamConfig({
+        snapshot,
+        planning,
+        managerId: project.manager_id || project.created_by || null,
+        accounts,
+        assignments: dto.assignments.map(item => ({
+          ...item,
+          functionalTitle: item.functionalTitle ?? '',
+          customResponsibility: item.customResponsibility ?? '',
+        })),
+        invitations: dto.invitations.map(item => ({
+          ...item,
+          functionalTitle: item.functionalTitle ?? '',
+          notes: item.notes ?? '',
+        })),
+      });
+      if (revisions.draft?.contentHash === hash && revisions.draft.snapshotId === currentSnapshotId
+        && revisions.draft.planningRevisionId === planningRevisionId) {
+        const teamConfig = await this.loadTeamConfigurationState({
+          project, snapshotId: currentSnapshotId, planningRevisionId, accounts, team, includeDraft: true, client,
+        });
+        return { teamConfig, wasIdempotent: true };
+      }
+      if ((revisions.draft?.id ?? null) !== dto.expectedRevision) {
+        throw new ConflictException('El borrador del equipo cambió. Recarga la última revisión antes de continuar.');
+      }
+      const draft = await this.planningRepo.saveTeamDraft({
+        projectId: project.id,
+        snapshotId: currentSnapshotId,
+        planningRevisionId,
+        baseVersion: dto.baseVersion,
+        config,
+        hash,
+        actorId: caller.id,
+      }, client);
+      await this.auditTeam('PROJECT_TEAM_DRAFT_SAVED', draft, caller, client);
+      const revalidation = evaluateTeamRevalidation({
+        confirmed: revisions.confirmed, currentSnapshotId, currentPlanningRevisionId: planningRevisionId, accounts, teamRoles: team,
+      });
+      return {
+        teamConfig: {
+          snapshotId: currentSnapshotId, planningRevisionId, draft, confirmed: revisions.confirmed, revalidation,
+        },
+        wasIdempotent: false,
+      };
+    });
+  }
+
+  async confirmTeamConfiguration(id: string, dto: ConfirmTeamDto, caller: AuthenticatedUser) {
+    return this.withTeamContext(id, caller, async (client, ctx) => {
+      const { project, snapshot, planning, planningRevisionId, accounts, team } = ctx;
+      const currentSnapshotId = snapshot?.id ?? null;
+      const revisions = await this.planningRepo.findTeamRevisions(project.id, true, client);
+      if (revisions.confirmed?.id === dto.draftRevision) {
+        const [setup, invitations] = await Promise.all([
+          this.planningRepo.findSetupByProjectId(project.id, client),
+          this.usersRepo.findPendingProjectInvitations(project.organization_id!, project.id, client),
+        ]);
+        const revalidation = evaluateTeamRevalidation({
+          confirmed: revisions.confirmed, currentSnapshotId, currentPlanningRevisionId: planningRevisionId, accounts, teamRoles: team,
+        });
+        return {
+          teamConfig: {
+            snapshotId: currentSnapshotId, planningRevisionId, draft: revisions.draft, confirmed: revisions.confirmed, revalidation,
+          },
+          team,
+          invitations,
+          setup,
+          wasIdempotent: true,
+        };
+      }
+      if (dto.snapshotId !== currentSnapshotId || dto.planningRevisionId !== planningRevisionId) {
+        throw new ConflictException('La versión de metodología o planificación cambió. Recarga el equipo antes de confirmar.');
+      }
+      const draft = revisions.draft;
+      if (!draft || draft.id !== dto.draftRevision || draft.baseVersion !== (revisions.confirmed?.version ?? 0)) {
+        throw new ConflictException('La revisión del borrador del equipo ya no está vigente. Recarga antes de confirmar.');
+      }
+      if (draft.snapshotId !== currentSnapshotId || draft.planningRevisionId !== planningRevisionId) {
+        throw new ConflictException('El borrador corresponde a otra versión de metodología o planificación. Guarda nuevamente.');
+      }
+      const { config, hash } = validateAndNormalizeTeamConfig({
+        snapshot,
+        planning,
+        managerId: project.manager_id || project.created_by || null,
+        accounts,
+        assignments: draft.config.assignments,
+        invitations: draft.config.invitations,
+      });
+      if (hash !== draft.contentHash) {
+        throw new ConflictException('El contenido del borrador requiere una nueva revisión antes de confirmar.');
+      }
+
+      const desiredRoles = new Map<string, { userId: string; roleCode: CanonicalRoleId; functionalTitle: string }>();
+      for (const item of config.assignments) {
+        for (const roleCode of item.roleCodes) {
+          desiredRoles.set(`${item.userId}:${roleCode}`, {
+            userId: item.userId, roleCode, functionalTitle: item.functionalTitle,
+          });
+        }
+      }
+      for (const existing of team) {
+        if (existing.status !== 'ACTIVE') continue;
+        const key = `${existing.user_id}:${existing.role_code}`;
+        if (!desiredRoles.has(key)) {
+          await this.planningRepo.updateTeamRole(existing.id, { status: 'INACTIVE' }, client);
+        }
+      }
+      for (const entry of desiredRoles.values()) {
+        const role = await this.planningRepo.resolveRole(entry.roleCode);
+        if (!role) throw new BadRequestException(`Rol '${entry.roleCode}' no encontrado.`);
+        const existing = await this.planningRepo.findTeamRole(project.id, entry.userId, role.id, client);
+        if (existing) {
+          await this.planningRepo.updateTeamRole(existing.id, {
+            status: 'ACTIVE',
+            functional_title: entry.functionalTitle || existing.functional_title,
+          }, client);
+        } else {
+          await this.planningRepo.addTeamRole({
+            projectId: project.id,
+            userId: entry.userId,
+            roleId: role.id,
+            functionalTitle: entry.functionalTitle || undefined,
+            isLead: false,
+            assignedBy: caller.id,
+          }, client);
+        }
+        await this.projectsRepo.assignUserToProject(entry.userId, project.id, caller.id, client);
+      }
+
+      const org = project.organization_id ? await this.orgRepo.findByIdOrSlugOrCode(project.organization_id) : null;
+      for (const inv of config.invitations) {
+        const role = await this.authRepo.resolveRoleByCode(inv.intendedProfile, client);
+        if (!role) throw new BadRequestException(`El perfil '${inv.intendedProfile}' no es válido.`);
+        const duplicate = await this.usersRepo.findDuplicatePendingInvitation({
+          channel: inv.channel,
+          recipient: inv.recipient,
+          organizationId: project.organization_id,
+          projectId: project.id,
+          intendedRoleId: role.id,
+        }, client);
+        if (duplicate) {
+          throw new ConflictException(`Ya existe una invitación pendiente para '${inv.recipient}' con el perfil '${role.code}'.`);
+        }
+        await this.usersRepo.createInvitation({
+          channel: inv.channel,
+          email: inv.channel === 'EMAIL' ? inv.recipient : null,
+          githubUsername: inv.channel === 'GITHUB' ? inv.recipient : null,
+          organizationId: project.organization_id,
+          organizationCode: org?.code ?? null,
+          organizationName: org?.name ?? null,
+          projectId: project.id,
+          intendedRoleId: role.id,
+          intendedRoleCode: role.code,
+          intendedRoleName: role.name,
+          invitedBy: caller.id,
+          invitedByCode: caller.code,
+          invitedByName: caller.fullName,
+          notes: inv.notes || inv.functionalTitle || null,
+          expiresAt: null,
+        }, client);
+      }
+
+      const confirmed = await this.planningRepo.confirmTeamDraft(project.id, draft.id, caller.id, client);
+      const setup = await this.planningRepo.saveSetup(project.id, {
+        team_completed: true, wizard_step: 3, last_saved_by: caller.id,
+      }, client);
+      await this.auditTeam('PROJECT_TEAM_CONFIRMED', confirmed, caller, client);
+      const [updatedTeam, updatedInvitations] = await Promise.all([
+        this.planningRepo.findTeamRolesByProjectId(project.id, client),
+        this.usersRepo.findPendingProjectInvitations(project.organization_id!, project.id, client),
+      ]);
+      return {
+        teamConfig: {
+          snapshotId: currentSnapshotId,
+          planningRevisionId,
+          draft: null,
+          confirmed,
+          revalidation: { required: false, reasons: [] },
+        },
+        team: updatedTeam,
+        invitations: updatedInvitations,
+        setup,
+        wasIdempotent: false,
+      };
+    });
+  }
+
+  private async auditTeam(eventCode: string, row: TeamRevision, caller: AuthenticatedUser, client: pg.PoolClient) {
+    await this.auditService.logEvent({
+      eventCode, actorUserId: caller.id, actorRole: caller.activeRoleId, operation: eventCode,
+      entityName: 'project_team_revision', entityId: row.id, projectId: row.projectId, resultStatus: 'SUCCESS',
+      payloadDiff: {
+        snapshotId: row.snapshotId,
+        planningRevisionId: row.planningRevisionId,
+        baseVersion: row.baseVersion,
+        version: row.version,
+        contentHash: row.contentHash,
+        assignmentsCount: row.config.assignments.length,
+        invitationsCount: row.config.invitations.length,
+        evaluationStatus: row.config.coverage.evaluationStatus,
+      },
+    }, client);
   }
 
   private async auditPlanning(eventCode: string, row: PlanningRevision, projectId: string, caller: AuthenticatedUser, client: pg.PoolClient) {
@@ -1350,6 +1726,9 @@ export class ProjectPlanningService {
     dto: SaveDraftProgressDto,
     callerUser: AuthenticatedUser
   ): Promise<ProjectSetupEntity> {
+    if (dto.draftPayload && ['team', 'teamDraft', 'team_completed'].some((key) => Object.hasOwn(dto.draftPayload!, key))) {
+      throw new BadRequestException('Guarda la configuración del equipo mediante teamDraft y confirma el Paso 2.');
+    }
     const isMethodologyDraft = dto.draftPayload && Object.hasOwn(dto.draftPayload, 'mimcp');
     const project = await (isMethodologyDraft
       ? this.getAuthorizedMethodologyProject(projectIdOrCode, callerUser)
@@ -1363,10 +1742,28 @@ export class ProjectPlanningService {
         if (isMethodologyDraft) {
           await this.assertMethodologyConfigAuthorization(locked, callerUser, true, Boolean(existing), client ?? undefined);
         }
+        const planning = (dto.wizardStep ?? 0) > 3 && client && await this.planningRepo.hasPlanningRevisions(client) && existing?.current_snapshot_id
+          ? await this.planningRepo.findPlanning(existing.current_snapshot_id, false, client) : null;
         if ((dto.wizardStep ?? 0) > 3 && client && await this.planningRepo.hasPlanningRevisions(client)) {
-          const planning = existing?.current_snapshot_id
-            ? await this.planningRepo.findPlanning(existing.current_snapshot_id, false, client) : null;
           if (!planning?.confirmed) throw new ConflictException('Confirma la planificación antes de avanzar al Paso 4.');
+        }
+        if ((dto.wizardStep ?? 0) > 4 && client && await this.planningRepo.hasTeamRevisions(client)) {
+          const [accounts, team] = await Promise.all([
+            locked.organization_id ? this.usersRepo.findProjectDirectoryAccounts(locked.organization_id, locked.id, client) : [],
+            this.planningRepo.findTeamRolesByProjectId(locked.id, client),
+          ]);
+          const teamConfig = await this.loadTeamConfigurationState({
+            project: locked,
+            snapshotId: existing?.current_snapshot_id ?? null,
+            planningRevisionId: planning?.confirmed?.id ?? planning?.draft?.id ?? null,
+            accounts,
+            team,
+            includeDraft: false,
+            client,
+          });
+          if (!teamConfig?.confirmed || teamConfig.revalidation.required) {
+            throw new ConflictException('Confirma y revalida el equipo del Paso 2 antes de avanzar.');
+          }
         }
         return this.persistDraftProgress(locked.id, dto, callerUser, client);
       });

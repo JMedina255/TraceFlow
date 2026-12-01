@@ -542,7 +542,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
           setShowTeamDirectory(false);
         }
       }} title="Equipo del proyecto" maxWidthClass="max-w-6xl">
-        <ProjectTeamDirectory projectId={project.id} onDirtyChange={setTeamDirty} />
+        <ProjectTeamDirectory projectId={project.id} onDirtyChange={setTeamDirty} onTeamUpdated={fetchProjectDetails} />
       </AdminModal>}
     </div>
   );

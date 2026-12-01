@@ -47,8 +47,81 @@ export interface TeamDirectoryActivity {
   deliverableCode: string | null;
 }
 
+export interface PersistedTeamAssignment {
+  userId: string;
+  roleCodes: CanonicalRoleId[];
+  functionalTitle: string;
+  responsibilityIds: string[];
+  customResponsibility: string;
+  activityCodes: string[];
+  deliverableLinks: { deliverableCode: string; raciRole: RaciRoleType }[];
+}
+
+export interface PersistedTeamInvitation {
+  channel: 'EMAIL' | 'GITHUB';
+  recipient: string;
+  intendedProfile: CanonicalRoleId;
+  functionalTitle: string;
+  notes: string;
+}
+
+export interface TeamCoverageSummary {
+  evaluationStatus: 'EVALUATED' | 'NOT_EVALUABLE_NO_METHODOLOGY';
+  pendingMandatoryResponsibilities: string[];
+  pendingDeliverables: string[];
+  coveredActivitiesCount: number;
+  totalActivitiesCount: number;
+}
+
+export interface PersistedTeamConfig {
+  assignments: PersistedTeamAssignment[];
+  invitations: PersistedTeamInvitation[];
+  coverage: TeamCoverageSummary;
+}
+
+export interface TeamRevision {
+  id: string;
+  projectId: string;
+  snapshotId: string | null;
+  planningRevisionId: string | null;
+  baseVersion: number;
+  version: number | null;
+  config: PersistedTeamConfig;
+  contentHash: string;
+  actorId: string;
+  updatedAt: string;
+}
+
+export interface TeamRevalidationStatus {
+  required: boolean;
+  reasons: string[];
+}
+
+export interface TeamConfigurationState {
+  snapshotId: string | null;
+  planningRevisionId: string | null;
+  draft: TeamRevision | null;
+  confirmed: TeamRevision | null;
+  revalidation: TeamRevalidationStatus;
+}
+
+export interface SaveTeamDraftInput {
+  snapshotId: string | null;
+  planningRevisionId: string | null;
+  baseVersion: number;
+  expectedRevision: string | null;
+  assignments: PersistedTeamAssignment[];
+  invitations: PersistedTeamInvitation[];
+}
+
+export interface ConfirmTeamInput {
+  snapshotId: string | null;
+  planningRevisionId: string | null;
+  draftRevision: string;
+}
+
 export interface TeamDirectoryData {
-  project: { id: string; code: string; name: string };
+  project: { id: string; code: string; name: string; managerId?: string | null };
   completedSteps: number[];
   methodology?: { snapshotId: string; code: string; version: number } | null;
   members: TeamDirectoryPerson[];
@@ -57,4 +130,5 @@ export interface TeamDirectoryData {
   responsibilities: TeamResponsibility[];
   deliverables?: TeamDirectoryDeliverable[];
   activities?: TeamDirectoryActivity[];
+  teamConfig?: TeamConfigurationState | null;
 }

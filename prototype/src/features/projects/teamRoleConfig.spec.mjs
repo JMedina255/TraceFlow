@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   createInitialTeamDraft,
   hasTeamDraftChanges,
+  hydrateTeamFromRevision,
+  serializeTeamDraftPayload,
   suggestMimcpConfigForPerson,
   validateTeamConfiguration,
 } from './teamRoleConfig.ts';
@@ -145,4 +147,75 @@ test('permite configurar equipo sin metodología confirmada y detecta cambios te
   const summary = validateTeamConfiguration(dir, [arch, dev], drafts);
   assert.equal(summary.errors.length, 0);
   assert.equal(summary.warnings.length, 0);
+  assert.equal(summary.coverageStatus, 'NOT_EVALUABLE_NO_METHODOLOGY');
+});
+
+test('reconoce responsabilidad PU-09 del jefe de proyecto, valida invitaciones y distingue cobertura pendiente', () => {
+  const dir = {
+    ...baseDirectory(),
+    project: { id: 'p1', code: 'PRJ-B43', name: 'Proyecto prueba', managerId: 'u-pm' },
+    members: [
+      {
+        id: 'u-pm', code: 'USR-00', name: 'Jefe de Proyecto', position: 'PM',
+        profiles: ['PU-09'], accountActive: true, membershipActive: true,
+        projectAssigned: true, competencies: null, roles: [],
+      },
+      ...baseDirectory().members,
+    ],
+    responsibilities: [
+      {
+        id: 'DEVSECOPS_LEAD', name: 'Líder DevSecOps / Gestor', description: 'Liderazgo',
+        profile: 'PU-09', isMandatory: true, canBeShared: false, raciDefault: 'ACCOUNTABLE',
+      },
+      ...baseDirectory().responsibilities,
+    ],
+    deliverables: [
+      {
+        code: 'D-STRIDE', name: 'Modelo de amenazas', phaseCode: 'F1',
+        responsibleRole: 'SECURITY_CHAMPION',
+        raci: { accountable: 'DEVSECOPS_LEAD', responsible: ['SECURE_DEVELOPER'], consulted: ['SECURITY_CHAMPION'], informed: [] },
+      },
+    ],
+  };
+  const pm = dir.members[0];
+  const arch = dir.members[1];
+  const dev = dir.candidates[0];
+  const pmDraft = suggestMimcpConfigForPerson(pm, dir, createInitialTeamDraft(pm));
+  const archDraft = suggestMimcpConfigForPerson(arch, dir, createInitialTeamDraft(arch));
+  const devDraft = suggestMimcpConfigForPerson(dev, dir, { ...createInitialTeamDraft(dev), assignedRoles: ['PU-06'] });
+  const covered = validateTeamConfiguration(dir, [pm, arch, dev], {
+    [pm.id]: pmDraft,
+    [arch.id]: archDraft,
+    [dev.id]: devDraft,
+  }, [
+    { channel: 'EMAIL', recipient: 'nuevo@ejemplo.invalid', intendedProfile: 'PU-07', functionalTitle: 'QA', notes: '' },
+  ]);
+  assert.equal(covered.errors.length, 0);
+  assert.equal(covered.coverageStatus, 'COVERED');
+
+  const pending = validateTeamConfiguration(dir, [pm], { [pm.id]: pmDraft }, [
+    { channel: 'EMAIL', recipient: 'qa@ejemplo.invalid', intendedProfile: 'PU-07', functionalTitle: '', notes: '' },
+  ]);
+  assert.equal(pending.coverageStatus, 'PENDING_COVERAGE');
+  assert.ok(pending.pendingMandatoryResponsibilities.length > 0);
+
+  const payload = serializeTeamDraftPayload(dir, [pm, arch, dev], {
+    [pm.id]: pmDraft, [arch.id]: archDraft, [dev.id]: devDraft,
+  }, [
+    { channel: 'GITHUB', recipient: '@dev-externo', intendedProfile: 'PU-06', functionalTitle: '', notes: '' },
+  ]);
+  const hydrated = hydrateTeamFromRevision(dir, {
+    id: 'rev-1', projectId: 'p1', snapshotId: 's1', planningRevisionId: null, baseVersion: 0, version: null,
+    config: {
+      assignments: payload.assignments,
+      invitations: payload.invitations,
+      coverage: {
+        evaluationStatus: 'EVALUATED', pendingMandatoryResponsibilities: [], pendingDeliverables: [],
+        coveredActivitiesCount: 1, totalActivitiesCount: 1,
+      },
+    },
+    contentHash: 'a'.repeat(64), actorId: 'u-pm', updatedAt: new Date().toISOString(),
+  });
+  assert.deepEqual(hydrated.selectedIds, [dev.id]);
+  assert.equal(hydrated.invitations.length, 1);
 });

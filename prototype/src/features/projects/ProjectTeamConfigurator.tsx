@@ -1,13 +1,21 @@
 import { useId, useState } from 'react';
-import { AlertCircle, AlertTriangle, CheckCircle2, Plus, RotateCcw, Sparkles, X } from 'lucide-react';
+import {
+  AlertCircle, AlertTriangle, BookmarkCheck, CheckCircle2, Mail, Plus, RotateCcw, Sparkles, X,
+} from 'lucide-react';
+import { AdminModal } from '../../components/common/AdminModal';
 import { CANONICAL_ROLES } from '../../types/auth';
 import type { CanonicalRoleId } from '../../types/auth';
 import type { RaciRoleType } from '../../types/methodology';
-import type { TeamDirectoryData, TeamDirectoryPerson } from '../../types/teamDirectory';
+import type {
+  PersistedTeamInvitation,
+  TeamDirectoryData,
+  TeamDirectoryPerson,
+} from '../../types/teamDirectory';
 import {
   PROJECT_ASSIGNABLE_ROLES,
   RACI_LABELS,
   createInitialTeamDraft,
+  isProjectManagerPerson,
   suggestMimcpConfigForPerson,
   validateTeamConfiguration,
 } from './teamRoleConfig';
@@ -17,43 +25,119 @@ interface ConfiguratorProps {
   directory: TeamDirectoryData;
   participants: TeamDirectoryPerson[];
   drafts: Record<string, TeamRoleDraft>;
+  invitations: PersistedTeamInvitation[];
   dirty: boolean;
+  busy?: boolean;
+  actionError?: string;
+  actionNotice?: string;
   onChangeDraft: (userId: string, next: TeamRoleDraft) => void;
+  onChangeInvitations: (next: PersistedTeamInvitation[]) => void;
+  onSaveDraft?: () => void;
+  onConfirmTeam?: () => Promise<boolean>;
   onDiscard: () => void;
 }
 
 const raciOptions: RaciRoleType[] = ['RESPONSIBLE', 'ACCOUNTABLE', 'CONSULTED', 'INFORMED'];
 
 export function ProjectTeamConfigurator({
-  directory, participants, drafts, dirty, onChangeDraft, onDiscard,
+  directory, participants, drafts, invitations, dirty, busy = false,
+  actionError, actionNotice, onChangeDraft, onChangeInvitations, onSaveDraft, onConfirmTeam, onDiscard,
 }: ConfiguratorProps) {
   const deliverables = directory.deliverables ?? [];
   const activities = directory.activities ?? [];
   const hasMethodology = Boolean(directory.methodology || directory.responsibilities.length || deliverables.length);
-  const validation = validateTeamConfiguration(directory, participants, drafts);
+  const validation = validateTeamConfiguration(directory, participants, drafts, invitations);
+  const teamConfig = directory.teamConfig;
+  const revalidation = teamConfig?.revalidation;
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const canSave = Boolean(
+    teamConfig !== undefined && teamConfig !== null && onSaveDraft
+    && (dirty || (revalidation?.required && !teamConfig.draft))
+    && validation.errors.length === 0 && !busy,
+  );
+  const canConfirm = Boolean(
+    teamConfig?.draft && !dirty && !busy && validation.errors.length === 0 && onConfirmTeam,
+  );
+
+  const coverageBadge = validation.coverageStatus === 'NOT_EVALUABLE_NO_METHODOLOGY'
+    ? { label: 'Cobertura: No evaluable (sin metodología)', tone: 'bg-gray-100 text-gray-800' }
+    : validation.coverageStatus === 'PENDING_COVERAGE'
+      ? { label: 'Cobertura: Pendiente', tone: 'bg-amber-100 text-amber-900' }
+      : { label: 'Cobertura: Completa', tone: 'bg-emerald-100 text-emerald-900' };
+
+  const statusBadge = revalidation?.required
+    ? { label: 'Revalidación requerida', tone: 'bg-amber-100 text-amber-900' }
+    : teamConfig?.draft
+      ? { label: 'Borrador guardado', tone: 'bg-indigo-100 text-indigo-900' }
+      : teamConfig?.confirmed
+        ? { label: `Equipo confirmado · Versión ${teamConfig.confirmed.version}`, tone: 'bg-emerald-100 text-emerald-900' }
+        : null;
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-indigo-100 bg-indigo-50/70 p-3 text-xs text-indigo-950">
         <div className="space-y-1">
-          <p className="font-semibold">
-            {directory.methodology
-              ? `Metodología vigente: ${directory.methodology.code} · Versión ${directory.methodology.version}`
-              : 'Sin metodología confirmada'}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-semibold">
+              {directory.methodology
+                ? `Metodología vigente: ${directory.methodology.code} · Versión ${directory.methodology.version}`
+                : 'Sin metodología confirmada'}
+            </p>
+            {statusBadge && (
+              <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusBadge.tone}`}>
+                {statusBadge.label}
+              </span>
+            )}
+          </div>
           <p className="text-indigo-900">
             {hasMethodology
-              ? 'Configuración temporal en memoria. No persiste asignaciones, no envía invitaciones y no concede perfiles globales automáticamente.'
-              : 'Puedes configurar roles (PU-01..PU-07) y funciones sin metodología; las sugerencias MIMCP, actividades y RACI aparecerán al confirmar el Paso 3.'}
+              ? 'Guarda el borrador del equipo y confirma el Paso 2 cuando esté listo. No concede perfiles globales ni envía invitaciones reales.'
+              : 'Puedes configurar roles (PU-01..PU-07), funciones e invitaciones sin metodología; al confirmar el Paso 3 deberás revalidar la cobertura.'}
           </p>
         </div>
-        {dirty && (
-          <button type="button" onClick={onDiscard}
-            className="inline-flex items-center gap-1.5 rounded-md border border-indigo-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-50">
-            <RotateCcw aria-hidden="true" className="size-3.5" /> Descartar cambios
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {dirty && (
+            <button type="button" disabled={busy} onClick={onDiscard}
+              className="inline-flex items-center gap-1.5 rounded-md border border-indigo-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-50 disabled:opacity-50">
+              <RotateCcw aria-hidden="true" className="size-3.5" /> Descartar cambios
+            </button>
+          )}
+          {teamConfig && onSaveDraft && (
+            <button type="button" disabled={!canSave} onClick={onSaveDraft}
+              className="inline-flex items-center gap-1.5 rounded-md border border-indigo-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-50 disabled:opacity-50">
+              <BookmarkCheck aria-hidden="true" className="size-3.5" /> Guardar borrador
+            </button>
+          )}
+          {teamConfig && onConfirmTeam && (
+            <button type="button" disabled={!canConfirm} onClick={() => setConfirmOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
+              <CheckCircle2 aria-hidden="true" className="size-3.5" /> Confirmar equipo
+            </button>
+          )}
+        </div>
       </div>
+
+      {actionError && (
+        <p role="alert" className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-900">
+          <AlertCircle aria-hidden="true" className="size-4 shrink-0" />
+          <span>{actionError}</span>
+        </p>
+      )}
+      {actionNotice && (
+        <p role="status" className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+          <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+          <span>{actionNotice}</span>
+        </p>
+      )}
+      {revalidation?.required && (
+        <div role="alert" className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+          <p className="font-semibold">Revalidación requerida del equipo antes de completar el Paso 2</p>
+          <ul className="list-disc pl-4">
+            {revalidation.reasons.map(reason => <li key={reason}>{reason}</li>)}
+          </ul>
+        </div>
+      )}
 
       <section aria-label="Validación y cobertura del equipo" className="space-y-3 rounded-lg border border-gray-200 bg-gray-50/70 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -61,6 +145,9 @@ export function ProjectTeamConfigurator({
           <div className="flex flex-wrap gap-2 text-xs font-semibold">
             <span className="rounded-full bg-white px-2.5 py-0.5 text-gray-800 ring-1 ring-gray-200">
               Participantes: {participants.length}
+            </span>
+            <span className={`rounded-full px-2.5 py-0.5 ${coverageBadge.tone}`}>
+              {coverageBadge.label}
             </span>
             <span className={`rounded-full px-2.5 py-0.5 ${validation.errors.length
               ? 'bg-red-100 text-red-900' : 'bg-emerald-100 text-emerald-900'}`}>
@@ -141,6 +228,13 @@ export function ProjectTeamConfigurator({
         )}
       </section>
 
+      {teamConfig && (
+        <InvitationDraftPanel
+          invitations={invitations}
+          onChange={onChangeInvitations}
+        />
+      )}
+
       {participants.length === 0 ? (
         <p role="status" className="rounded-lg border border-dashed border-gray-200 bg-gray-50 p-5 text-sm text-gray-700">
           Selecciona candidatos en la pestaña «Candidatos» o revisa los integrantes actuales para configurar roles y responsabilidades.
@@ -158,7 +252,133 @@ export function ProjectTeamConfigurator({
           ))}
         </ul>
       )}
+
+      {confirmOpen && onConfirmTeam && (
+        <AdminModal open onClose={() => !busy && setConfirmOpen(false)} title="Confirmar equipo">
+          <div className="space-y-3 text-sm text-gray-700">
+            <p>
+              Se confirmará la versión del Paso 2 para <strong>{directory.project.code}</strong> con{' '}
+              <strong>{participants.length}</strong> participantes y{' '}
+              <strong>{invitations.length}</strong> invitaciones pendientes nuevas (sin envío externo ni concesión de perfiles globales).
+            </p>
+            {validation.coverageStatus === 'PENDING_COVERAGE' && (
+              <p className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-950">
+                Hay responsabilidades o entregables RACI pendientes de cobertura activa. Quedarán registrados en el resumen de la versión.
+              </p>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" disabled={busy} onClick={() => setConfirmOpen(false)}
+                className="rounded-md border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50">
+                Cancelar
+              </button>
+              <button type="button" disabled={busy} onClick={async () => {
+                if (await onConfirmTeam()) setConfirmOpen(false);
+              }}
+                className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
+                Confirmar versión
+              </button>
+            </div>
+          </div>
+        </AdminModal>
+      )}
     </div>
+  );
+}
+
+function InvitationDraftPanel({
+  invitations, onChange,
+}: {
+  invitations: PersistedTeamInvitation[];
+  onChange: (next: PersistedTeamInvitation[]) => void;
+}) {
+  const uid = useId();
+  const [channel, setChannel] = useState<'EMAIL' | 'GITHUB'>('EMAIL');
+  const [recipient, setRecipient] = useState('');
+  const [intendedProfile, setIntendedProfile] = useState<CanonicalRoleId>('PU-06');
+  const [functionalTitle, setFunctionalTitle] = useState('');
+  const [localError, setLocalError] = useState('');
+
+  function addInvitation() {
+    const clean = channel === 'EMAIL' ? recipient.trim().toLowerCase() : recipient.trim().replace(/^@/, '');
+    if (!clean) {
+      setLocalError('Indica el destinatario de la invitación.');
+      return;
+    }
+    if (invitations.some(item => item.channel === channel
+      && item.recipient.toLowerCase() === clean.toLowerCase()
+      && item.intendedProfile === intendedProfile)) {
+      setLocalError('Esa invitación ya está agregada en el borrador.');
+      return;
+    }
+    setLocalError('');
+    onChange([
+      ...invitations,
+      { channel, recipient: clean, intendedProfile, functionalTitle: functionalTitle.trim(), notes: '' },
+    ]);
+    setRecipient('');
+    setFunctionalTitle('');
+  }
+
+  return (
+    <section aria-label="Invitaciones pendientes por registrar" className="space-y-2.5 rounded-lg border border-gray-200 bg-white p-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-1.5 text-sm font-bold text-gray-900">
+          <Mail aria-hidden="true" className="size-4 text-amber-700" />
+          Invitaciones pendientes ({invitations.length})
+        </h3>
+        <span className="text-[11px] text-gray-600">Se guardan como PENDIENTES sin envío real ni permisos activos.</span>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-[8rem_1fr_11rem_1fr_auto]">
+        <div>
+          <label htmlFor={`${uid}-ch`} className="block text-[11px] font-semibold text-gray-700">Canal</label>
+          <select id={`${uid}-ch`} value={channel} onChange={event => setChannel(event.target.value as 'EMAIL' | 'GITHUB')}
+            className="mt-1 block min-h-8 w-full rounded-md border border-gray-300 bg-white px-2 text-xs">
+            <option value="EMAIL">Correo</option>
+            <option value="GITHUB">GitHub</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor={`${uid}-rec`} className="block text-[11px] font-semibold text-gray-700">
+            {channel === 'EMAIL' ? 'Correo institucional' : 'Usuario de GitHub'}
+          </label>
+          <input id={`${uid}-rec`} type="text" value={recipient} onChange={event => setRecipient(event.target.value)}
+            placeholder={channel === 'EMAIL' ? 'persona@ejemplo.invalid' : 'usuario-github'}
+            className="mt-1 block min-h-8 w-full rounded-md border border-gray-300 px-2 text-xs" />
+        </div>
+        <div>
+          <label htmlFor={`${uid}-prof`} className="block text-[11px] font-semibold text-gray-700">Perfil previsto</label>
+          <select id={`${uid}-prof`} value={intendedProfile} onChange={event => setIntendedProfile(event.target.value as CanonicalRoleId)}
+            className="mt-1 block min-h-8 w-full rounded-md border border-gray-300 bg-white px-2 text-xs">
+            {PROJECT_ASSIGNABLE_ROLES.map(code => <option key={code} value={code}>{code} · {CANONICAL_ROLES[code].label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor={`${uid}-note`} className="block text-[11px] font-semibold text-gray-700">Función prevista</label>
+          <input id={`${uid}-note`} type="text" value={functionalTitle} onChange={event => setFunctionalTitle(event.target.value)}
+            placeholder="Opcional" className="mt-1 block min-h-8 w-full rounded-md border border-gray-300 px-2 text-xs" />
+        </div>
+        <div className="flex items-end">
+          <button type="button" onClick={addInvitation}
+            className="inline-flex min-h-8 items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100">
+            <Plus aria-hidden="true" className="size-3.5" /> Añadir invitación
+          </button>
+        </div>
+      </div>
+      {localError && <p role="alert" className="text-xs font-medium text-red-800">{localError}</p>}
+      {invitations.length > 0 && (
+        <ul className="flex flex-wrap gap-2">
+          {invitations.map(item => (
+            <li key={`${item.channel}:${item.recipient}:${item.intendedProfile}`}
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-950">
+              <span>{item.channel === 'EMAIL' ? 'Correo' : 'GitHub'}: {item.recipient} · {item.intendedProfile}</span>
+              <button type="button" aria-label={`Quitar invitación ${item.recipient}`}
+                onClick={() => onChange(invitations.filter(other => other !== item))}
+                className="rounded-full p-0.5 hover:bg-amber-200"><X aria-hidden="true" className="size-3" /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -175,21 +395,30 @@ function ParticipantRoleCard({
   const activities = directory.activities ?? [];
   const hasSnapshot = directory.responsibilities.length > 0 || deliverables.length > 0;
   const isMember = person.projectAssigned || person.roles.length > 0;
+  const isManager = isProjectManagerPerson(person, directory);
   const [extraRole, setExtraRole] = useState<CanonicalRoleId>('PU-06');
+  const [duplicateNotice, setDuplicateNotice] = useState('');
   const [selectedDeliverable, setSelectedDeliverable] = useState(deliverables[0]?.code ?? '');
   const [selectedRaci, setSelectedRaci] = useState<RaciRoleType>('RESPONSIBLE');
 
   function setPrimaryRole(value: string) {
-    const rest = draft.assignedRoles.slice(1);
+    setDuplicateNotice('');
+    const rest = draft.assignedRoles.slice(1).filter(code => code !== value);
     const nextRoles = value ? [value as CanonicalRoleId, ...rest] : rest;
     onChange({ ...draft, assignedRoles: nextRoles });
   }
 
   function addExtraRole() {
+    if (draft.assignedRoles.includes(extraRole)) {
+      setDuplicateNotice(`El rol ${extraRole} ya está asignado a ${person.name}.`);
+      return;
+    }
+    setDuplicateNotice('');
     onChange({ ...draft, assignedRoles: [...draft.assignedRoles, extraRole] });
   }
 
   function removeRoleAt(index: number) {
+    setDuplicateNotice('');
     onChange({ ...draft, assignedRoles: draft.assignedRoles.filter((_, idx) => idx !== index) });
   }
 
@@ -242,6 +471,11 @@ function ParticipantRoleCard({
               ? 'bg-gray-100 text-gray-800' : 'bg-indigo-50 text-indigo-900'}`}>
               {isMember ? 'Integrante actual' : 'Candidato seleccionado'}
             </span>
+            {isManager && (
+              <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-900">
+                Responsable PU-09
+              </span>
+            )}
           </div>
           <p className="text-xs text-gray-700">
             <strong>Perfiles efectivos</strong> · {person.profiles.map(code => `${code} ${CANONICAL_ROLES[code]?.label ?? code}`).join(' · ') || 'Sin perfil activo'}
@@ -267,7 +501,7 @@ function ParticipantRoleCard({
           </label>
           <select id={`${uid}-role`} value={draft.assignedRoles[0] ?? ''} onChange={event => setPrimaryRole(event.target.value)}
             className="mt-1 block min-h-9 w-full rounded-lg border border-gray-300 bg-white px-2.5 text-xs text-gray-900">
-            <option value="">Seleccionar rol (PU-01..PU-07)</option>
+            <option value="">{isManager ? 'Rol operativo opcional (cubre PU-09)' : 'Seleccionar rol (PU-01..PU-07)'}</option>
             {PROJECT_ASSIGNABLE_ROLES.map(code => (
               <option key={code} value={code}>
                 {code} · {CANONICAL_ROLES[code].label} {person.profiles.includes(code) ? '(perfil activo)' : '(sin perfil efectivo)'}
@@ -314,6 +548,7 @@ function ParticipantRoleCard({
             ))}
           </ul>
         )}
+        {duplicateNotice && <p className="w-full text-[11px] font-medium text-amber-900">{duplicateNotice}</p>}
       </div>
 
       {directory.responsibilities.length > 0 ? (

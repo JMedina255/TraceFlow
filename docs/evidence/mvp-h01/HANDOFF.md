@@ -1066,6 +1066,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-b4.2), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B42` y `-Accion Certificar -Perfil B42 -Plan` (con `-Autorizado` en `traceflow_cert`).
 - **APTO PARA REVISIÓN VISUAL.** H02-B4.3 queda pendiente de aprobación.
 
+## 39. H02-B4.3 — Persistencia y confirmación del equipo (2026-12-01)
+
+- Migración incremental reversible `202612010002_mimcp_team_versions.sql` (`traceflow.project_team_revision`), persistencia/recuperación del borrador (`PATCH /setup/progress` `{ teamDraft }`) y confirmación transaccional (`PUT /setup/step-2` `{ teamConfirmation }`) con conciliación de roles activos e invitaciones H01 `PENDING` sin envío externo ni escalamiento.
+- Bloqueo de bypass en rutas históricas, control de concurrencia, rollback ante fallo de auditoría y revalidación de Paso 2 al cambiar metodología, planificación o permisos; soporte completo sin metodología (`NOT_EVALUABLE_NO_METHODOLOGY`).
+- Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-b4.3), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B43` y `-Accion Certificar -Perfil B43 -Plan` (con `-Autorizado` en `traceflow_cert`).
+- **APTO PARA H02-B5.** H02-B5 queda pendiente de autorización.
+
 
 
 

@@ -298,6 +298,16 @@ export class ProjectsController {
     @Body() dto: SaveStep2TeamDto,
     @CurrentUser() user: AuthenticatedUser
   ) {
+    if (dto.teamConfirmation) {
+      if (dto.members?.length) {
+        throw new BadRequestException('Confirma el equipo indicando únicamente la revisión del borrador.');
+      }
+      const data = await this.planningService.confirmTeamConfiguration(id, dto.teamConfirmation, user);
+      return {
+        message: data.wasIdempotent ? 'Confirmación de equipo sin cambios (idempotente)' : 'Equipo del proyecto confirmado',
+        data,
+      };
+    }
     const data = await this.planningService.saveStep2Team(id, dto, user);
     return {
       message: 'Paso 2 completado: Integrantes y roles del equipo configurados (DA-06)',
@@ -335,6 +345,13 @@ export class ProjectsController {
     @Body() dto: SaveDraftProgressDto,
     @CurrentUser() user: AuthenticatedUser
   ) {
+    if (dto.teamDraft) {
+      if (dto.wizardStep !== undefined || dto.draftPayload !== undefined || dto.planningDraft !== undefined) {
+        throw new BadRequestException('Guarda el borrador del equipo por separado del avance del asistente.');
+      }
+      const data = await this.planningService.saveTeamDraftProgress(id, dto.teamDraft, user);
+      return { message: 'Borrador del equipo guardado', data };
+    }
     if (dto.planningDraft) {
       if (dto.wizardStep !== undefined || dto.draftPayload !== undefined) {
         throw new BadRequestException('Guarda el borrador de planificación por separado del avance del asistente.');

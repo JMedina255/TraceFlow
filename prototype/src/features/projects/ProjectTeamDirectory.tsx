@@ -5,10 +5,21 @@ import { confirmPendingEditExit, PendingEditContext } from '../../components/lay
 import { projectsApi, TraceFlowApiError } from '../../services/api/apiClient';
 import { CANONICAL_ROLES } from '../../types/auth';
 import type { CanonicalRoleId } from '../../types/auth';
-import type { TeamDirectoryData, TeamDirectoryPerson, TeamResponsibility } from '../../types/teamDirectory';
+import type {
+  PersistedTeamInvitation,
+  TeamDirectoryData,
+  TeamDirectoryPerson,
+  TeamResponsibility,
+} from '../../types/teamDirectory';
 import { ProjectTeamConfigurator } from './ProjectTeamConfigurator';
 import { ProjectWizardSteps } from './ProjectWizardSteps';
-import { createInitialTeamDraft, hasTeamDraftChanges, validateTeamConfiguration } from './teamRoleConfig';
+import {
+  createInitialTeamDraft,
+  hasTeamDraftChanges,
+  hydrateTeamFromRevision,
+  serializeTeamDraftPayload,
+  validateTeamConfiguration,
+} from './teamRoleConfig';
 import type { TeamRoleDraft } from './teamRoleConfig';
 
 type LoadState = { kind: 'loading' | 'denied' | 'error' } | { kind: 'ready'; directory: TeamDirectoryData };
@@ -28,11 +39,13 @@ const button = 'rounded-lg border border-indigo-200 px-3 py-2 text-sm font-semib
 const normalize = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es').trim();
 const profileLabel = (role: CanonicalRoleId) => CANONICAL_ROLES[role]?.label ?? role;
 
-export function ProjectTeamDirectory({ projectId, wizard = false, onDirtyChange }: {
-  projectId: string; wizard?: boolean; onDirtyChange?: (dirty: boolean) => void;
+export function ProjectTeamDirectory({ projectId, wizard = false, onDirtyChange, onTeamUpdated }: {
+  projectId: string; wizard?: boolean; onDirtyChange?: (dirty: boolean) => void; onTeamUpdated?: () => void;
 }) {
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [tab, setTab] = useState<Tab>('candidates');
+  const [actionNotice, setActionNotice] = useState('');
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -74,7 +87,27 @@ export function ProjectTeamDirectory({ projectId, wizard = false, onDirtyChange 
         <p>No se pudo cargar el directorio de integrantes.</p>
         <button type="button" className={button} onClick={() => { setState({ kind: 'loading' }); setAttempt(value => value + 1); }}>Reintentar</button>
       </div>}
-      {state.kind === 'ready' && <DirectoryContents directory={state.directory} onDirtyChange={onDirtyChange} />}
+      {state.kind === 'ready' && (
+        <DirectoryContents
+          key={state.directory.teamConfig?.draft
+            ? `draft:${state.directory.teamConfig.draft.id}`
+            : state.directory.teamConfig?.confirmed
+              ? `confirmed:${state.directory.teamConfig.confirmed.id}:v${state.directory.teamConfig.confirmed.version}`
+              : 'base'}
+          directory={state.directory}
+          tab={tab}
+          onChangeTab={setTab}
+          actionNotice={actionNotice}
+          onNotice={setActionNotice}
+          onDirtyChange={onDirtyChange}
+          onDirectoryChange={directory => setState({ kind: 'ready', directory })}
+          onRefreshDirectory={async () => {
+            const { data } = await projectsApi.getTeamDirectory(projectId);
+            setState({ kind: 'ready', directory: data });
+            onTeamUpdated?.();
+          }}
+        />
+      )}
       {wizard && (project || state.kind === 'error') && (
         <div className="flex justify-end">
           <Link to={`/projects/${encodeURIComponent(project?.code ?? projectId)}/setup`}
@@ -87,23 +120,42 @@ export function ProjectTeamDirectory({ projectId, wizard = false, onDirtyChange 
   );
 }
 
-function DirectoryContents({ directory, onDirtyChange }: {
-  directory: TeamDirectoryData; onDirtyChange?: (dirty: boolean) => void;
+function DirectoryContents({ directory, tab, onChangeTab, actionNotice, onNotice, onDirtyChange, onDirectoryChange, onRefreshDirectory }: {
+  directory: TeamDirectoryData;
+  tab: Tab;
+  onChangeTab: (next: Tab) => void;
+  actionNotice: string;
+  onNotice: (message: string) => void;
+  onDirtyChange?: (dirty: boolean) => void;
+  onDirectoryChange: (next: TeamDirectoryData) => void;
+  onRefreshDirectory: () => Promise<void>;
 }) {
   const profileSelectId = useId();
-  const [tab, setTab] = useState<Tab>('candidates');
+  const initialRevision = directory.teamConfig?.draft ?? directory.teamConfig?.confirmed ?? null;
+  const hydrated = useMemo(() => hydrateTeamFromRevision(directory, initialRevision), [directory, initialRevision]);
   const [search, setSearch] = useState('');
   const [profile, setProfile] = useState('');
-  const [selected, setSelected] = useState<string[]>([]);
-  const [drafts, setDrafts] = useState<Record<string, TeamRoleDraft>>({});
-  const baselines = useMemo(
-    () => Object.fromEntries(directory.members.map(member => [member.id, createInitialTeamDraft(member)])),
-    [directory.members],
-  );
+  const [selected, setSelected] = useState<string[]>(hydrated.selectedIds);
+  const [drafts, setDrafts] = useState<Record<string, TeamRoleDraft>>(hydrated.drafts);
+  const [draftInvitations, setDraftInvitations] = useState<PersistedTeamInvitation[]>(hydrated.invitations);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const setTab = onChangeTab;
+  const setActionNotice = onNotice;
+  const baselines = useMemo(() => {
+    const map: Record<string, TeamRoleDraft> = {};
+    for (const member of directory.members) {
+      map[member.id] = hydrated.drafts[member.id] ?? createInitialTeamDraft(member);
+    }
+    for (const id of hydrated.selectedIds) {
+      if (hydrated.drafts[id]) map[id] = hydrated.drafts[id];
+    }
+    return map;
+  }, [directory.members, hydrated]);
   const shortlist = directory.candidates.filter(person => selected.includes(person.id));
   const participants = [...directory.members, ...shortlist];
-  const dirty = hasTeamDraftChanges(participants, drafts, baselines);
-  const validation = validateTeamConfiguration(directory, participants, drafts);
+  const dirty = hasTeamDraftChanges(participants, drafts, baselines, draftInvitations, hydrated.invitations);
+  const validation = validateTeamConfiguration(directory, participants, drafts, draftInvitations);
 
   const pendingEdit = useContext(PendingEditContext);
   const blocker = useBlocker(() => pendingEdit?.hasPending() ?? dirty);
@@ -142,6 +194,8 @@ function DirectoryContents({ directory, onDirtyChange }: {
   const visibleInvitations = directory.invitations.filter(item => (!profile || item.intendedProfile === profile)
     && matches(item.recipient, item.channel === 'EMAIL' ? 'Correo' : 'GitHub'));
   function toggle(id: string) {
+    setActionError('');
+    setActionNotice('');
     setSelected(current => {
       if (current.includes(id)) {
         setDrafts(prev => {
@@ -156,18 +210,67 @@ function DirectoryContents({ directory, onDirtyChange }: {
     });
   }
   function updateDraft(userId: string, next: TeamRoleDraft) {
+    setActionError('');
+    setActionNotice('');
     setDrafts(current => ({ ...current, [userId]: next }));
+  }
+  function updateInvitations(next: PersistedTeamInvitation[]) {
+    setActionError('');
+    setActionNotice('');
+    setDraftInvitations(next);
   }
   function discardDraftChanges() {
     if (!dirty || !confirmPendingEditExit('¿Descartar los cambios temporales de roles y responsabilidades?')) return;
-    setDrafts({});
+    setActionError('');
+    setActionNotice('');
+    setSelected(hydrated.selectedIds);
+    setDrafts(hydrated.drafts);
+    setDraftInvitations(hydrated.invitations);
+  }
+  async function handleSaveDraft() {
+    if (busy) return;
+    setBusy(true);
+    setActionError('');
+    setActionNotice('');
+    try {
+      const payload = serializeTeamDraftPayload(directory, participants, drafts, draftInvitations);
+      const { data } = await projectsApi.saveTeamDraft(directory.project.id, payload);
+      onDirectoryChange({ ...directory, teamConfig: data.teamConfig });
+      setActionNotice('Borrador del equipo guardado.');
+    } catch (issue) {
+      setActionError(issue instanceof TraceFlowApiError ? issue.message : 'No fue posible guardar el borrador del equipo.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function handleConfirmTeam(): Promise<boolean> {
+    const draft = directory.teamConfig?.draft;
+    if (!draft || busy) return false;
+    setBusy(true);
+    setActionError('');
+    setActionNotice('');
+    try {
+      await projectsApi.confirmTeamConfiguration(directory.project.id, {
+        snapshotId: directory.teamConfig?.snapshotId ?? directory.methodology?.snapshotId ?? null,
+        planningRevisionId: directory.teamConfig?.planningRevisionId ?? null,
+        draftRevision: draft.id,
+      });
+      await onRefreshDirectory();
+      setActionNotice('Equipo del proyecto confirmado y Paso 2 completado.');
+      return true;
+    } catch (issue) {
+      setActionError(issue instanceof TraceFlowApiError ? issue.message : 'No fue posible confirmar el equipo.');
+      return false;
+    } finally {
+      setBusy(false);
+    }
   }
   const hasResults = tab === 'invitations' ? visibleInvitations.length > 0 : visiblePeople.length > 0;
   return (
     <section aria-label="Directorio de integrantes" className="rounded-xl border border-gray-200 bg-white shadow-sm">
       <div className="border-b border-gray-200 px-5 py-4">
         <h2 className="text-base font-bold text-gray-950">Directorio de integrantes</h2>
-        <p className="mt-1 text-sm text-gray-600">Consulta el equipo, prepara candidatos y configura roles temporales en memoria.</p>
+        <p className="mt-1 text-sm text-gray-600">Consulta el equipo, prepara candidatos y configura roles del proyecto.</p>
       </div>
       <div className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
         <div className="min-w-0 space-y-4">
@@ -181,7 +284,9 @@ function DirectoryContents({ directory, onDirtyChange }: {
           </nav>
           {tab === 'configure' ? (
             <ProjectTeamConfigurator directory={directory} participants={participants} drafts={drafts}
-              dirty={dirty} onChangeDraft={updateDraft} onDiscard={discardDraftChanges} />
+              invitations={draftInvitations} dirty={dirty} busy={busy} actionError={actionError} actionNotice={actionNotice}
+              onChangeDraft={updateDraft} onChangeInvitations={updateInvitations}
+              onSaveDraft={handleSaveDraft} onConfirmTeam={handleConfirmTeam} onDiscard={discardDraftChanges} />
           ) : <>
             <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
               <label className="block text-xs font-semibold text-gray-700">Buscar

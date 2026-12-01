@@ -177,3 +177,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - [Capturas sintéticas](docs/evidence/mvp-h02/h02-b4.2) de sugerencias RACI, validación SoD/pendientes y equipo sin metodología.
 
 **APTO PARA REVISIÓN VISUAL.** H02-B4.3 queda pendiente de aprobación.
+
+## H02-B4.3 — Persistencia y confirmación del equipo (2026-12-01)
+
+- Migración incremental y reversible (`202612010002_mimcp_team_versions.sql` / rollback) para `traceflow.project_team_revision`, vinculada a `snapshot_id` y `planning_revision_id`, borrador único parcial, trigger inmutable para revisiones confirmadas y privilegios mínimos (`SELECT`, `INSERT`, `UPDATE`).
+- Borrador (`PATCH /projects/:id/setup/progress` `{ teamDraft }`), recuperación (`GET /setup` y `GET /team-directory`) y confirmación transaccional (`PUT /projects/:id/setup/step-2` `{ teamConfirmation }`) con auditoría SHA-256 (`PROJECT_TEAM_DRAFT_SAVED`, `PROJECT_TEAM_CONFIRMED`), idempotencia, bloqueo `FOR UPDATE`, conciliación de `project_team_role` + `user_project_assignment` e invitaciones H01 `PENDING` sin envío real ni concesión de perfiles.
+- Validador backend (`validate-team.ts`) para perfiles efectivos (`PU-01..PU-07`), responsabilidad `PU-09`, SoD, duplicidades, referencias, cobertura pendiente vs no evaluable sin metodología, bloqueo de bypass en rutas históricas y revalidación ante cambios de metodología, planificación o permisos.
+- ECO-02 `Validar -Perfil B43` (`4/4` y `8/8`) y `Certificar -Perfil B43 -Autorizado` (`4/4` en `traceflow_cert` PG 17 y Chromium), más `5` archivos / `83` pruebas focalizadas de backend, batería de frontend, lint y build aprobados.
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-b4.3) de borrador recuperado, confirmación Paso 2 y vista confirmada en ficha.
+
+**APTO PARA H02-B5.** H02-B4 queda certificado sin activar proyectos, sin push ni merge.

@@ -6,6 +6,7 @@ import { CreatePhaseDto } from './create-phase.dto.js';
 import { CreateMilestoneDto } from './create-milestone.dto.js';
 import { CreateDeliverableDto } from './create-deliverable.dto.js';
 import { ConfirmPlanningDto, SavePlanningDraftDto } from './planning-draft.dto.js';
+import { ConfirmTeamDto, SaveTeamDraftDto } from './team-draft.dto.js';
 
 export class SaveDraftProgressDto {
   @IsOptional()
@@ -23,13 +24,26 @@ export class SaveDraftProgressDto {
   @ValidateNested()
   @Type(() => SavePlanningDraftDto)
   planningDraft?: SavePlanningDraftDto;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => SaveTeamDraftDto)
+  teamDraft?: SaveTeamDraftDto;
 }
 
 export class SaveStep2TeamDto {
+  @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => AssignTeamRoleDto)
-  members!: AssignTeamRoleDto[];
+  members?: AssignTeamRoleDto[];
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ConfirmTeamDto)
+  teamConfirmation?: ConfirmTeamDto;
 }
 
 export class ConfirmMethodologySnapshotDto {

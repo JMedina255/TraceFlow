@@ -67,8 +67,12 @@ export class UsersRepository {
 
   private getRunner(client?: pg.PoolClient | null): { query: DatabaseService["query"] } { return (client || this.db) as unknown as { query: DatabaseService["query"] }; }
 
-  async findProjectDirectoryAccounts(organizationId: string, projectId: string): Promise<ProjectDirectoryAccount[]> {
-    const { rows } = await this.db.query<ProjectDirectoryAccount>(
+  async findProjectDirectoryAccounts(
+    organizationId: string,
+    projectId: string,
+    client?: pg.PoolClient | null,
+  ): Promise<ProjectDirectoryAccount[]> {
+    const { rows } = await this.getRunner(client).query<ProjectDirectoryAccount>(
       `SELECT u.id, u.code, u.full_name AS name, NULLIF(trim(u.position), '') AS position,
         ARRAY(SELECT r.code FROM traceflow.user_role_assignment a JOIN traceflow.app_role r ON r.id = a.role_id
               WHERE a.user_id = u.id AND a.status = 'ACTIVE' ORDER BY r.id) AS profiles,
@@ -81,8 +85,12 @@ export class UsersRepository {
     return rows;
   }
 
-  async findPendingProjectInvitations(organizationId: string, projectId: string): Promise<PendingProjectInvitation[]> {
-    const { rows } = await this.db.query<PendingProjectInvitation>(
+  async findPendingProjectInvitations(
+    organizationId: string,
+    projectId: string,
+    client?: pg.PoolClient | null,
+  ): Promise<PendingProjectInvitation[]> {
+    const { rows } = await this.getRunner(client).query<PendingProjectInvitation>(
       `SELECT i.id, i.channel, CASE WHEN i.channel = 'EMAIL' THEN i.email ELSE i.github_username END AS recipient,
         r.code AS "intendedProfile", i.expires_at AS "expiresAt"
        FROM traceflow.user_invitation i JOIN traceflow.app_role r ON r.id = i.intended_role_id

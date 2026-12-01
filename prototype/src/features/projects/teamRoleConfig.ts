@@ -1,11 +1,15 @@
 import type { CanonicalRoleId } from '../../types/auth';
 import type { RaciRoleType } from '../../types/methodology';
 import type {
+  PersistedTeamAssignment,
+  PersistedTeamInvitation,
+  SaveTeamDraftInput,
   TeamDirectoryActivity,
   TeamDirectoryData,
   TeamDirectoryDeliverable,
   TeamDirectoryPerson,
   TeamResponsibility,
+  TeamRevision,
 } from '../../types/teamDirectory';
 
 export const PROJECT_ASSIGNABLE_ROLES: CanonicalRoleId[] = [
@@ -37,7 +41,7 @@ export interface TeamRoleDraft {
 export interface TeamDiagnostic {
   id: string;
   severity: 'error' | 'warning';
-  category: 'eligibility' | 'duplicity' | 'sod' | 'coverage' | 'raci';
+  category: 'eligibility' | 'duplicity' | 'sod' | 'coverage' | 'raci' | 'invitation';
   userId?: string;
   message: string;
 }
@@ -52,10 +56,13 @@ export interface DeliverableCoverageRow {
   duplicateAccountable: boolean;
 }
 
+export type CoverageEvaluationStatus = 'NOT_EVALUABLE_NO_METHODOLOGY' | 'PENDING_COVERAGE' | 'COVERED';
+
 export interface TeamValidationSummary {
   diagnostics: TeamDiagnostic[];
   errors: TeamDiagnostic[];
   warnings: TeamDiagnostic[];
+  coverageStatus: CoverageEvaluationStatus;
   pendingMandatoryResponsibilities: TeamResponsibility[];
   pendingOptionalResponsibilities: TeamResponsibility[];
   coveredActivityCodes: string[];
@@ -65,9 +72,22 @@ export interface TeamValidationSummary {
 
 const REQUESTER_EVAL_CONFLICTS: CanonicalRoleId[] = ['PU-02', 'PU-03', 'PU-04'];
 const OPERATIONAL_SET = new Set<string>(PROJECT_ASSIGNABLE_ROLES);
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const GITHUB_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/;
 
 function uniqueStrings(values: string[]): string[] {
   return [...new Set(values.filter(Boolean))];
+}
+
+/**
+ * Determina si la persona corresponde al Jefe de Proyecto (PU-09) responsable vigente del proyecto.
+ */
+export function isProjectManagerPerson(person: TeamDirectoryPerson, directory: TeamDirectoryData): boolean {
+  return Boolean(
+    directory.project.managerId
+    && person.id === directory.project.managerId
+    && person.profiles.includes('PU-09'),
+  );
 }
 
 /**
@@ -89,6 +109,73 @@ export function createInitialTeamDraft(person: TeamDirectoryPerson): TeamRoleDra
   };
 }
 
+export function hydrateTeamFromRevision(
+  directory: TeamDirectoryData,
+  revision: TeamRevision | null | undefined,
+): {
+  selectedIds: string[];
+  drafts: Record<string, TeamRoleDraft>;
+  invitations: PersistedTeamInvitation[];
+} {
+  if (!revision) {
+    return { selectedIds: [], drafts: {}, invitations: [] };
+  }
+  const candidateIds = new Set(directory.candidates.map(item => item.id));
+  const selectedIds: string[] = [];
+  const drafts: Record<string, TeamRoleDraft> = {};
+  for (const item of revision.config.assignments) {
+    if (candidateIds.has(item.userId)) selectedIds.push(item.userId);
+    drafts[item.userId] = {
+      userId: item.userId,
+      assignedRoles: [...item.roleCodes],
+      functionalTitle: item.functionalTitle ?? '',
+      responsibilityIds: [...item.responsibilityIds],
+      customResponsibility: item.customResponsibility ?? '',
+      activityCodes: [...item.activityCodes],
+      deliverableLinks: item.deliverableLinks.map(link => ({ ...link })),
+    };
+  }
+  const invitations = revision.version === null
+    ? revision.config.invitations.map(item => ({ ...item }))
+    : [];
+  return { selectedIds, drafts, invitations };
+}
+
+export function serializeTeamDraftPayload(
+  directory: TeamDirectoryData,
+  participants: TeamDirectoryPerson[],
+  drafts: Record<string, TeamRoleDraft>,
+  invitations: PersistedTeamInvitation[],
+): SaveTeamDraftInput {
+  const assignments: PersistedTeamAssignment[] = [];
+  for (const person of participants) {
+    const draft = drafts[person.id] ?? createInitialTeamDraft(person);
+    const hasContent = draft.assignedRoles.length > 0
+      || draft.responsibilityIds.length > 0
+      || draft.deliverableLinks.length > 0
+      || draft.activityCodes.length > 0
+      || Boolean(draft.customResponsibility.trim());
+    if (!hasContent && isProjectManagerPerson(person, directory)) continue;
+    assignments.push({
+      userId: person.id,
+      roleCodes: [...draft.assignedRoles],
+      functionalTitle: draft.functionalTitle.trim(),
+      responsibilityIds: uniqueStrings(draft.responsibilityIds),
+      customResponsibility: draft.customResponsibility.trim(),
+      activityCodes: uniqueStrings(draft.activityCodes),
+      deliverableLinks: draft.deliverableLinks.map(item => ({ ...item })),
+    });
+  }
+  return {
+    snapshotId: directory.teamConfig?.snapshotId ?? directory.methodology?.snapshotId ?? null,
+    planningRevisionId: directory.teamConfig?.planningRevisionId ?? null,
+    baseVersion: directory.teamConfig?.confirmed?.version ?? 0,
+    expectedRevision: directory.teamConfig?.draft?.id ?? null,
+    assignments,
+    invitations: invitations.map(item => ({ ...item })),
+  };
+}
+
 /**
  * Compara si la configuración temporal en memoria difiere del estado base de la vista.
  */
@@ -96,7 +183,10 @@ export function hasTeamDraftChanges(
   participants: TeamDirectoryPerson[],
   drafts: Record<string, TeamRoleDraft>,
   baselines: Record<string, TeamRoleDraft>,
+  invitations: PersistedTeamInvitation[] = [],
+  baselineInvitations: PersistedTeamInvitation[] = [],
 ): boolean {
+  if (JSON.stringify(invitations) !== JSON.stringify(baselineInvitations)) return true;
   for (const person of participants) {
     const current = drafts[person.id] ?? createInitialTeamDraft(person);
     const baseline = baselines[person.id] ?? createInitialTeamDraft(person);
@@ -121,7 +211,7 @@ function suggestedRaciForDeliverable(
 
 /**
  * Propone responsabilidades, entregables RACI y actividades a partir del snapshot MIMCP vigente.
- * No escribe en servidor ni concede perfiles globales a la cuenta.
+ * Reconoce la responsabilidad PU-09 del responsable del proyecto sin conceder perfiles globales.
  */
 export function suggestMimcpConfigForPerson(
   person: TeamDirectoryPerson,
@@ -129,9 +219,10 @@ export function suggestMimcpConfigForPerson(
   currentDraft: TeamRoleDraft,
 ): TeamRoleDraft {
   const effectiveOperational = person.profiles.filter(code => OPERATIONAL_SET.has(code));
-  const referenceRoles = currentDraft.assignedRoles.length > 0
-    ? currentDraft.assignedRoles
-    : effectiveOperational;
+  const referenceRoles: CanonicalRoleId[] = [
+    ...(currentDraft.assignedRoles.length > 0 ? currentDraft.assignedRoles : effectiveOperational),
+    ...(isProjectManagerPerson(person, directory) ? (['PU-09'] as CanonicalRoleId[]) : []),
+  ];
   const matchingResponsibilities = directory.responsibilities.filter(item =>
     referenceRoles.includes(item.profile),
   );
@@ -166,6 +257,7 @@ export function suggestMimcpConfigForPerson(
 
 function validatePersonEligibilityAndSod(
   person: TeamDirectoryPerson,
+  directory: TeamDirectoryData,
   draft: TeamRoleDraft,
   diagnostics: TeamDiagnostic[],
 ): void {
@@ -210,7 +302,8 @@ function validatePersonEligibilityAndSod(
       message: `${person.name}: perfil administrativo global PU-08 incompatible con operación en proyectos (SoD).`,
     });
   }
-  const isManagerOnly = person.projectAssigned && person.profiles.length > 0 && person.profiles.every(code => code === 'PU-09');
+  const isManagerOnly = isProjectManagerPerson(person, directory)
+    || (person.projectAssigned && person.profiles.length > 0 && person.profiles.every(code => code === 'PU-09'));
   if (draft.assignedRoles.length === 0 && !isManagerOnly) {
     diagnostics.push({
       id: `elig-empty-${person.id}`, severity: 'warning', category: 'eligibility', userId: person.id,
@@ -240,14 +333,55 @@ function validatePersonEligibilityAndSod(
   }
 }
 
+function validateInvitations(
+  directory: TeamDirectoryData,
+  invitations: PersistedTeamInvitation[],
+  diagnostics: TeamDiagnostic[],
+): void {
+  const existingKeys = new Set(directory.invitations.map(item =>
+    `${item.channel}:${item.recipient.toLowerCase()}:${item.intendedProfile}`,
+  ));
+  const seenKeys = new Set<string>();
+  for (const inv of invitations) {
+    if (inv.intendedProfile === 'PU-08') {
+      diagnostics.push({
+        id: `inv-pu08-${inv.recipient}`, severity: 'error', category: 'invitation',
+        message: `Invitación a ${inv.recipient}: PU-08 está prohibido en invitaciones (MVP-H01).`,
+      });
+    } else if (!OPERATIONAL_SET.has(inv.intendedProfile)) {
+      diagnostics.push({
+        id: `inv-role-${inv.recipient}`, severity: 'error', category: 'invitation',
+        message: `Invitación a ${inv.recipient}: el perfil previsto debe estar entre PU-01 y PU-07.`,
+      });
+    }
+    const clean = inv.channel === 'EMAIL' ? inv.recipient.trim().toLowerCase() : inv.recipient.trim().replace(/^@/, '');
+    const valid = inv.channel === 'EMAIL' ? EMAIL_REGEX.test(clean) : GITHUB_REGEX.test(clean);
+    if (!valid) {
+      diagnostics.push({
+        id: `inv-fmt-${inv.recipient}`, severity: 'error', category: 'invitation',
+        message: `Invitación (${inv.channel}): destinatario «${inv.recipient}» con formato inválido.`,
+      });
+    }
+    const key = `${inv.channel}:${clean.toLowerCase()}:${inv.intendedProfile}`;
+    if (seenKeys.has(key) || existingKeys.has(key)) {
+      diagnostics.push({
+        id: `inv-dup-${key}`, severity: 'error', category: 'duplicity',
+        message: `Invitación duplicada para «${clean}» con perfil ${inv.intendedProfile}.`,
+      });
+    }
+    seenKeys.add(key);
+  }
+}
+
 /**
- * Valida elegibilidad de perfiles, duplicidades, segregación de funciones (SoD)
- * y cobertura de responsabilidades, actividades y matriz RACI.
+ * Valida elegibilidad de perfiles, duplicidades, segregación de funciones (SoD),
+ * invitaciones pendientes y cobertura evaluable vs no evaluable.
  */
 export function validateTeamConfiguration(
   directory: TeamDirectoryData,
   participants: TeamDirectoryPerson[],
   draftsByUserId: Record<string, TeamRoleDraft>,
+  invitations: PersistedTeamInvitation[] = [],
 ): TeamValidationSummary {
   const diagnostics: TeamDiagnostic[] = [];
   const responsibilitiesById = new Map(directory.responsibilities.map(item => [item.id, item]));
@@ -257,13 +391,21 @@ export function validateTeamConfiguration(
 
   for (const person of participants) {
     const draft = draftsByUserId[person.id] ?? createInitialTeamDraft(person);
-    validatePersonEligibilityAndSod(person, draft, diagnostics);
+    const isManager = isProjectManagerPerson(person, directory);
+    validatePersonEligibilityAndSod(person, directory, draft, diagnostics);
 
     for (const respId of uniqueStrings(draft.responsibilityIds)) {
       const resp = responsibilitiesById.get(respId);
       if (!resp) continue;
       responsibilityHolders.set(respId, [...(responsibilityHolders.get(respId) ?? []), person.name]);
-      if (draft.assignedRoles.length > 0 && !draft.assignedRoles.includes(resp.profile)) {
+      if (resp.profile === 'PU-09') {
+        if (!isManager) {
+          diagnostics.push({
+            id: `elig-pu09-${person.id}-${respId}`, severity: 'error', category: 'eligibility', userId: person.id,
+            message: `${person.name}: «${resp.name}» (PU-09) corresponde únicamente al Jefe de Proyecto responsable.`,
+          });
+        }
+      } else if (draft.assignedRoles.length > 0 && !draft.assignedRoles.includes(resp.profile)) {
         diagnostics.push({
           id: `cov-mismatch-${person.id}-${respId}`, severity: 'warning', category: 'coverage', userId: person.id,
           message: `${person.name}: «${resp.name}» sugiere ${resp.profile}, distinto del rol propuesto (${uniqueStrings(draft.assignedRoles).join(', ')}).`,
@@ -288,6 +430,8 @@ export function validateTeamConfiguration(
       ]);
     }
   }
+
+  validateInvitations(directory, invitations, diagnostics);
 
   const pendingMandatoryResponsibilities: TeamResponsibility[] = [];
   const pendingOptionalResponsibilities: TeamResponsibility[] = [];
@@ -339,10 +483,18 @@ export function validateTeamConfiguration(
   const coveredActivityCodes = allActivities.filter(item => coveredActivities.has(item.code)).map(item => item.code);
   const pendingActivityCodes = allActivities.filter(item => !coveredActivities.has(item.code)).map(item => item.code);
 
+  const hasMethodology = Boolean(directory.methodology || directory.responsibilities.length || deliverables.length);
+  const coverageStatus: CoverageEvaluationStatus = !hasMethodology
+    ? 'NOT_EVALUABLE_NO_METHODOLOGY'
+    : pendingMandatoryResponsibilities.length > 0 || deliverableCoverage.some(row => row.missingPrimary)
+      ? 'PENDING_COVERAGE'
+      : 'COVERED';
+
   return {
     diagnostics,
     errors: diagnostics.filter(item => item.severity === 'error'),
     warnings: diagnostics.filter(item => item.severity === 'warning'),
+    coverageStatus,
     pendingMandatoryResponsibilities,
     pendingOptionalResponsibilities,
     coveredActivityCodes,

@@ -4,7 +4,13 @@
  */
 
 import type { CanonicalRoleId } from '../../types/auth';
-import type { TeamDirectoryData } from '../../types/teamDirectory';
+import type {
+  ConfirmTeamInput,
+  SaveTeamDraftInput,
+  TeamConfigurationState,
+  TeamDirectoryData,
+  TeamDirectoryInvitation,
+} from '../../types/teamDirectory';
 import type { GeneratedProjectPlan, MethodologyCatalogRecord, MethodologyPreviewInput, ProjectMethodologySnapshot } from '../../types/methodology';
 
 export interface ApiErrorResponse {
@@ -165,6 +171,7 @@ export interface ProjectSetupData {
   milestones: unknown[];
   deliverables: unknown[];
   planning: import('../../types/methodology').PlanningState | null;
+  teamConfig?: TeamConfigurationState | null;
 }
 
 type PlanningReceipt = {
@@ -172,6 +179,19 @@ type PlanningReceipt = {
   setup?: ProjectSetupProgress | null;
   wasIdempotent: boolean;
 };
+
+export interface TeamDraftReceipt {
+  teamConfig: TeamConfigurationState;
+  wasIdempotent: boolean;
+}
+
+export interface TeamConfirmReceipt {
+  teamConfig: TeamConfigurationState;
+  team: ProjectSetupData['team'];
+  invitations: TeamDirectoryInvitation[];
+  setup?: ProjectSetupProgress | null;
+  wasIdempotent: boolean;
+}
 
 export const projectsApi = {
   getProjects: async (organizationId?: string) => {
@@ -239,6 +259,16 @@ export const projectsApi = {
   confirmPlanning: (id: string, snapshotId: string, draftRevision: string, signal?: AbortSignal) =>
     request<{ data: PlanningReceipt }>(`/projects/${encodeURIComponent(id)}/setup/step-3`, {
       method: 'PUT', body: JSON.stringify({ planningConfirmation: { snapshotId, draftRevision } }), signal,
+    }),
+
+  saveTeamDraft: (id: string, teamDraft: SaveTeamDraftInput, signal?: AbortSignal) =>
+    request<{ data: TeamDraftReceipt }>(`/projects/${encodeURIComponent(id)}/setup/progress`, {
+      method: 'PATCH', body: JSON.stringify({ teamDraft }), signal,
+    }),
+
+  confirmTeamConfiguration: (id: string, teamConfirmation: ConfirmTeamInput, signal?: AbortSignal) =>
+    request<{ data: TeamConfirmReceipt }>(`/projects/${encodeURIComponent(id)}/setup/step-2`, {
+      method: 'PUT', body: JSON.stringify({ teamConfirmation }), signal,
     }),
 };
 

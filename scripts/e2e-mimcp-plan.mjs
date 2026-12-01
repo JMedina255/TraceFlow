@@ -37,16 +37,17 @@ async function run() {
   const [projectCode, secondaryCode] = projectCodes;
   const teamDirectory = projectCode === 'PRJ-B41-DIRECTORIO';
   const teamRoles = projectCode === 'PRJ-B42-EQUIPO';
+  const teamConfirm = projectCode === 'PRJ-B43-EQUIPO';
   const planning = projectCode === 'PRJ-B33-INTERFAZ';
   const editing = projectCode === 'PRJ-B32-EDITOR';
-  const schedule = !teamDirectory && !teamRoles && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
+  const schedule = !teamDirectory && !teamRoles && !teamConfirm && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
   const target = new URL(origin);
   assert.ok(target.protocol === 'http:' && target.hostname === '127.0.0.1' && target.port && target.origin === origin);
   assert.ok(schedule
     ? projectCodes.length === 5 && projectCodes.every(code => /^PRJ-B31-(CASCADA|SCRUM|SCRUMBAN|DEVSECOPS|SDD)$/.test(code))
-    : teamRoles ? projectCodes.length === 2 : projectCodes.length === 1);
+    : (teamRoles || teamConfirm) ? projectCodes.length === 2 : projectCodes.length === 1);
   evidence = path.join(root, 'docs/evidence/mvp-h02',
-    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
+    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : teamConfirm ? 'h02-b4.3' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
   Object.assign(process.env, { VITE_SERVICE_MODE: 'api', VITE_API_BASE_URL: '/api/v1' });
   const { createServer } = await import('../prototype/node_modules/vite/dist/node/index.js');
   vite = await createServer({
@@ -73,6 +74,10 @@ async function run() {
   }
   if (teamRoles) {
     await checkTeamRoleConfig(page, frontend, projectCode, secondaryCode);
+    return;
+  }
+  if (teamConfirm) {
+    await checkTeamPersistence(page, frontend, projectCode, secondaryCode);
     return;
   }
   if (planning) {
@@ -646,13 +651,92 @@ async function checkTeamRoleConfig(page, frontend, code, noMetCode) {
   console.log('Chromium: H02-B4.2 roles, RACI, SoD, duplicidades, sin metodología y avisos comprobados sin escrituras.');
 }
 
+async function checkTeamPersistence(page, frontend, code, noMetCode) {
+  stage = 'equipo: borrador, invitaciones y recuperación tras recarga';
+  await page.goto(frontend + '/projects/' + code + '/setup?paso=2');
+  const directory = page.getByRole('region', { name: 'Directorio de integrantes' });
+  await directory.getByRole('checkbox', { name: 'Seleccionar Inés Torres' }).check();
+  await directory.getByRole('checkbox', { name: 'Seleccionar Mateo Núñez' }).check();
+  await directory.getByRole('button', { name: /^Roles y RACI/ }).click();
+
+  const pmCard = directory.getByRole('listitem').filter({ hasText: 'Jefe de Proyecto Autorizado' }).filter({ hasText: 'USR-006' });
+  const sofiaCard = directory.getByRole('listitem').filter({ hasText: 'Sofía Rojas' }).filter({ hasText: 'USR-B43-03' });
+  const inesCard = directory.getByRole('listitem').filter({ hasText: 'Inés Torres' }).filter({ hasText: 'USR-B43-01' });
+  const mateoCard = directory.getByRole('listitem').filter({ hasText: 'Mateo Núñez' }).filter({ hasText: 'USR-B43-02' });
+
+  await pmCard.getByRole('button', { name: 'Aplicar sugerencia MIMCP' }).click();
+  await pmCard.getByLabel('Ingeniero de Plataforma y CI/CD', { exact: false }).check();
+  await sofiaCard.getByRole('button', { name: 'Aplicar sugerencia MIMCP' }).click();
+  await inesCard.getByLabel('Rol propuesto en el proyecto (Inés Torres)').selectOption('PU-06');
+  await inesCard.getByRole('button', { name: 'Aplicar sugerencia MIMCP' }).click();
+  await mateoCard.getByLabel('Rol propuesto en el proyecto (Mateo Núñez)').selectOption('PU-07');
+  await mateoCard.getByRole('button', { name: 'Aplicar sugerencia MIMCP' }).click();
+
+  const invPanel = directory.getByRole('region', { name: 'Invitaciones pendientes por registrar' });
+  await invPanel.getByLabel('Correo institucional').fill('externo-qa@example.invalid');
+  await invPanel.getByLabel('Perfil previsto').selectOption('PU-07');
+  await invPanel.getByRole('button', { name: 'Añadir invitación' }).click();
+  await invPanel.getByLabel('Canal').selectOption('GITHUB');
+  await invPanel.getByLabel('Usuario de GitHub').fill('@dev-colaborador');
+  await invPanel.getByLabel('Perfil previsto').selectOption('PU-06');
+  await invPanel.getByRole('button', { name: 'Añadir invitación' }).click();
+
+  await directory.getByRole('button', { name: 'Guardar borrador' }).click();
+  await directory.getByText('Borrador del equipo guardado.', { exact: true }).waitFor();
+
+  await page.reload();
+  await directory.getByRole('button', { name: /^Roles y RACI/ }).click();
+  await directory.getByText('Borrador guardado', { exact: true }).waitFor();
+  await invPanel.getByText('externo-qa@example.invalid', { exact: false }).waitFor();
+  await invPanel.getByText('dev-colaborador', { exact: false }).waitFor();
+  await directory.getByText('Cobertura: Completa', { exact: true }).waitFor();
+  await capture(page, '01-borrador-equipo-recuperado.png', code);
+
+  stage = 'equipo: confirmación transaccional y avance de Paso 2';
+  await directory.getByRole('button', { name: 'Confirmar equipo' }).click();
+  const modal = page.getByRole('dialog', { name: 'Confirmar equipo' });
+  await modal.getByRole('button', { name: 'Confirmar versión' }).click();
+  await directory.getByText('Equipo confirmado · Versión 1', { exact: true }).waitFor();
+  await directory.getByText('Incompatibilidades: 0', { exact: true }).waitFor();
+  await page.getByRole('list', { name: 'Progreso del asistente' })
+    .locator('li', { hasText: 'Equipo y roles' })
+    .getByText('Completado', { exact: true })
+    .waitFor();
+  await capture(page, '02-equipo-confirmado-paso-2.png', code);
+
+  stage = 'equipo: confirmación sin metodología (cobertura no evaluable)';
+  await page.goto(frontend + '/projects/' + noMetCode + '/setup?paso=2');
+  await directory.getByRole('checkbox', { name: 'Seleccionar Inés Torres' }).check();
+  await directory.getByRole('button', { name: /^Roles y RACI/ }).click();
+  await directory.getByText('Cobertura: No evaluable (sin metodología)', { exact: true }).waitFor();
+  const noMetInes = directory.getByRole('listitem').filter({ hasText: 'Inés Torres' }).filter({ hasText: 'USR-B43-01' });
+  await noMetInes.getByLabel('Rol propuesto en el proyecto (Inés Torres)').selectOption('PU-06');
+  await directory.getByRole('button', { name: 'Guardar borrador' }).click();
+  await directory.getByText('Borrador del equipo guardado.', { exact: true }).waitFor();
+  await directory.getByRole('button', { name: 'Confirmar equipo' }).click();
+  await page.getByRole('dialog', { name: 'Confirmar equipo' }).getByRole('button', { name: 'Confirmar versión' }).click();
+  await directory.getByText('Equipo confirmado · Versión 1', { exact: true }).waitFor();
+
+  stage = 'equipo: verificación en ficha tras confirmación';
+  await page.goto(frontend + '/projects/' + code);
+  await page.getByText('3 integrantes con roles activos', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Ver directorio de integrantes' }).click();
+  const detailDialog = page.getByRole('dialog', { name: 'Equipo del proyecto' });
+  await detailDialog.getByRole('button', { name: /^Invitaciones pendientes/ }).click();
+  await detailDialog.getByText('externo-qa@example.invalid', { exact: true }).waitFor();
+  await detailDialog.getByRole('button', { name: /^Roles y RACI/ }).click();
+  await detailDialog.getByText('Equipo confirmado · Versión 1', { exact: true }).waitFor();
+  await capture(page, '03-equipo-confirmado-ficha.png', code);
+  console.log('Chromium: H02-B4.3 borrador, recuperación, confirmación, invitaciones y ficha verificados.');
+}
+
 try {
   await run();
 } catch (error) {
   console.error('Falló la verificación visual en ' + stage + ' (' + error.name + ').');
   if (stage !== 'inicio de sesión') {
     console.error(error.message.split('\n').slice(0, 4).join('\n'));
-    if ((stage === 'editor: apertura del asistente' || stage.startsWith('roles:')) && currentPage) {
+    if ((stage === 'editor: apertura del asistente' || stage.startsWith('roles:') || stage.startsWith('equipo:')) && currentPage) {
       const path = new URL(currentPage.url()).pathname;
       const alert = await currentPage.getByRole('alert').allTextContents();
       const titles = await currentPage.getByRole('heading').allTextContents();

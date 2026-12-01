@@ -1579,5 +1579,282 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
         expect(rolesAfter.rows).toEqual(rolesBefore.rows);
       }, 90_000);
     });
+
+    describe('H02-B4.3: persistencia y confirmación del equipo', () => {
+      const code = 'PRJ-B43-EQUIPO';
+      const noMetCode = 'PRJ-B43-SIN-MET';
+      const migration = '202612010002_mimcp_team_versions';
+      const migrateFile = (file: string) => adminPool.query(certMigrationSql(
+        fs.readFileSync(path.resolve('../supabase/migrations', file + '.sql'), 'utf8'),
+      ));
+      const people = [
+        { code: 'USR-B43-01', name: 'Inés Torres', roles: [6], account: 'ACTIVE', member: 'ACTIVE', org: orgExodoId },
+        { code: 'USR-B43-02', name: 'Mateo Núñez', roles: [7], account: 'ACTIVE', member: 'ACTIVE', org: orgExodoId },
+        { code: 'USR-B43-03', name: 'Sofía Rojas', roles: [3], account: 'ACTIVE', member: 'ACTIVE', org: orgExodoId },
+        { code: 'USR-B43-04', name: 'Cuenta inactiva', roles: [6], account: 'SUSPENDED', member: 'ACTIVE', org: orgExodoId },
+        { code: 'USR-B43-05', name: 'Cuenta externa', roles: [6], account: 'ACTIVE', member: 'ACTIVE', org: orgIncaId },
+        { code: 'USR-B43-06', name: 'Lucía Vega', roles: [1, 2], account: 'ACTIVE', member: 'ACTIVE', org: orgExodoId },
+        { code: 'USR-B43-07', name: 'Admin Global', roles: [8], account: 'ACTIVE', member: 'ACTIVE', org: orgExodoId },
+      ].map(person => ({ ...person, id: randomUUID() }));
+
+      let projectId: string;
+      let snapshotId: string;
+      let planningRevisionId: string;
+      let noMetId: string;
+
+      const directory = (target = code, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(projectPath(target) + '/team-directory').set('Cookie', cookie);
+      const saveDraft = (target: string, teamDraft: object, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).patch(projectPath(target) + '/setup/progress').set('Cookie', cookie).send({ teamDraft });
+      const confirmTeam = (target: string, teamConfirmation: object, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).put(projectPath(target) + '/setup/step-2').set('Cookie', cookie).send({ teamConfirmation });
+
+      beforeAll(async () => {
+        await migrateFile('202612010001_mimcp_planning_versions');
+        await migrateFile(migration);
+        for (const person of people) {
+          await adminPool.query(`INSERT INTO traceflow.app_user (id,code,username,email,full_name,password_hash,position,status)
+            SELECT $1,$2::text,lower($2::text),lower($2::text)||'@example.invalid',$3,password_hash,'Área técnica',$4
+            FROM traceflow.app_user WHERE id=$5`, [person.id, person.code, person.name, person.account, userPu09Authorized.id]);
+          for (const roleId of person.roles) {
+            await adminPool.query("INSERT INTO traceflow.user_role_assignment (user_id,role_id,status) VALUES ($1,$2,'ACTIVE')",
+              [person.id, roleId]);
+          }
+          await adminPool.query('INSERT INTO traceflow.organization_member (organization_id,user_id,status) VALUES ($1,$2,$3)',
+            [person.org, person.id, person.member]);
+        }
+
+        projectId = await project(code);
+        noMetId = await project(noMetCode);
+        const input = { templateId: 'tpl-devsecops-continuous-v1', startDate: '2027-01-04', totalDurationDays: 90 };
+        const generated = await preview(projectId, input);
+        expect(generated.status).toBe(201);
+        const confirmedMethod = await confirm(projectId, input, generated.body.data.metadata.deterministicHash, null);
+        expect(confirmedMethod.status).toBe(200);
+        snapshotId = confirmedMethod.body.data.methodology.snapshot.id;
+        const planActs = originalActivities(buildSchedule(generated.body.data));
+        const savedPlan = await request(app.getHttpServer()).patch(projectPath(projectId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({ planningDraft: { snapshotId, baseVersion: 0, expectedRevision: null, activities: planActs } });
+        expect(savedPlan.status).toBe(200);
+        const confirmedPlan = await request(app.getHttpServer()).put(projectPath(projectId) + '/setup/step-3')
+          .set('Cookie', pu09AuthCookie).send({ planningConfirmation: { snapshotId, draftRevision: savedPlan.body.data.planning.draft.id } });
+        expect(confirmedPlan.status).toBe(200);
+        planningRevisionId = confirmedPlan.body.data.planning.confirmed.id;
+        await adminPool.query(`INSERT INTO traceflow.project_team_role (project_id,user_id,role_id,functional_title,assigned_by)
+          VALUES ($1,$2,3,'Arquitectura de seguridad',$3)`, [projectId, people[2].id, userPu09Authorized.id]);
+      });
+
+      it('revierte y reaplica la migración incremental con privilegios mínimos', async () => {
+        await migrateFile(migration);
+        await migrateFile(migration);
+        const reg = async () => (await adminPool.query(
+          "SELECT to_regclass('traceflow.project_team_revision') IS NOT NULL AS team, to_regclass('traceflow.project_planning_revision') IS NOT NULL AS planning",
+        )).rows[0];
+        expect(await reg()).toEqual({ team: true, planning: true });
+        const grants = (await appPool.query(`SELECT
+          has_table_privilege(current_user, 'traceflow.project_team_revision', 'INSERT') AS insert,
+          has_table_privilege(current_user, 'traceflow.project_team_revision', 'DELETE') AS delete,
+          has_table_privilege(current_user, 'traceflow.project_team_revision', 'TRUNCATE') AS truncate`)).rows[0];
+        expect(grants).toEqual({ insert: true, delete: false, truncate: false });
+        await migrateFile(migration + '_rollback');
+        await migrateFile(migration + '_rollback');
+        expect(await reg()).toEqual({ team: false, planning: true });
+        await migrateFile(migration);
+        expect(await reg()).toEqual({ team: true, planning: true });
+      });
+
+      it('valida RBAC, SoD, perfiles efectivos, duplicidades, referencias e impide bypass en endpoints históricos', async () => {
+        const dir = (await directory(code)).body.data;
+        const actCode = dir.activities[0].code;
+        const delivCode = dir.deliverables[0].code;
+
+        const basePayload = (assignments: object[], invitations: object[] = []) => ({
+          snapshotId, planningRevisionId, baseVersion: 0, expectedRevision: null, assignments, invitations,
+        });
+
+        for (const [cookie, status] of [['', 401], [pu09RevokedCookie, 403], [pu09ForeignCookie, 403], [pu01StakeholderCookie, 403]] as const) {
+          expect((await saveDraft(code, basePayload([{
+            userId: people[0].id, roleCodes: ['PU-06'], responsibilityIds: [], activityCodes: [], deliverableLinks: [],
+          }]), cookie)).status).toBe(status);
+        }
+
+        // Perfil no efectivo (no concede privilegios), SoD PU-06+PU-07, PU-01+PU-02, PU-08, inactiva, externa
+        for (const [assignments, expected] of [
+          [[{ userId: people[0].id, roleCodes: ['PU-03'], responsibilityIds: [], activityCodes: [], deliverableLinks: [] }], 403],
+          [[{ userId: people[0].id, roleCodes: ['PU-06', 'PU-07'], responsibilityIds: [], activityCodes: [], deliverableLinks: [] }], 403],
+          [[{ userId: people[5].id, roleCodes: ['PU-01', 'PU-02'], responsibilityIds: [], activityCodes: [], deliverableLinks: [] }], 400],
+          [[{ userId: people[6].id, roleCodes: ['PU-08'], responsibilityIds: [], activityCodes: [], deliverableLinks: [] }], 403],
+          [[{ userId: people[3].id, roleCodes: ['PU-06'], responsibilityIds: [], activityCodes: [], deliverableLinks: [] }], 400],
+          [[{ userId: people[4].id, roleCodes: ['PU-06'], responsibilityIds: [], activityCodes: [], deliverableLinks: [] }], 403],
+          [[
+            { userId: people[2].id, roleCodes: ['PU-03'], responsibilityIds: ['SECURITY_CHAMPION'], activityCodes: [], deliverableLinks: [] },
+            { userId: people[0].id, roleCodes: ['PU-06'], responsibilityIds: ['SECURITY_CHAMPION'], activityCodes: [], deliverableLinks: [] },
+          ], 400],
+          [[
+            { userId: people[2].id, roleCodes: ['PU-03'], responsibilityIds: [], activityCodes: [], deliverableLinks: [{ deliverableCode: delivCode, raciRole: 'ACCOUNTABLE' }] },
+            { userId: people[0].id, roleCodes: ['PU-06'], responsibilityIds: [], activityCodes: [], deliverableLinks: [{ deliverableCode: delivCode, raciRole: 'ACCOUNTABLE' }] },
+          ], 400],
+          [[{ userId: people[0].id, roleCodes: ['PU-06'], responsibilityIds: ['INEXISTENTE'], activityCodes: [], deliverableLinks: [] }], 400],
+          [[{ userId: people[0].id, roleCodes: ['PU-06'], responsibilityIds: [], activityCodes: ['ACT-INEXISTENTE'], deliverableLinks: [] }], 400],
+          [[{ userId: people[0].id, roleCodes: ['PU-06'], responsibilityIds: [], activityCodes: [actCode], deliverableLinks: [{ deliverableCode: 'DEL-NO', raciRole: 'RESPONSIBLE' }] }], 400],
+        ] as [object[], number][]) {
+          const res = await saveDraft(code, basePayload(assignments));
+          expect(res.status).toBe(expected);
+        }
+
+        // Invitación prohibida PU-08 y PU-09
+        expect((await saveDraft(code, basePayload([], [{ channel: 'EMAIL', recipient: 'x@example.invalid', intendedProfile: 'PU-08' }]))).status).toBe(403);
+        expect((await saveDraft(code, basePayload([], [{ channel: 'EMAIL', recipient: 'x@example.invalid', intendedProfile: 'PU-09' }]))).status).toBe(400);
+
+        // Bypass históricos bloqueados
+        expect((await request(app.getHttpServer()).put(projectPath(code) + '/setup/step-2')
+          .set('Cookie', pu09AuthCookie).send({ members: [{ userId: people[0].id, roleIdOrCode: 'PU-06' }] })).status).toBe(409);
+        expect((await request(app.getHttpServer()).patch(projectPath(code) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({ wizardStep: 3, draftPayload: { team_completed: true } })).status).toBe(400);
+        expect((await request(app.getHttpServer()).patch(projectPath(code) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({ wizardStep: 5 })).status).toBe(409);
+        const bypassId = await project('PRJ-B43-BYPASS');
+        const directMember = await request(app.getHttpServer()).post(projectPath(bypassId) + '/team-members')
+          .set('Cookie', pu09AuthCookie).send({ userId: people[0].id, roleIdOrCode: 'PU-06' });
+        expect(directMember.status).toBe(201);
+        expect((await state(bypassId)).setup.team_completed).toBe(false);
+        // PU-06 ya asignado -> PU-07 en mismo usuario debe ser rechazado por SoD
+        expect((await request(app.getHttpServer()).post(projectPath(bypassId) + '/team-members')
+          .set('Cookie', pu09AuthCookie).send({ userId: people[0].id, roleIdOrCode: 'PU-07' })).status).toBe(400);
+        await request(app.getHttpServer()).patch(projectPath(bypassId) + `/team-members/${directMember.body.data.id}/status`)
+          .set('Cookie', pu09AuthCookie).send({ status: 'INACTIVE' });
+      });
+
+      it('serializa concurrencia, revierte ante fallo de auditoría y revalida al cambiar metodología, planificación o permisos', async () => {
+        const revCode = 'PRJ-B43-REVAL';
+        const revId = await project(revCode);
+        const input = { templateId: 'tpl-devsecops-continuous-v1', startDate: '2027-01-04', totalDurationDays: 90 };
+        const gen = await preview(revId, input);
+        const conf = await confirm(revId, input, gen.body.data.metadata.deterministicHash, null);
+        const snap1 = conf.body.data.methodology.snapshot.id as string;
+
+        const d1 = {
+          snapshotId: snap1, planningRevisionId: null, baseVersion: 0, expectedRevision: null,
+          assignments: [{ userId: people[0].id, roleCodes: ['PU-06'], responsibilityIds: ['SECURE_DEVELOPER'], activityCodes: [], deliverableLinks: [] }],
+          invitations: [{ channel: 'EMAIL', recipient: 'concurrencia@example.invalid', intendedProfile: 'PU-07' }],
+        };
+        const d2 = { ...d1, invitations: [{ channel: 'EMAIL', recipient: 'otra@example.invalid', intendedProfile: 'PU-07' }] };
+        const replies = await Promise.all([saveDraft(revId, d1), saveDraft(revId, d2)]);
+        expect(replies.map(r => r.status).sort()).toEqual([200, 409]);
+        const winIdx = replies.findIndex(r => r.status === 200);
+        const draftId = replies[winIdx].body.data.teamConfig.draft.id as string;
+        const retry = await saveDraft(revId, [d1, d2][winIdx]);
+        expect(retry.body.data.wasIdempotent).toBe(true);
+
+        // Fallo de auditoría revierte transacción completa
+        const audit = app.get(AuditService);
+        const log = audit.logEvent.bind(audit);
+        const failSpy = vi.spyOn(audit, 'logEvent').mockImplementation(async (event, client) => {
+          if (event.eventCode === 'PROJECT_TEAM_CONFIRMED') await client.query('SELECT 1/0');
+          return log(event, client);
+        });
+        try {
+          expect((await confirmTeam(revId, { snapshotId: snap1, planningRevisionId: null, draftRevision: draftId })).status).toBe(500);
+        } finally {
+          failSpy.mockRestore();
+        }
+        expect((await state(revId)).setup.team_completed).toBe(false);
+        expect((await adminPool.query('SELECT count(*)::int AS n FROM traceflow.user_invitation WHERE project_id=$1', [revId])).rows[0].n).toBe(0);
+
+        // Confirmación válida + idempotencia
+        const okConfirm = await confirmTeam(revId, { snapshotId: snap1, planningRevisionId: null, draftRevision: draftId });
+        expect(okConfirm.status).toBe(200);
+        expect(okConfirm.body.data.setup.team_completed).toBe(true);
+        const okRetry = await confirmTeam(revId, { snapshotId: snap1, planningRevisionId: null, draftRevision: draftId });
+        expect(okRetry.status).toBe(200);
+        expect(okRetry.body.data.wasIdempotent).toBe(true);
+
+        // Inmutabilidad de revisión confirmada
+        await expect(appPool.query(
+          "UPDATE traceflow.project_team_revision SET content_hash = repeat('0', 64) WHERE id = $1", [draftId],
+        )).rejects.toThrow(/inmutable/i);
+
+        // Revalidación por cambio metodológico
+        const input2 = { templateId: 'tpl-waterfall-v1', startDate: '2027-01-04', totalDurationDays: 100 };
+        const gen2 = await preview(revId, input2);
+        expect(gen2.status).toBe(201);
+        const conf2 = await confirm(revId, input2, gen2.body.data.metadata.deterministicHash, 1);
+        expect(conf2.status).toBe(200);
+        const afterMeth = (await directory(revId)).body.data;
+        expect(afterMeth.completedSteps).not.toContain(2);
+        expect(afterMeth.teamConfig.revalidation.required).toBe(true);
+
+        // Reconfirmar sobre snapshot 2 y luego invalidar por cambio de planificación
+        const snap2 = conf2.body.data.methodology.snapshot.id as string;
+        const s2Draft = await saveDraft(revId, {
+          snapshotId: snap2, planningRevisionId: null, baseVersion: 1, expectedRevision: null,
+          assignments: [{ userId: people[0].id, roleCodes: ['PU-06'], responsibilityIds: [], activityCodes: [], deliverableLinks: [] }],
+          invitations: [],
+        });
+        expect(s2Draft.status).toBe(200);
+        expect((await confirmTeam(revId, {
+          snapshotId: snap2, planningRevisionId: null, draftRevision: s2Draft.body.data.teamConfig.draft.id,
+        })).status).toBe(200);
+        const planActs2 = originalActivities(buildSchedule(gen2.body.data));
+        const pDraft = await request(app.getHttpServer()).patch(projectPath(revId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({ planningDraft: { snapshotId: snap2, baseVersion: 0, expectedRevision: null, activities: planActs2 } });
+        expect(pDraft.status).toBe(200);
+        expect((await request(app.getHttpServer()).put(projectPath(revId) + '/setup/step-3')
+          .set('Cookie', pu09AuthCookie).send({ planningConfirmation: { snapshotId: snap2, draftRevision: pDraft.body.data.planning.draft.id } })).status).toBe(200);
+        const afterPlan = (await directory(revId)).body.data;
+        expect(afterPlan.teamConfig.revalidation.required).toBe(true);
+        expect(afterPlan.completedSteps).not.toContain(2);
+
+        // Revalidación por revocación de permisos del integrante
+        const snap2PlanId = afterPlan.teamConfig.planningRevisionId;
+        const s3Draft = await saveDraft(revId, {
+          snapshotId: snap2, planningRevisionId: snap2PlanId, baseVersion: 2, expectedRevision: null,
+          assignments: [{ userId: people[0].id, roleCodes: ['PU-06'], responsibilityIds: [], activityCodes: [], deliverableLinks: [] }],
+          invitations: [],
+        });
+        expect((await confirmTeam(revId, {
+          snapshotId: snap2, planningRevisionId: snap2PlanId, draftRevision: s3Draft.body.data.teamConfig.draft.id,
+        })).status).toBe(200);
+        await adminPool.query("UPDATE traceflow.user_role_assignment SET status='REVOKED' WHERE user_id=$1", [people[0].id]);
+        const afterPerm = (await directory(revId)).body.data;
+        expect(afterPerm.teamConfig.revalidation.required).toBe(true);
+        expect(afterPerm.completedSteps).not.toContain(2);
+        await adminPool.query("UPDATE traceflow.user_role_assignment SET status='ACTIVE' WHERE user_id=$1", [people[0].id]);
+      });
+
+      it('guarda, recupera y confirma equipo en Chromium y sin metodología sin escalar permisos', async () => {
+        const rolesBefore = await adminPool.query(
+          'SELECT user_id,role_id,status FROM traceflow.user_role_assignment WHERE user_id = ANY($1) ORDER BY user_id,role_id',
+          [people.map(person => person.id)],
+        );
+        await checkInChromium([code, noMetCode]);
+        const rolesAfter = await adminPool.query(
+          'SELECT user_id,role_id,status FROM traceflow.user_role_assignment WHERE user_id = ANY($1) ORDER BY user_id,role_id',
+          [people.map(person => person.id)],
+        );
+        expect(rolesAfter.rows).toEqual(rolesBefore.rows);
+
+        const prjState = await state(projectId);
+        expect(prjState.setup.team_completed).toBe(true);
+        expect(prjState.roles).toBe(3); // Sofía PU-03, Inés PU-06, Mateo PU-07 (sin PU-09 en project_team_role)
+
+        const invs = await adminPool.query(
+          "SELECT channel,email,github_username,status FROM traceflow.user_invitation WHERE project_id=$1 ORDER BY channel",
+          [projectId],
+        );
+        expect(invs.rows).toEqual([
+          { channel: 'EMAIL', email: 'externo-qa@example.invalid', github_username: null, status: 'PENDING' },
+          { channel: 'GITHUB', email: null, github_username: 'dev-colaborador', status: 'PENDING' },
+        ]);
+        const inviteesAsUsers = await adminPool.query(
+          "SELECT count(*)::int AS n FROM traceflow.app_user WHERE email='externo-qa@example.invalid' OR github_username='dev-colaborador'",
+        );
+        expect(inviteesAsUsers.rows[0].n).toBe(0);
+
+        const noMetDir = (await directory(noMetCode)).body.data;
+        expect(noMetDir.completedSteps).toContain(2);
+        expect(noMetDir.teamConfig.confirmed.config.coverage.evaluationStatus).toBe('NOT_EVALUABLE_NO_METHODOLOGY');
+      }, 90_000);
+    });
   }
 );

@@ -1,0 +1,30 @@
+# Operación local de TraceFlow SCM
+
+Ejecuta estos comandos desde la raíz del repositorio con PowerShell 7.4+, Node.js y las dependencias locales instaladas. El CLI también funciona mediante su ruta absoluta desde otro directorio.
+
+| Operación | Argumentos para `pwsh -File scripts/ops/operar.ps1` |
+| --- | --- |
+| Estado de Git, PostgreSQL 17 y puertos de frontend/backend | `-Accion Estado` |
+| Estado, HEAD y commits salientes | `-Accion Resumen` |
+| Preparar el arranque de frontend y backend en loopback | `-Accion Iniciar -Plan` |
+| Preparar la detención de los procesos registrados por este CLI | `-Accion Detener -Plan` |
+| Consultar health por HTTP | `-Accion Validar -Perfil Salud` |
+| Comprobar destino PostgreSQL 17 con una sesión de solo lectura | `-Accion Validar -Perfil Destino` |
+| Ejecutar lint y salvaguardas de aislamiento sin conexión física | `-Accion Validar -Perfil Rapido` |
+| Ejecutar las pruebas no físicas de backend y frontend | `-Accion Validar -Perfil Pruebas` |
+| Preparar la certificación física aislada | `-Accion Certificar -Perfil Http -Plan` |
+| Preparar un respaldo privado de desarrollo | `-Accion Respaldo -Plan` |
+| Verificar un respaldo por SHA-256 y lectura completa | `-Accion Respaldo -Archivo <ruta-absoluta-local> -Sha256 <huella>` |
+| Revisar el historial saliente y el índice por secretos | `-Accion Seguridad` |
+
+## Operaciones con autorización
+
+Tras la autorización expresa del responsable, sustituye `-Plan` por `-Autorizado` para ejecutar la operación prevista. Los perfiles de CERT son `Http`, `Mimcp`, `H03` e `Integral`. El runner conserva sus guardas de PostgreSQL 17 en `127.0.0.1:5433/traceflow_cert`, su rol efímero y su bloqueo consultivo.
+
+`Iniciar` usa PostgreSQL en modo de solo lectura y GitHub simulado. La API escucha en `127.0.0.1:3001` y Vite en `127.0.0.1:5173`. El registro de procesos, sus logs y los respaldos nuevos se guardan en `.traceflow-ops-<identificador>`, junto al repositorio, con acceso exclusivo del titular. Conserva la huella SHA-256 emitida por `Respaldo` para verificar el archivo.
+
+## Control previo a publicar
+
+Ejecuta `Seguridad` para comparar con el upstream local, o añade `-Base <hash-ancestro>` para un rango explícito. Git inspecciona los objetos locales y Tesseract aplica OCR a las imágenes relevantes. El escaneo coteja patrones de credenciales, rutas privadas y valores de la configuración local disponible. La salida contiene reglas, identificadores de objetos y recuentos.
+
+`0` indica éxito, `1` señala un error de configuración o ejecución y `2` indica hallazgos de seguridad. Los comandos delegados conservan su código de salida.

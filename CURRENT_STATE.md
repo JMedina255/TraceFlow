@@ -88,3 +88,10 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Escaneo saliente desde `c76120a` sobre texto, mensajes de commit e imágenes mediante OCR, sin hallazgos de credenciales publicables en el rango.
 
 **APTO PARA PUBLICACIÓN en el alcance de SEC-02.**
+
+## ECO-02 — Automatización operativa (2026-12-01)
+
+- Punto de partida `46a06d9`, sincronizado con su upstream local. El CLI [operar.ps1](scripts/ops/operar.ps1) centraliza ocho acciones. La [guía de comandos](scripts/ops/README.md) describe perfiles, autorizaciones y códigos de salida.
+- Se reutilizan npm, Vitest, Vite, el backend NestJS, el runner CERT, `pg_dump`, `pg_restore`, Git y Tesseract. `Validar` separa las pruebas no físicas de las comprobaciones de lectura. `Certificar` delega al runner aislado de PostgreSQL 17.
+- Las acciones sensibles requieren autorización expresa. El arranque operativo se limita a loopback y usa PostgreSQL de solo lectura. La verificación de respaldos comprueba SHA-256 y lectura completa. `Seguridad` revisa el rango saliente y el índice local.
+- Comprobados la sintaxis, los planes de ejecución, las guardas de autorización, el estado local y el destino PostgreSQL 17 de solo lectura. El respaldo de SEC-02 pasó la verificación íntegra y se rechazó una huella incorrecta. Build, lint y 16 salvaguardas no físicas aprobados. La prueba del escáner confirmó OCR, detección en el índice y salida sin valores de credenciales. El backend y el frontend quedaron detenidos y la certificación física quedó fuera de la ejecución ECO.

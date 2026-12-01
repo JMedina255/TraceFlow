@@ -1,0 +1,122 @@
+'use strict';
+
+const { spawnSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const dotenv = require('../../backend/node_modules/dotenv');
+const { Client } = require('../../backend/node_modules/pg');
+
+const backend = path.resolve(__dirname, '../../backend');
+const host = '127.0.0.1';
+const port = 5433;
+const database = 'traceflow_mvp_dev';
+const readOnly = '-c default_transaction_read_only=on';
+const bin = path.join(process.env.ProgramFiles, 'PostgreSQL', '17', 'bin');
+
+function readConfig(name) {
+  return dotenv.parse(fs.readFileSync(path.join(backend, name)));
+}
+
+function appUrl(config) {
+  const url = new URL(config.DATABASE_URL);
+  if (!['postgres:', 'postgresql:'].includes(url.protocol) || url.hostname !== host ||
+      url.port !== String(port) || url.pathname !== '/' + database ||
+      url.username !== 'traceflow_app' || !url.password || url.search || url.hash) {
+    throw new Error('destino');
+  }
+  return url;
+}
+
+async function requireLocalServer(user, password) {
+  const client = new Client({
+    host, port, database, user, password, ssl: false, options: readOnly, connectionTimeoutMillis: 4000,
+  });
+  try {
+    await client.connect();
+    const { rows: [row] } = await client.query(
+      "SELECT inet_server_addr() = inet '127.0.0.1' AND inet_server_port() = $1 " +
+      "AND current_database() = $2 AND current_setting('server_version_num')::int / 10000 = 17 " +
+      "AND current_setting('transaction_read_only') = 'on' AS valid",
+      [port, database],
+    );
+    if (!row.valid) throw new Error('servidor');
+  } finally {
+    await client.end();
+  }
+}
+
+async function sha256(archive) {
+  const hash = createHash('sha256');
+  for await (const chunk of fs.createReadStream(archive)) hash.update(chunk);
+  return hash.digest('hex');
+}
+
+function postgresCli(tool, args, env = process.env) {
+  // Los diagnósticos de libpq pueden contener datos privados.
+  const result = spawnSync(path.join(bin, tool + '.exe'), args, { env, stdio: 'ignore', windowsHide: true });
+  if (result.status !== 0) throw new Error(tool);
+}
+
+async function verifyBackup(archive, expected) {
+  const digest = await sha256(archive);
+  if (expected && digest !== expected.toLowerCase()) throw new Error('SHA-256');
+  postgresCli('pg_restore', ['--list', archive]);
+  postgresCli('pg_restore', ['--file=-', archive]);
+  if (await sha256(archive) !== digest) throw new Error('archivo alterado durante lectura');
+  console.log(JSON.stringify({ archivo: archive, bytes: fs.statSync(archive).size, sha256: digest }));
+}
+
+async function backup(archive) {
+  const cert = readConfig('.env.cert');
+  if (cert.TEST_DB_ADMIN_USER !== 'postgres' || !cert.TEST_DB_ADMIN_PASSWORD) {
+    throw new Error('configuración administrativa');
+  }
+  await requireLocalServer('postgres', cert.TEST_DB_ADMIN_PASSWORD);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^PG/i.test(key)));
+  Object.assign(env, { PGPASSWORD: cert.TEST_DB_ADMIN_PASSWORD, PGSSLMODE: 'disable', PGOPTIONS: readOnly });
+  fs.closeSync(fs.openSync(archive, 'wx'));
+  postgresCli('pg_dump', [
+    '--host', host, '--port', String(port), '--username', 'postgres', '--dbname', database,
+    '--no-password', '--format=custom', '--file', archive,
+  ], env);
+  await verifyBackup(archive);
+}
+
+async function main() {
+  const [action, ...args] = process.argv.slice(2);
+  if (action === 'verify' && args.length === 2 && /^[a-f0-9]{64}$/i.test(args[1])) {
+    await verifyBackup(args[0], args[1]);
+    return;
+  }
+  if (action === 'backup' && args.length === 2 && args[0] === '--authorized') {
+    await backup(args[1]);
+    return;
+  }
+  const check = action === 'check-dev' && args.length === 0;
+  const start = action === 'dev' && args.length === 1 && args[0] === '--authorized';
+  if (check || start) {
+    const url = appUrl(readConfig('.env'));
+    await requireLocalServer(url.username, decodeURIComponent(url.password));
+    if (check) {
+      console.log('PostgreSQL 17 local comprobado con una sesión de solo lectura.');
+      return;
+    }
+    Object.assign(process.env, {
+      NODE_ENV: 'development', DATABASE_MODE: 'postgres', DATABASE_URL: url.href,
+      PGOPTIONS: readOnly, PGSSLMODE: 'disable', PORT: '3001',
+      TRACEFLOW_BIND_LOOPBACK: 'true', CORS_ORIGIN: 'http://127.0.0.1:5173,http://localhost:5173',
+      GITHUB_CLIENT_MODE: 'mock', ALLOW_MOCK_GITHUB: 'true',
+      ALLOW_REMOTE_TEST_DML: 'false', ALLOW_DESTRUCTIVE_DATABASE_RESET: 'false',
+    });
+    await import(pathToFileURL(path.join(backend, 'src/main.ts')).href);
+    return;
+  }
+  throw new Error('argumentos');
+}
+
+main().catch(() => {
+  console.error('La operación PostgreSQL falló. Compruebe el destino 17 local, la configuración o el respaldo.');
+  process.exitCode = 1;
+});

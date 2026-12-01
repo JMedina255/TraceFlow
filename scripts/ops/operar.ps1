@@ -1,0 +1,354 @@
+#Requires -Version 7.4
+[CmdletBinding(PositionalBinding = $false)]
+param(
+    [Parameter(Mandatory)]
+    [ValidateSet('Estado','Iniciar','Detener','Validar','Certificar','Respaldo','Resumen','Seguridad')]
+    [string]$Accion,
+    [ValidateSet('Salud','Destino','Rapido','Pruebas','Http','Mimcp','H03','Integral')]
+    [string]$Perfil,
+    [string]$Archivo,
+    [ValidatePattern('^[a-fA-F0-9]{64}$')]
+    [string]$Sha256,
+    [ValidatePattern('^[a-fA-F0-9]{7,64}$')]
+    [string]$Base,
+    [switch]$Plan,
+    [switch]$Autorizado
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+
+$repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
+$backend = Join-Path $repo 'backend'
+$frontend = Join-Path $repo 'prototype'
+$postgresHelper = Join-Path $PSScriptRoot 'postgres.cjs'
+$tag = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+    [Text.Encoding]::UTF8.GetBytes($repo.ToUpperInvariant())
+)).Substring(0, 12)
+$privateDir = Join-Path (Split-Path -Parent $repo) ".traceflow-ops-$tag"
+$stateFile = Join-Path $privateDir 'servicios.json'
+$owner = [Security.Principal.WindowsIdentity]::GetCurrent().User
+$script:failureCode = 1
+
+function Get-Tool([string]$Name) {
+    (Get-Command $Name -CommandType Application | Select-Object -First 1).Source
+}
+
+function Invoke-Tool([string]$Name, [string]$Directory, [string[]]$Arguments, [hashtable]$Environment = @{}) {
+    $command = Get-Tool $Name
+    if ($Name -eq 'git.exe') {
+        $Environment = @{ GIT_NO_LAZY_FETCH = '1'; GIT_TERMINAL_PROMPT = '0'; GIT_OPTIONAL_LOCKS = '0' }
+    }
+    $previous = @{}
+    Push-Location -LiteralPath $Directory
+    try {
+        foreach ($key in $Environment.Keys) {
+            $previous[$key] = [Environment]::GetEnvironmentVariable($key)
+            [Environment]::SetEnvironmentVariable($key, $Environment[$key])
+        }
+        & $command @Arguments
+        if ($LASTEXITCODE -ne 0) {
+            $script:failureCode = $LASTEXITCODE
+            throw "Falló $Name (código $LASTEXITCODE)."
+        }
+    } finally {
+        foreach ($key in $previous.Keys) {
+            [Environment]::SetEnvironmentVariable($key, $previous[$key])
+        }
+        Pop-Location
+    }
+}
+
+function Get-LocalEnvironment {
+    $environment = @{ NODE_OPTIONS = $null; NODE_PATH = $null; GITHUB_CLIENT_MODE = 'mock' }
+    foreach ($item in (Get-ChildItem Env: | Where-Object Name -Match '^(?:PG|TEST_DB_|SUPABASE_)|^(?:TEST_DATABASE_URL|DATABASE_URL|TRACEFLOW_CERT_LOCK_PID)$')) {
+        $environment[$item.Name] = $null
+    }
+    $environment
+}
+
+function Test-Port([int]$Port) {
+    $client = [Net.Sockets.TcpClient]::new()
+    try {
+        $connection = $client.ConnectAsync([Net.IPAddress]::Loopback, $Port)
+        return ($connection.Wait(400) -and $client.Connected)
+    } catch {
+        return $false
+    } finally {
+        $client.Dispose()
+    }
+}
+
+function Show-State {
+    Invoke-Tool 'git.exe' $repo @('status','--short','--branch')
+    $service = Get-Service -Name 'postgresql-x64-17' -ErrorAction SilentlyContinue
+    [pscustomobject]@{
+        ServicioPG17 = if ($service) { [string]$service.Status } else { 'Sin acceso o no registrado' }
+        PostgreSQL5433 = Test-Port 5433
+        Backend3001 = Test-Port 3001
+        Frontend5173 = Test-Port 5173
+    } | ConvertTo-Json -Compress
+}
+
+function Assert-Private([string]$Path) {
+    $item = Get-Item -LiteralPath $Path
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw 'Se requiere una ruta privada directa, sin enlaces.'
+    }
+    $acl = Get-Acl -LiteralPath $item.FullName
+    $rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+    if ($acl.GetOwner([Security.Principal.SecurityIdentifier]) -ne $owner -or !$rules.Count -or
+        @($rules | Where-Object IdentityReference -ne $owner).Count) {
+        throw 'Se requiere acceso exclusivo del titular a la configuración o al respaldo.'
+    }
+}
+
+function Get-LocalArchive([string]$Path) {
+    if ($Path -notmatch '^[a-z]:[/\\]') { throw 'Indique una ruta absoluta en un disco local.' }
+    $fullPath = [IO.Path]::GetFullPath($Path)
+    $root = [IO.Path]::GetPathRoot($fullPath)
+    if ([IO.DriveInfo]::new($root).DriveType -notin 'Fixed','Removable') {
+        throw 'El respaldo debe estar en un disco local.'
+    }
+    $current = $root
+    foreach ($segment in ($fullPath.Substring($root.Length) -split '\\')) {
+        $current = Join-Path $current $segment
+        $item = Get-Item -LiteralPath $current
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw 'Indique una ruta directa al respaldo.'
+        }
+    }
+    if ($item.PSIsContainer) { throw 'Indique el archivo del respaldo.' }
+    $item
+}
+
+function Initialize-PrivateDirectory {
+    if (!(Test-Path -LiteralPath $privateDir)) {
+        [void](New-Item -ItemType Directory -Path $privateDir)
+        $acl = [Security.AccessControl.DirectorySecurity]::new()
+        $acl.SetOwner($owner)
+        $acl.SetAccessRuleProtection($true, $false)
+        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+            $owner, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'
+        ))
+        Set-Acl -LiteralPath $privateDir -AclObject $acl
+    }
+    Assert-Private $privateDir
+}
+
+function Read-ManagedServices {
+    if (Test-Path -LiteralPath $stateFile) {
+        Assert-Private $privateDir
+        Assert-Private $stateFile
+        $records = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json
+        foreach ($record in $records) {
+            if ($record.Nombre -notin 'Backend','Frontend' -or $record.Pid -le 0 -or !$record.Inicio) {
+                throw 'El registro de procesos operativos no es válido.'
+            }
+            $record
+        }
+    }
+}
+
+function Set-ManagedServices([object[]]$Services) {
+    $temporary = Join-Path $privateDir ('estado-' + [guid]::NewGuid().ToString('N') + '.json')
+    [IO.File]::WriteAllText($temporary, (ConvertTo-Json -InputObject @($Services) -Compress))
+    [IO.File]::Move($temporary, $stateFile, $true)
+}
+
+function Get-ManagedProcess($Record) {
+    $process = Get-Process -Id $Record.Pid -ErrorAction SilentlyContinue
+    if ($process -and $process.ProcessName -eq 'node' -and
+        [string]$process.StartTime.ToUniversalTime().Ticks -eq $Record.Inicio) {
+        $process
+    }
+}
+
+function Stop-ManagedServices {
+    $records = @(Read-ManagedServices)
+    if (!$records.Count) {
+        Write-Output 'No hay procesos registrados por ECO-02.'
+        return
+    }
+    foreach ($record in $records) {
+        $process = Get-ManagedProcess $record
+        if ($process) {
+            $process.Kill()
+            if (!$process.WaitForExit(5000)) { throw "El proceso $($record.Nombre) sigue activo." }
+        }
+    }
+    Set-ManagedServices @()
+    Write-Output 'Procesos operativos detenidos.'
+}
+
+function Start-ManagedServices {
+    $active = @(Read-ManagedServices | Where-Object { Get-ManagedProcess $_ })
+    if ($active.Count -eq 2 -and (Test-Port 3001) -and (Test-Port 5173)) {
+        Test-Health
+        return
+    }
+    if ($active.Count -or (Test-Port 3001) -or (Test-Port 5173)) {
+        throw 'Los puertos están ocupados o existe un arranque parcial. Compruebe Estado.'
+    }
+    Assert-Private (Join-Path $backend '.env')
+    Initialize-PrivateDirectory
+    $node = Get-Tool 'node.exe'
+    $launches = @(
+        @{ Nombre = 'Backend'; Port = 3001; Directory = $backend; Args = @('--import','tsx',('"' + $postgresHelper + '"'),'dev','--authorized') }
+        @{ Nombre = 'Frontend'; Port = 5173; Directory = $frontend; Args = @('node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5173','--strictPort') }
+    )
+    $started = @()
+    $services = @()
+    try {
+        foreach ($launch in $launches) {
+            $log = Join-Path $privateDir ($launch.Nombre + '-' + [guid]::NewGuid().ToString('N'))
+            $environment = Get-LocalEnvironment
+            $environment.NODE_ENV = 'development'
+            $environment.VITE_SERVICE_MODE = 'api'
+            $environment.VITE_API_BASE_URL = 'http://127.0.0.1:3001/api/v1'
+            $launchOptions = @{
+                FilePath = $node; ArgumentList = $launch.Args; WorkingDirectory = $launch.Directory
+                Environment = $environment; WindowStyle = 'Hidden'; PassThru = $true
+                RedirectStandardOutput = "$log.log"; RedirectStandardError = "$log.err.log"
+            }
+            $process = Start-Process @launchOptions
+            $started += $process
+            $record = @{ Nombre = $launch.Nombre; Pid = $process.Id; Inicio = [string]$process.StartTime.ToUniversalTime().Ticks }
+            $services += $record
+            Set-ManagedServices $services
+            $deadline = [DateTime]::UtcNow.AddSeconds(12)
+            while (!$process.HasExited -and !(Test-Port $launch.Port) -and [DateTime]::UtcNow -lt $deadline) {
+                Start-Sleep -Milliseconds 200
+            }
+            if ($process.HasExited -or !(Test-Port $launch.Port)) {
+                throw "No inició $($launch.Nombre). Consulte el registro privado correspondiente."
+            }
+        }
+        Test-Health
+    } catch {
+        foreach ($process in $started) {
+            if (!$process.HasExited) { $process.Kill() }
+        }
+        throw
+    }
+}
+
+function Test-Health {
+    try {
+        $health = Invoke-RestMethod 'http://127.0.0.1:3001/api/v1/health' -NoProxy -MaximumRedirection 0 -TimeoutSec 5
+    } catch {
+        throw 'Health local no está disponible en 127.0.0.1:3001.'
+    }
+    if ($health.status -ne 'ok' -or $health.database -ne 'connected' -or $health.mode -ne 'postgres') {
+        throw 'Health no confirmó una conexión PostgreSQL.'
+    }
+    Write-Output 'Health local correcto. PostgreSQL conectado.'
+}
+
+function Invoke-Validation {
+    switch ($Perfil) {
+        'Salud' { Test-Health }
+        'Destino' {
+            Assert-Private (Join-Path $backend '.env')
+            Invoke-Tool 'node.exe' $backend @($postgresHelper,'check-dev') (Get-LocalEnvironment)
+        }
+        default {
+            $environment = Get-LocalEnvironment
+            $environment.NODE_ENV = 'test'
+            $environment.DATABASE_MODE = 'mock'
+            $environment.DATABASE_URL = ''
+            $environment.TEST_DATABASE_URL = ''
+            $environment.RUN_REAL_POSTGRES_CERT = 'false'
+            $environment.ALLOW_REMOTE_TEST_DML = 'false'
+            $environment.ALLOW_DESTRUCTIVE_DATABASE_RESET = 'false'
+            Invoke-Tool 'npm.cmd' $backend @('run','lint') $environment
+            if ($Perfil -eq 'Pruebas') {
+                Invoke-Tool 'npm.cmd' $backend @('test') $environment
+                Invoke-Tool 'npm.cmd' $frontend @('test') $environment
+            } else {
+                Invoke-Tool 'node.exe' $backend @('node_modules/vitest/vitest.mjs','run','test/cert-runner-safeguards.spec.ts') $environment
+            }
+        }
+    }
+}
+
+try {
+    $profiles = @{ Validar = @('Salud','Destino','Rapido','Pruebas'); Certificar = @('Http','Mimcp','H03','Integral') }
+    if ((!$profiles.ContainsKey($Accion) -and $Perfil) -or
+        ($profiles.ContainsKey($Accion) -and $Perfil -notin $profiles[$Accion])) {
+        throw 'Indique un perfil permitido para la acción. Consulte scripts/ops/README.md.'
+    }
+    if (($Archivo -or $Sha256) -and ($Accion -ne 'Respaldo' -or !$Archivo -or !$Sha256)) {
+        throw 'Para verificar un respaldo indique juntos -Archivo y -Sha256.'
+    }
+    if ($Base -and $Accion -ne 'Seguridad') { throw '-Base se admite en Seguridad.' }
+    $sensitive = $Accion -in 'Iniciar','Detener','Certificar' -or ($Accion -eq 'Respaldo' -and !$Archivo)
+    $runnerArgs = @('--import','tsx','test/scripts/run-real-postgres.ts')
+    if ($Accion -eq 'Certificar') {
+        $certModes = @{ Http = '--http-only'; Mimcp = '--mimcp'; H03 = '--h03-only'; Integral = '' }
+        if ($certModes[$Perfil]) { $runnerArgs += $certModes[$Perfil] }
+    }
+    if (($Plan -or $Autorizado) -and !$sensitive) {
+        throw 'La acción seleccionada no usa -Plan ni -Autorizado.'
+    }
+    if ($Plan) {
+        $target = switch ($Accion) {
+            'Iniciar' { 'backend 3001 y frontend 5173 en loopback, con PostgreSQL 17 de solo lectura' }
+            'Detener' { 'procesos registrados por ECO-02' }
+            'Certificar' { "$Perfil en 127.0.0.1:5433/traceflow_cert (node $($runnerArgs -join ' '))" }
+            'Respaldo' { 'copia de traceflow_mvp_dev en un directorio privado externo' }
+        }
+        Write-Output "Plan $Accion -> $target. Para ejecutar se requiere autorización y -Autorizado."
+        exit 0
+    }
+    if ($sensitive -and !$Autorizado) { throw 'La acción requiere autorización expresa del responsable y -Autorizado.' }
+
+    switch ($Accion) {
+        'Estado' { Show-State }
+        'Resumen' {
+            Show-State
+            Invoke-Tool 'git.exe' $repo @('rev-parse','--short','HEAD')
+            Invoke-Tool 'git.exe' $repo @('log','--format=%h','@{upstream}..HEAD')
+        }
+        { $_ -in 'Iniciar','Detener' } {
+            $mutex = [Threading.Mutex]::new($false, 'Local\TraceFlowSCM.Ops.Servicios')
+            $locked = $false
+            try {
+                try { $locked = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $locked = $true }
+                if (!$locked) { throw 'Ya hay una operación local de servicios en curso.' }
+                if ($Accion -eq 'Iniciar') { Start-ManagedServices } else { Stop-ManagedServices }
+            } finally {
+                if ($locked) { $mutex.ReleaseMutex() }
+                $mutex.Dispose()
+            }
+        }
+        'Validar' { Invoke-Validation }
+        'Certificar' {
+            Assert-Private (Join-Path $backend '.env.cert')
+            Invoke-Tool 'node.exe' $backend $runnerArgs (Get-LocalEnvironment)
+        }
+        'Respaldo' {
+            if ($Archivo) {
+                $item = Get-LocalArchive $Archivo
+                Assert-Private $item.FullName
+                Invoke-Tool 'node.exe' $backend @($postgresHelper,'verify',$item.FullName,$Sha256) (Get-LocalEnvironment)
+            } else {
+                Assert-Private (Join-Path $backend '.env.cert')
+                Initialize-PrivateDirectory
+                $dump = Join-Path $privateDir ('traceflow_mvp_dev-' + [guid]::NewGuid().ToString('N') + '.dump')
+                Invoke-Tool 'node.exe' $backend @($postgresHelper,'backup','--authorized',$dump) (Get-LocalEnvironment)
+                Assert-Private $dump
+            }
+        }
+        'Seguridad' {
+            $scanArgs = @((Join-Path $PSScriptRoot 'scan-secrets.cjs'))
+            if ($Base) { $scanArgs += $Base }
+            Invoke-Tool 'node.exe' $repo $scanArgs (Get-LocalEnvironment)
+        }
+    }
+    exit 0
+} catch {
+    [Console]::Error.WriteLine($_.Exception.Message)
+    exit $script:failureCode
+}

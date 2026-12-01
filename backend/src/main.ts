@@ -38,7 +38,11 @@ async function bootstrap() {
   // Filtro global de excepciones sin fugas de secretos ni SQL
   app.useGlobalFilters(new HttpExceptionFilter());
 
-  await app.listen(config.port);
+  if (process.env.TRACEFLOW_BIND_LOOPBACK === 'true') {
+    await app.listen(config.port, '127.0.0.1');
+  } else {
+    await app.listen(config.port);
+  }
   logger.log(`TraceFlow Backend Monolito Modular activo en puerto: ${config.port}`);
   logger.log(`Entorno: ${config.nodeEnv} | CORS autorizado para: ${config.corsOrigin}`);
 }

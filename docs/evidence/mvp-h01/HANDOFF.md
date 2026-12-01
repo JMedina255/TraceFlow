@@ -1006,6 +1006,10 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - El arnés H02-A lee las credenciales individuales de PU-01 y PU-09 desde el archivo externo señalado por `TRACEFLOW_DEMO_CREDENTIALS_FILE` o sus variables `DEMO_PU01_PASSWORD` y `DEMO_PU09_PASSWORD`. `node scripts/cert-mvp-h02-a.mjs --check-config` comprueba la configuración desde la raíz del repositorio.
 - La configuración de CERT contiene el destino `127.0.0.1:5433/traceflow_cert`. El runner genera el rol y la contraseña efímeros durante la ejecución.
 
+## 29. ECO-02 — Automatización operativa (2026-12-01)
+
+- [Guía de operación](../../../scripts/ops/README.md) para estado, servicios de loopback, validación no física, certificación PostgreSQL aislada, respaldo, resumen y escaneo de secretos. [CURRENT_STATE.md](../../../CURRENT_STATE.md#eco-02--automatización-operativa-2026-12-01) registra las comprobaciones.
+
 
 
 

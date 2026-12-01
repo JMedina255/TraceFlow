@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
+import { matchPath } from 'react-router-dom';
 import {
   LayoutDashboard,
   Shield,
@@ -83,6 +84,19 @@ export const ROUTES_METADATA: Record<string, RouteMeta> = {
     plannedPhase: 'Fase VI (Gestión de Proyectos)',
     description: 'Detalle de configuración, equipo asignado, métricas de cambios y línea base activa del proyecto.',
     samplePath: '/projects/PRJ-001',
+  },
+  '/projects/:projectId/setup': {
+    path: '/projects/:projectId/setup',
+    title: 'Metodología y WBS',
+    breadcrumbLabel: 'Configuración',
+    screenId: 'SCREEN-04-SETUP',
+    wireframeId: 'WF-04-SETUP',
+    packageId: 'PKG_PROJ',
+    packageName: 'Gestión de Proyectos',
+    governedUseCases: ['CU-02'],
+    canonicalActors: ['Jefe de Proyecto'],
+    plannedPhase: 'H02-B2.2',
+    description: 'Catálogo metodológico y guardado del borrador de configuración.',
   },
   '/rfcs': {
     path: '/rfcs',
@@ -565,7 +579,8 @@ export const getNavigationForRole = (roleId: CanonicalRoleId | null): SidebarSec
  */
 export const isRouteAuthorizedForRole = (path: string, roleId: CanonicalRoleId | null): boolean => {
   if (!roleId) return false;
-  const allowed = ROUTE_PERMISSIONS[path];
+  const setupRoute = '/projects/:projectId/setup';
+  const allowed = ROUTE_PERMISSIONS[path === setupRoute || matchPath(setupRoute, path) ? setupRoute : path];
   if (!allowed) return true; // Rutas no listadas son abiertas por defecto
   return allowed.includes(roleId);
 };

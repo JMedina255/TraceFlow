@@ -96,6 +96,13 @@ export interface TemplateDefaultParameters {
   wipLimitPerDeveloper?: number;
 }
 
+export interface BaselineRulesSpec {
+  baselineAtMilestone: boolean;
+  autoTagPattern?: string;
+  strictLocking: boolean;
+  requiresQaPassForRelease: boolean;
+}
+
 export interface MethodologyTemplateContract {
   id: string;
   code: string;
@@ -111,6 +118,32 @@ export interface MethodologyTemplateContract {
   phases: PhaseTemplateSpec[];
   suggestedDirectoryStructure: string[];
   suggestedEcs: SuggestedEcsSpec[];
+  baselineRules: BaselineRulesSpec[];
+  isActive?: boolean;
+}
+
+export type MethodologyCatalogRecord = MethodologyTemplateContract |
+  (Omit<MethodologyTemplateContract, 'roles' | 'phases'> & {
+    rolesSpec: MethodologicalRoleSpec[];
+    phasesSpec: PhaseTemplateSpec[];
+  });
+
+export interface MethodologyDraftParameters {
+  startDate?: string;
+  estimatedTeamSize?: number;
+  totalDurationDays?: number;
+  sprintDurationWeeks?: number;
+  totalCyclesEstimated?: number;
+  wipLimitPerDeveloper?: number;
+}
+
+export interface MethodologyDraft {
+  schemaVersion: 1;
+  templateId: string;
+  templateVersion: string;
+  parameters: MethodologyDraftParameters;
+  view: 'parameters' | 'preview';
+  baseSnapshotVersion: number | null;
 }
 
 export interface GeneratePlanInputParams {
@@ -248,7 +281,7 @@ export interface GeneratedProjectPlan {
     branchingStrategy: BranchingStrategy;
     suggestedBranches: string[];
     requiresFormalCCB: boolean;
-    baselineRules: any[];
+    baselineRules: BaselineRulesSpec[];
     suggestedDirectoryStructure: string[];
     wipLimitTotal?: number;
   };
@@ -261,5 +294,54 @@ export interface GeneratedProjectPlan {
     totalCycles?: number;
     formalGatesCount: number;
   };
+}
+
+export interface MethodologyPreviewInput extends MethodologyDraftParameters {
+  templateId: string;
+  startDate: string;
+}
+
+export interface ProjectMethodologySnapshot {
+  id: string;
+  projectId: string;
+  projectCode: string;
+  templateId: string;
+  methodologyCode: string;
+  snapshotVersion: number;
+  deterministicHash: string;
+  parameters: GeneratedProjectPlan['parameters'];
+  planSummary: GeneratedProjectPlan['summary'];
+  phasesSnapshot: GeneratedPhaseInstance[];
+  cyclesSnapshot?: GeneratedCycleInstance[] | null;
+  milestonesSnapshot: GeneratedMilestoneInstance[];
+  deliverablesSnapshot: GeneratedDeliverableInstance[];
+  suggestedEcsSnapshot: GeneratedEcsInstance[];
+  rolesSnapshot: MethodologicalRoleSpec[];
+  wbsSnapshot: WbsNode[];
+  scmGovernanceSnapshot: GeneratedProjectPlan['scmGovernance'];
+}
+
+export interface PlanningRevision {
+  id: string;
+  snapshotId: string;
+  baseVersion: number;
+  version: number | null;
+  activities: import('../../../backend/src/modules/projects/planning/shared/schedule.ts').PlacedActivity[];
+  contentHash: string;
+  actorId: string;
+  updatedAt: string;
+}
+
+export interface PlanningState {
+  snapshotId: string;
+  draft: PlanningRevision | null;
+  confirmed: PlanningRevision | null;
+}
+
+export interface SavePlanningDraft {
+  snapshotId: string;
+  baseVersion: number;
+  expectedRevision: string | null;
+  activities: import('../../../backend/src/modules/projects/planning/shared/schedule.ts').ProposedActivity[];
 }
 

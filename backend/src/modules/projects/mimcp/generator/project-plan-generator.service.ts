@@ -185,40 +185,13 @@ export class ProjectPlanGeneratorService {
       formalGatesCount,
     };
 
-    // 7. Generar hash determinista (SHA-256)
-    const deterministicHash = this.computeDeterministicHash(
-      projectCode,
-      template,
-      startDate,
-      endDate,
-      totalDurationDays,
-      phases,
-      allMilestones,
-      allDeliverables,
-    );
-
-    const metadata: GeneratedPlanMetadata = {
-      generatedAt: new Date().toISOString(),
-      generatorVersion: '1.0.0',
-      deterministicHash,
-      projectCode,
-      projectName,
-      templateId: template.id,
-      templateCode: template.code,
-      templateVersion: template.version,
-      methodologyCategory: template.category,
-      planningModel: template.planningModel,
-      historicalMapping: template.historicalMapping,
-    };
-
-    return {
-      metadata,
+    const content = {
       parameters: {
         startDate,
         endDate,
         totalDurationDays,
         sprintDurationWeeks: template.planningModel === 'TIMEBOXED_SPRINTS' ? sprintWeeks : undefined,
-        totalCyclesEstimated: cycles ? cycles.length : undefined,
+        totalCyclesEstimated: cycles?.length,
         wipLimitPerDeveloper: template.planningModel === 'HYBRID_GATES' ? wipPerDev : undefined,
         teamSize,
         requiresFormalCCB: template.defaultParameters.requiresFormalCCB,
@@ -233,6 +206,25 @@ export class ProjectPlanGeneratorService {
       scmGovernance,
       summary,
     };
+    const deterministicHash = crypto.createHash('sha256').update(JSON.stringify({
+      projectCode, templateId: template.id, templateVersion: template.version, ...content,
+    })).digest('hex');
+
+    const metadata: GeneratedPlanMetadata = {
+      generatedAt: new Date().toISOString(),
+      generatorVersion: '1.1.0',
+      deterministicHash,
+      projectCode,
+      projectName,
+      templateId: template.id,
+      templateCode: template.code,
+      templateVersion: template.version,
+      methodologyCategory: template.category,
+      planningModel: template.planningModel,
+      historicalMapping: template.historicalMapping,
+    };
+
+    return { metadata, ...content };
   }
 
   // ==========================================================================
@@ -969,35 +961,6 @@ export class ProjectPlanGeneratorService {
       suggestedDirectoryStructure: [...template.suggestedDirectoryStructure],
       wipLimitTotal,
     };
-  }
-
-  private computeDeterministicHash(
-    projectCode: string,
-    template: MethodologyTemplateContract,
-    startDate: string,
-    endDate: string,
-    totalDurationDays: number,
-    phases: GeneratedPhaseInstance[],
-    milestones: GeneratedMilestoneInstance[],
-    deliverables: GeneratedDeliverableInstance[],
-  ): string {
-    const canonicalPayload = JSON.stringify({
-      projectCode,
-      templateId: template.id,
-      templateVersion: template.version,
-      planningModel: template.planningModel,
-      startDate,
-      endDate,
-      totalDurationDays,
-      phasesCount: phases.length,
-      milestonesCount: milestones.length,
-      deliverablesCount: deliverables.length,
-      phaseCodes: phases.map((p) => p.phaseCode),
-      milestoneCodes: milestones.map((m) => m.milestoneCode),
-      deliverableCodes: deliverables.map((d) => d.deliverableCode),
-    });
-
-    return crypto.createHash('sha256').update(canonicalPayload).digest('hex');
   }
 
   // ==========================================================================

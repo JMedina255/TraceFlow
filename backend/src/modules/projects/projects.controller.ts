@@ -306,6 +306,17 @@ export class ProjectsController {
     @Body() dto: SaveStep3MethodologyDto,
     @CurrentUser() user: AuthenticatedUser
   ) {
+    if (dto.planningConfirmation) {
+      if (dto.methodology || dto.confirmation || dto.phases || dto.milestones || dto.deliverables) {
+        throw new BadRequestException('Confirma la planificación indicando únicamente la revisión del borrador.');
+      }
+      const data = await this.planningService.confirmPlanning(id, dto.planningConfirmation, user);
+      return { message: 'Planificación confirmada', data };
+    }
+    if (dto.confirmation) {
+      const data = await this.planningService.confirmMethodologySnapshot(id, dto, user);
+      return { message: 'Versión metodológica confirmada', data };
+    }
     const data = await this.planningService.saveStep3MethodologyPlanning(id, dto, user);
     return {
       message: 'Paso 3 completado: Metodología, fases, hitos y entregables configurados',
@@ -319,6 +330,13 @@ export class ProjectsController {
     @Body() dto: SaveDraftProgressDto,
     @CurrentUser() user: AuthenticatedUser
   ) {
+    if (dto.planningDraft) {
+      if (dto.wizardStep !== undefined || dto.draftPayload !== undefined) {
+        throw new BadRequestException('Guarda el borrador de planificación por separado del avance del asistente.');
+      }
+      const data = await this.planningService.savePlanningProgress(id, dto.planningDraft, user);
+      return { message: 'Borrador de planificación guardado', data };
+    }
     const data = await this.planningService.saveDraftProgress(id, dto, user);
     return {
       message: 'Progreso de borrador guardado exitosamente',

@@ -10,6 +10,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
+import { ProjectWizardSteps } from './ProjectWizardSteps';
 import {
   projectsApi,
   organizationsApi,
@@ -237,9 +238,15 @@ export const ProjectCreateWizard: React.FC = () => {
 
           <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
             <Link
+              to={`/projects/${encodeURIComponent(successData.code)}/setup`}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-md shadow-sm transition-colors"
+            >
+              Continuar configuración
+            </Link>
+            <Link
               to={`/projects/${successData.id}`}
               data-testid="btn-go-to-project"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-md shadow-sm transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-md shadow-sm transition-colors"
             >
               <span>Ver Ficha del Proyecto</span>
             </Link>
@@ -281,44 +288,7 @@ export const ProjectCreateWizard: React.FC = () => {
         </div>
       </div>
 
-      {/* Barra de Pasos de Inicialización Metodológica */}
-      <div className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
-        <div className="flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2 font-bold text-indigo-700">
-            <span className="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">
-              1
-            </span>
-            <span>Datos Generales (Borrador)</span>
-          </div>
-
-          <div className="h-0.5 flex-1 bg-gray-200 mx-3"></div>
-
-          <div className="flex items-center gap-2 font-medium text-gray-400">
-            <span className="w-6 h-6 rounded-full bg-gray-200 text-gray-600 flex items-center justify-center text-xs">
-              2
-            </span>
-            <span>Equipo SCM (H02-B)</span>
-          </div>
-
-          <div className="h-0.5 flex-1 bg-gray-200 mx-3"></div>
-
-          <div className="flex items-center gap-2 font-medium text-gray-400">
-            <span className="w-6 h-6 rounded-full bg-gray-200 text-gray-600 flex items-center justify-center text-xs">
-              3
-            </span>
-            <span>Metodología y WBS (H02-B)</span>
-          </div>
-
-          <div className="h-0.5 flex-1 bg-gray-200 mx-3"></div>
-
-          <div className="flex items-center gap-2 font-medium text-gray-400">
-            <span className="w-6 h-6 rounded-full bg-gray-200 text-gray-600 flex items-center justify-center text-xs">
-              4
-            </span>
-            <span>Aprobación Final</span>
-          </div>
-        </div>
-      </div>
+      <ProjectWizardSteps current={1} />
 
       {/* Alerta de Error de Envío */}
       {submitError && (

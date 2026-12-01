@@ -7,16 +7,30 @@
  * de plantillas metodológicas y snapshots del plan de proyecto en PostgreSQL.
  * ============================================================================
  */
-import { Inject, Injectable, BadRequestException, NotFoundException, Logger } from '@nestjs/common';
+import { Inject, Injectable, BadRequestException, ConflictException, NotFoundException, Logger } from '@nestjs/common';
 import * as crypto from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type pg from 'pg';
 import { DatabaseService } from '../../../../database/database.service.js';
 import type { MethodologyTemplateContract } from '../contracts/methodology-template.contract.js';
+import type { GeneratedProjectPlan } from '../contracts/plan-generation.contract.js';
 import type {
   MethodologyTemplateEntity,
   ProjectMethodologySnapshotEntity,
   SaveProjectPlanSnapshotParams,
 } from './methodology-persistence.types.js';
+
+function matchesSnapshotContent(snapshot: ProjectMethodologySnapshotEntity, plan: GeneratedProjectPlan): boolean {
+  const { parameters, summary, phases, cycles, milestones, deliverables, suggestedEcs, roles, wbs, scmGovernance } = plan;
+  // JSONB conserva el contenido de snapshots históricos, incluidas las omisiones de campos opcionales.
+  const content = JSON.parse(JSON.stringify({ parameters, summary, phases, cycles: cycles ?? null, milestones, deliverables, suggestedEcs, roles, wbs, scmGovernance }));
+  return isDeepStrictEqual(content, {
+    parameters: snapshot.parameters, summary: snapshot.planSummary, phases: snapshot.phasesSnapshot,
+    cycles: snapshot.cyclesSnapshot ?? null, milestones: snapshot.milestonesSnapshot,
+    deliverables: snapshot.deliverablesSnapshot, suggestedEcs: snapshot.suggestedEcsSnapshot,
+    roles: snapshot.rolesSnapshot, wbs: snapshot.wbsSnapshot, scmGovernance: snapshot.scmGovernanceSnapshot,
+  });
+}
 
 @Injectable()
 export class MethodologyPersistenceRepository {
@@ -202,9 +216,12 @@ export class MethodologyPersistenceRepository {
     const current = await this.getCurrentSnapshot(params.projectId, client);
     if (
       current?.templateId === params.plan.metadata.templateId &&
-      current.deterministicHash === params.plan.metadata.deterministicHash
+      (current.deterministicHash === params.plan.metadata.deterministicHash || matchesSnapshotContent(current, params.plan))
     ) {
       return { snapshot: current, wasIdempotent: true };
+    }
+    if (params.baseSnapshotVersion !== undefined && params.baseSnapshotVersion !== (current?.snapshotVersion ?? null)) {
+      throw new ConflictException('La versión vigente cambió. Revisa el snapshot y genera de nuevo la vista previa.');
     }
 
     // 3. Determinar siguiente versión de snapshot

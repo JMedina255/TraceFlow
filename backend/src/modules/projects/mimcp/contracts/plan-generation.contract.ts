@@ -158,8 +158,8 @@ export interface GeneratedScmGovernance {
  */
 export interface GeneratedPlanMetadata {
   generatedAt: string; // ISO 8601 UTC
-  generatorVersion: string; // '1.0.0'
-  deterministicHash: string; // SHA-256 de parámetros y contenido base
+  generatorVersion: string;
+  deterministicHash: string; // SHA-256 de parámetros efectivos y contenido del plan
   projectCode: string;
   projectName?: string;
   templateId: string;

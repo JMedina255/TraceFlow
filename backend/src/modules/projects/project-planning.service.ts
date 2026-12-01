@@ -20,6 +20,8 @@ import {
   ProjectMilestoneEntity,
   ProjectDeliverableEntity,
   ProjectSetupEntity,
+  PlanningState,
+  PlanningRevision,
 } from './project-planning.repository.js';
 import type { AuthenticatedUser } from '../../common/types/index.js';
 import type { AssignTeamRoleDto } from './dtos/assign-team-role.dto.js';
@@ -28,6 +30,7 @@ import type { CreatePhaseDto } from './dtos/create-phase.dto.js';
 import type { CreateMilestoneDto } from './dtos/create-milestone.dto.js';
 import type { CreateDeliverableDto } from './dtos/create-deliverable.dto.js';
 import type {
+  ConfirmMethodologySnapshotDto,
   SaveDraftProgressDto,
   SaveStep2TeamDto,
   SaveStep3MethodologyDto,
@@ -41,6 +44,9 @@ import type {
   GeneratePlanInputParams,
 } from './mimcp/contracts/plan-generation.contract.js';
 import type { PreviewMethodologyDto } from './mimcp/dtos/preview-methodology.dto.js';
+import type { ProjectMethodologySnapshotEntity } from './mimcp/persistence/methodology-persistence.types.js';
+import type { ConfirmPlanningDto, SavePlanningDraftDto } from './dtos/planning-draft.dto.js';
+import { validatePlanning } from './planning/validate-planning.js';
 
 @Injectable()
 export class ProjectPlanningService {
@@ -509,22 +515,45 @@ export class ProjectPlanningService {
     return this.db.transaction((client) => this.applyMethodology(project, dto, callerUser, client));
   }
 
+  async confirmMethodologySnapshot(
+    projectIdOrCode: string, dto: SaveStep3MethodologyDto, caller: AuthenticatedUser,
+  ) {
+    const project = await this.getAuthorizedMethodologyProject(projectIdOrCode, caller);
+    const input = dto.methodology;
+    if (!dto.confirmation || !input?.templateId || !input.startDate) {
+      throw new BadRequestException('Se requieren la plantilla, la fecha de inicio y la vista previa.');
+    }
+    if (dto.phases?.length || dto.milestones?.length || dto.deliverables?.length) {
+      throw new BadRequestException('La confirmación metodológica recibe únicamente los parámetros de la vista previa.');
+    }
+    const methodology = await this.db.transaction((client) =>
+      this.applyMethodology(project, input, caller, client, dto.confirmation));
+    return { methodology };
+  }
+
+  private async lockMethodologyProject(project: ProjectEntity, client: pg.PoolClient | null) {
+    if (!client) return project;
+    const { rows: [locked] } = await client.query<Pick<ProjectEntity, 'manager_id' | 'created_by' | 'organization_id'>>(
+      'SELECT manager_id, created_by, organization_id FROM traceflow.project WHERE id = $1 FOR UPDATE', [project.id],
+    );
+    if (!locked) throw new NotFoundException('Proyecto no encontrado.');
+    return { ...project, ...locked };
+  }
+
   private async applyMethodology(
     project: ProjectEntity,
     dto: ConfigureMethodologyDto,
     caller: AuthenticatedUser,
     client: pg.PoolClient | null,
+    confirmation?: ConfirmMethodologySnapshotDto,
   ) {
-    if (client) {
-      const lock = await client.query<Pick<ProjectEntity, 'manager_id' | 'created_by' | 'organization_id'>>(
-        'SELECT manager_id, created_by, organization_id FROM traceflow.project WHERE id = $1 FOR UPDATE', [project.id],
-      );
-      if (!lock.rowCount) throw new NotFoundException('Proyecto no encontrado.');
-      project = { ...project, ...lock.rows[0] };
-    }
+    project = await this.lockMethodologyProject(project, client);
     const versioned = await this.hasVersionedMethodology(client ?? undefined);
     const existing = await this.planningRepo.findMethodologyByProjectId(project.id, client ?? undefined);
-    await this.assertMethodologyConfigAuthorization(project, caller, versioned, Boolean(existing), client ?? undefined);
+    await this.assertMethodologyConfigAuthorization(project, caller, versioned || Boolean(confirmation), Boolean(existing), client ?? undefined);
+    if (confirmation && (!versioned || !client)) {
+      throw new ConflictException('La confirmación requiere persistencia versionada MIMCP.');
+    }
     const template = this.resolveMethodologyTemplate(dto);
     const sprintWeeks = dto.sprintDurationWeeks ?? dto.iterationDurationWeeks ??
       template.defaultParameters.sprintDurationWeeks ?? 2;
@@ -541,6 +570,9 @@ export class ProjectPlanningService {
       estimatedTeamSize: dto.estimatedTeamSize,
       customParameters: dto.customParameters || dto.configurationParams,
     });
+    if (confirmation && plan.metadata.deterministicHash !== confirmation.previewHash) {
+      throw new ConflictException('La vista previa cambió. Genera una nueva antes de confirmar.');
+    }
     const configurationParams = dto.configurationParams || dto.customParameters;
     const result = versioned && client
       ? await this.persistenceRepo.saveProjectPlanSnapshotInTransaction({
@@ -548,6 +580,7 @@ export class ProjectPlanningService {
           plan,
           actorUserId: caller.id,
           actorRole: caller.activeRoleId,
+          baseSnapshotVersion: confirmation?.baseSnapshotVersion,
         }, client)
       : { snapshot: undefined, wasIdempotent: false };
 
@@ -584,10 +617,14 @@ export class ProjectPlanningService {
     }
     if (!methodology) throw new Error('No se encontró la metodología asociada al snapshot.');
     if (!result.wasIdempotent) {
-      await this.planningRepo.saveSetup(project.id, {
-        methodology_completed: true,
-        last_saved_by: caller.id,
-      }, client);
+      if (versioned && client && await this.planningRepo.hasPlanningRevisions(client)) {
+        await this.planningRepo.invalidatePlanningProgress(project.id, client);
+      } else if (!confirmation) {
+        await this.planningRepo.saveSetup(project.id, {
+          methodology_completed: true,
+          last_saved_by: caller.id,
+        }, client);
+      }
       await this.auditService.logEvent({
         eventCode: 'PROJECT_METHODOLOGY_CONFIGURED',
         actorUserId: caller.id,
@@ -934,6 +971,7 @@ export class ProjectPlanningService {
     phases: ProjectPhaseEntity[];
     milestones: ProjectMilestoneEntity[];
     deliverables: ProjectDeliverableEntity[];
+    planning: PlanningState | null;
   }> {
     const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
     const [setup, team, methodology, phases, milestones, deliverables] = await Promise.all([
@@ -945,14 +983,34 @@ export class ProjectPlanningService {
       this.planningRepo.findDeliverablesByProjectId(project.id),
     ]);
 
+    const canReadMethodologyDraft = callerUser.activeRoleId === 'PU-09'
+      && (project.manager_id || project.created_by) === callerUser.id
+      && (Boolean(methodology) || callerUser.canCreateProjects);
+    let visibleSetup = setup;
+    if (setup && Object.hasOwn(setup.draft_payload, 'mimcp') && !canReadMethodologyDraft) {
+      const draftPayload = { ...setup.draft_payload };
+      delete draftPayload.mimcp;
+      visibleSetup = { ...setup, draft_payload: draftPayload };
+    }
+    const planning = callerUser.activeRoleId !== 'PU-08' && methodology?.current_snapshot_id
+      && await this.planningRepo.hasPlanningRevisions()
+      ? await this.planningRepo.findPlanning(methodology.current_snapshot_id, Boolean(canReadMethodologyDraft))
+      : null;
+    if (visibleSetup && planning) {
+      const confirmed = Boolean(planning.confirmed);
+      visibleSetup = { ...visibleSetup, methodology_completed: confirmed,
+        wizard_step: confirmed ? Math.max(visibleSetup.wizard_step, 4) : Math.min(visibleSetup.wizard_step, 3) };
+    }
+
     return {
       project,
-      setup,
+      setup: visibleSetup,
       team,
       methodology,
       phases,
       milestones,
       deliverables,
+      planning,
     };
   }
 
@@ -1029,12 +1087,15 @@ export class ProjectPlanningService {
     setup: ProjectSetupEntity;
   }> {
     const project = await this.getAuthorizedMethodologyProject(projectIdOrCode, callerUser);
-    if (!dto.methodology) throw new BadRequestException('La metodología es obligatoria.');
+    const input = dto.methodology;
+    if (!input) throw new BadRequestException('La metodología es obligatoria.');
     return this.db.transaction(async (client) => {
+      if (client && await this.planningRepo.hasPlanningRevisions(client)) {
+        throw new ConflictException('Guarda un borrador y confirma la planificación del snapshot vigente.');
+      }
       const methodology = await this.applyMethodology(project, {
-        ...dto.methodology,
-        methodologyType: dto.methodology.methodologyType ??
-          (dto.methodology.templateId || dto.methodology.templateCode ? undefined : 'SCRUM'),
+        ...input,
+        methodologyType: input.methodologyType ?? (input.templateId || input.templateCode ? undefined : 'SCRUM'),
       }, callerUser, client);
       if (dto.deliverables?.some(({ status }) => status === 'ACCEPTED')) {
         throw new BadRequestException('El paso metodológico no puede aprobar entregables.');
@@ -1151,19 +1212,110 @@ export class ProjectPlanningService {
     });
   }
 
+  private async withPlanning<T>(id: string, snapshotId: string, caller: AuthenticatedUser,
+    perform: (client: pg.PoolClient, snapshot: ProjectMethodologySnapshotEntity) => Promise<T>) {
+    const project = await this.getAuthorizedMethodologyProject(id, caller);
+    return this.db.transaction(async client => {
+      const locked = await this.lockMethodologyProject(project, client);
+      const existing = await this.planningRepo.findMethodologyByProjectId(project.id, client ?? undefined);
+      await this.assertMethodologyConfigAuthorization(locked, caller, true, Boolean(existing), client ?? undefined);
+      if (!client || !await this.planningRepo.hasPlanningRevisions(client)) {
+        throw new ConflictException('El esquema de planificación versionada no está disponible.');
+      }
+      const snapshot = await this.persistenceRepo.getCurrentSnapshot(locked.id, client);
+      if (!snapshot || snapshot.id !== snapshotId) {
+        throw new ConflictException('El snapshot vigente cambió. Recarga la planificación del proyecto.');
+      }
+      return perform(client, snapshot);
+    });
+  }
+
+  async savePlanningProgress(id: string, dto: SavePlanningDraftDto, caller: AuthenticatedUser) {
+    return this.withPlanning(id, dto.snapshotId, caller, async (client, snapshot) => {
+      const state = await this.planningRepo.findPlanning(snapshot.id, true, client);
+      if ((state.confirmed?.version ?? 0) !== dto.baseVersion) {
+        throw new ConflictException('Hay una planificación confirmada más reciente. Recarga para continuar.');
+      }
+      const { activities, hash } = validatePlanning(snapshot, dto.activities);
+      if (state.draft?.contentHash === hash) return { planning: state, wasIdempotent: true };
+      if ((state.draft?.id ?? null) !== dto.expectedRevision) {
+        throw new ConflictException('El borrador cambió. Recarga la última revisión antes de continuar.');
+      }
+      const draft = await this.planningRepo.savePlanningDraft(snapshot.id, dto.baseVersion, activities, hash, caller.id, client);
+      await this.auditPlanning('PROJECT_PLANNING_DRAFT_SAVED', draft, snapshot.projectId, caller, client);
+      return { planning: { ...state, draft }, wasIdempotent: false };
+    });
+  }
+
+  async confirmPlanning(id: string, dto: ConfirmPlanningDto, caller: AuthenticatedUser) {
+    return this.withPlanning(id, dto.snapshotId, caller, async (client, snapshot) => {
+      const state = await this.planningRepo.findPlanning(snapshot.id, true, client);
+      if (state.confirmed?.id === dto.draftRevision) {
+        const setup = await this.planningRepo.findSetupByProjectId(snapshot.projectId, client);
+        return { planning: state, setup, wasIdempotent: true };
+      }
+      const draft = state.draft;
+      if (!draft || draft.id !== dto.draftRevision || draft.baseVersion !== (state.confirmed?.version ?? 0)) {
+        throw new ConflictException('La revisión del borrador ya no está vigente. Recarga antes de confirmar.');
+      }
+      const { hash } = validatePlanning(snapshot, draft.activities);
+      if (hash !== draft.contentHash) throw new ConflictException('El contenido del borrador requiere una nueva revisión.');
+      const confirmed = await this.planningRepo.confirmPlanningDraft(snapshot.id, draft.id, caller.id, client);
+      const setup = await this.planningRepo.saveSetup(snapshot.projectId, {
+        wizard_step: 4, methodology_completed: true, last_saved_by: caller.id,
+      }, client);
+      await this.auditPlanning('PROJECT_PLANNING_CONFIRMED', confirmed, snapshot.projectId, caller, client);
+      return { planning: { snapshotId: snapshot.id, draft: null, confirmed }, setup, wasIdempotent: false };
+    });
+  }
+
+  private async auditPlanning(eventCode: string, row: PlanningRevision, projectId: string, caller: AuthenticatedUser, client: pg.PoolClient) {
+    await this.auditService.logEvent({
+      eventCode, actorUserId: caller.id, actorRole: caller.activeRoleId, operation: eventCode,
+      entityName: 'project_planning_revision', entityId: row.id, projectId, resultStatus: 'SUCCESS',
+      payloadDiff: { snapshotId: row.snapshotId, baseVersion: row.baseVersion, version: row.version, contentHash: row.contentHash,
+        activitiesCount: row.activities.length },
+    }, client);
+  }
+
   async saveDraftProgress(
     projectIdOrCode: string,
     dto: SaveDraftProgressDto,
     callerUser: AuthenticatedUser
   ): Promise<ProjectSetupEntity> {
-    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    const isMethodologyDraft = dto.draftPayload && Object.hasOwn(dto.draftPayload, 'mimcp');
+    const project = await (isMethodologyDraft
+      ? this.getAuthorizedMethodologyProject(projectIdOrCode, callerUser)
+      : this.getAuthorizedProject(projectIdOrCode, callerUser));
     await this.assertAdminOrManager(project, callerUser);
 
-    const setup = await this.planningRepo.saveSetup(project.id, {
+    if (isMethodologyDraft || (dto.wizardStep ?? 0) > 3) {
+      return this.db.transaction(async (client) => {
+        const locked = await this.lockMethodologyProject(project, client);
+        const existing = await this.planningRepo.findMethodologyByProjectId(locked.id, client ?? undefined);
+        if (isMethodologyDraft) {
+          await this.assertMethodologyConfigAuthorization(locked, callerUser, true, Boolean(existing), client ?? undefined);
+        }
+        if ((dto.wizardStep ?? 0) > 3 && client && await this.planningRepo.hasPlanningRevisions(client)) {
+          const planning = existing?.current_snapshot_id
+            ? await this.planningRepo.findPlanning(existing.current_snapshot_id, false, client) : null;
+          if (!planning?.confirmed) throw new ConflictException('Confirma la planificación antes de avanzar al Paso 4.');
+        }
+        return this.persistDraftProgress(locked.id, dto, callerUser, client);
+      });
+    }
+
+    return this.persistDraftProgress(project.id, dto, callerUser);
+  }
+
+  private async persistDraftProgress(
+    projectId: string, dto: SaveDraftProgressDto, callerUser: AuthenticatedUser, client?: pg.PoolClient | null,
+  ): Promise<ProjectSetupEntity> {
+    const setup = await this.planningRepo.saveSetup(projectId, {
       wizard_step: dto.wizardStep,
       draft_payload: dto.draftPayload,
       last_saved_by: callerUser.id,
-    });
+    }, client);
 
     await this.auditService.logEvent({
       eventCode: 'PROJECT_DRAFT_PROGRESS_SAVED',
@@ -1172,13 +1324,13 @@ export class ProjectPlanningService {
       operation: 'SAVE_DRAFT_PROGRESS',
       entityName: 'project_setup',
       entityId: setup.id,
-      projectId: project.id,
+      projectId,
       resultStatus: 'SUCCESS',
       payloadDiff: {
         wizardStep: setup.wizard_step,
         savedBy: callerUser.code,
       },
-    });
+    }, client);
 
     return setup;
   }

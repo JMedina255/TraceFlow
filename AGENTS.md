@@ -44,7 +44,7 @@ Este documento condensa los estándares de ingeniería, seguridad, arquitectura 
 
 - **Inmutabilidad Histórica:** Las migraciones históricas `202611250001` a `202611260009` son inmutables. Nunca editarlas ni reiniciarlas.
 - **Nuevas Migraciones:** Deben ser incrementales, idempotentes y contar con script de rollback probado.
-- **Parametrización de Puerto:** En scripts y suites de prueba, usar `process.env.TEST_DB_PORT || '5432'` o `DATABASE_URL` para garantizar portabilidad.
+- **Destino operativo:** `scripts/ops/` y el runner CERT exigen PostgreSQL 17 en `127.0.0.1:5433`. CERT trabaja en `traceflow_cert` y las pruebas no físicas se ejecutan en modo aislado.
 - **Mínimo Privilegio:** `traceflow_app` nunca debe recibir permisos `SUPERUSER` ni `DROP DATABASE`.
 
 ---
@@ -102,3 +102,9 @@ Al finalizar cada microincremento:
 - **ECO — Recuperación eficiente:** inspección mínima y focalizada, preservación estricta del avance y documentación del punto de continuidad. No ejecuta regresiones amplias ni inicia funcionalidad sin autorización expresa.
 - **STD — Desarrollo estándar:** implementación del alcance autorizado con verificaciones focalizadas según riesgo; amplía la regresión cuando el cambio afecta contratos o componentes compartidos.
 - **CERT — Certificación formal:** ejecuta en entorno aislado las suites focalizadas y la regresión integral aplicable, conserva evidencia y emite dictamen. Nada se declara aprobado si no fue ejecutado y observado.
+
+### 8.3 Operación local
+
+- Utilizar [scripts/ops/operar.ps1](scripts/ops/operar.ps1) para estado, arranque, detención, validación, CERT, respaldo, resumen y seguridad. Los parámetros están en la [guía de comandos](scripts/ops/README.md).
+- Ejecutar `Validar` para comprobaciones no físicas y `Certificar` para el runner PostgreSQL aislado. Usar `-Plan` para preparar arranques, detenciones, certificaciones y nuevos respaldos. Ejecutar con `-Autorizado` tras aprobación expresa del responsable.
+- Ejecutar `Seguridad` antes de publicar. Revisar los hallazgos por identificador de objeto, con las credenciales y los respaldos bajo custodia local.

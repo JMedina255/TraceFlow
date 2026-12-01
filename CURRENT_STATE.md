@@ -88,3 +88,72 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Escaneo saliente desde `c76120a` sobre texto, mensajes de commit e imágenes mediante OCR, sin hallazgos de credenciales publicables en el rango.
 
 **APTO PARA PUBLICACIÓN en el alcance de SEC-02.**
+
+## ECO-02 — Automatización operativa (2026-12-01)
+
+- Punto de partida `46a06d9`, sincronizado con su upstream local. El CLI [operar.ps1](scripts/ops/operar.ps1) centraliza ocho acciones. La [guía de comandos](scripts/ops/README.md) describe perfiles, autorizaciones y códigos de salida.
+- Se reutilizan npm, Vitest, Vite, el backend NestJS, el runner CERT, `pg_dump`, `pg_restore`, Git y Tesseract. `Validar` separa las pruebas no físicas de las comprobaciones de lectura. `Certificar` delega al runner aislado de PostgreSQL 17.
+- Las acciones sensibles requieren autorización expresa. El arranque operativo se limita a loopback y usa PostgreSQL de solo lectura. La verificación de respaldos comprueba SHA-256 y lectura completa. `Seguridad` revisa el rango saliente y el índice local.
+- Comprobados la sintaxis, los planes de ejecución, las guardas de autorización, el estado local y el destino PostgreSQL 17 de solo lectura. El respaldo de SEC-02 pasó la verificación íntegra y se rechazó una huella incorrecta. Build, lint y 16 salvaguardas no físicas aprobados. La prueba del escáner confirmó OCR, detección en el índice y salida sin valores de credenciales. El backend y el frontend quedaron detenidos y la certificación física quedó fuera de la ejecución ECO.
+
+## H02-B2.2 — Catálogo metodológico (2026-12-01)
+
+- Modo STD sobre `328909e`. El Paso 3 se abre desde el alta o la ficha de proyecto. Integra las cinco plantillas activas, búsqueda y filtros, detalle por versión, comparación y parámetros según el modelo metodológico.
+- `PATCH /projects/:id/setup/progress` usa `wizardStep/draftPayload`. El borrador se recupera desde el servidor al recargar. Su escritura exige PU-09 efectivo, responsabilidad sobre el proyecto y membresía activa, con autorización vigente para alta metodológica. Se preservaron los indicadores de avance y el estado `BORRADOR`.
+- Validación focalizada con 97 pruebas de backend, 8 escenarios de navegación y flujo E2E con NestJS y datos sintéticos en memoria. Verificadas en solo lectura las cinco fichas relacionales de PostgreSQL 17. Build y lint de backend y frontend aprobados, con dos avisos de hooks y un aviso de tamaño de bundle en frontend.
+- Cinco [capturas de interfaz](docs/evidence/mvp-h02/h02-b2.2) para revisión visual. La confirmación del plan se reserva a una etapa posterior.
+
+**APTO PARA REVISIÓN VISUAL.** H02-B2.3 queda pendiente de aprobación.
+
+## H02-B2.3 — Vista previa y confirmación metodológica (2026-12-01)
+
+- Modo STD sobre `8a9f815`. El Paso 3 genera y regenera la vista previa por API. Presenta fases y WBS, trabajo previsto, ciclos, hitos, dependencias, duraciones, entregables, RACI y ECS candidatos. El asistente recupera el borrador y el snapshot vigente desde el servidor.
+- La confirmación explícita usa `PUT /projects/:id/setup/step-3` con `confirmation`. La huella cubre el contenido del plan y los parámetros efectivos. El servidor controla la versión bajo bloqueo y devuelve la misma versión para una propuesta equivalente, incluidos snapshots históricos con otra huella.
+- Las propuestas se guardan en un snapshot. Las comprobaciones conservaron el estado `BORRADOR`, el avance del asistente y las asignaciones, y verificaron cero altas de fases, hitos, entregables, ECS y líneas base operativas.
+- ECO-02 ejecutó el perfil `B23` con 8 casos en `traceflow_cert`, incluidas las cinco plantillas, idempotencia concurrente, conflictos, accesos negativos y Chromium con datos sintéticos. Pasaron otras 95 pruebas focalizadas de backend. Lint y build aprobados, con avisos de hooks y tamaño de bundle en frontend.
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-b2.3) de vista previa, RACI, ECS, confirmación y recuperación del snapshot.
+
+**APTO PARA H02-B3.** Su inicio requiere instrucción expresa.
+
+## H02-B3.1 — Cronograma visual (2026-12-01)
+
+- Modo STD sobre `385bcb9`. El Paso 3 y la ficha muestran el snapshot vigente de `GET /projects/:id/methodology`. El Gantt permite navegar por semanas o meses y expandir las fases. La tabla presenta las fechas y las dependencias completas.
+- Los indicadores muestran duración calendario, actividades propuestas y entregables. La representación de actividades toma el intervalo WBS de cada entregable asociado. Se distinguen los ciclos, los hitos y las fases concurrentes a partir del propio snapshot.
+- En Scrum el total incluye el Sprint 0 y, si hay dos o más ciclos, el sprint de cierre. Con uno hay preparación, con dos hay preparación y cierre, y con cinco hay tres sprints de desarrollo. El cronograma lee la asignación guardada y muestra las fechas originales incluso en fases sin ciclos.
+- ECO-02 `B31` aprobó 8 casos aislados en `traceflow_cert`, incluida la consulta de las cinco metodologías en Chromium, el rechazo de accesos externos, el historial y la ausencia de escrituras al consultar. Los proyectos conservaron el estado borrador y los indicadores del asistente. Pasaron 16 salvaguardas no físicas, lint y build, con avisos preexistentes de frontend.
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-b3.1) del asistente semanal, la vista tabular y el cronograma mensual desde la ficha.
+
+**APTO PARA REVISIÓN VISUAL.** H02-B3.2 queda pendiente de aprobación.
+
+## H02-B3.2 — Editor interactivo de planificación (2026-12-01)
+
+- Modo STD sobre `6ee941a`. El responsable PU-09 puede editar una copia temporal del snapshot vigente desde el Paso 3 o la ficha. La consulta sigue disponible según los permisos de la API.
+- Alta, edición y eliminación de actividades y subtareas desde la tabla y el Gantt. Las barras permiten mover el trabajo y ajustar su duración por días. Las tres vistas comparten los mismos cambios y fechas.
+- Las dependencias de fin a inicio recalculan las tareas en cadena. Se rechazan ciclos y fechas que exceden la fase, la actividad superior o la entrega asociada. Los hitos, las entregas, los ciclos y las fases, incluidas las concurrentes, son referencias fijas de la propuesta.
+- Deshacer revierte la última operación. Restaurar recupera la propuesta original dentro del editor y descartar cierra la copia. La edición vive en memoria y avisa al navegar, recargar o cerrar la sesión con cambios pendientes. La persistencia corresponde a H02-B3.3.
+- ECO-02 `B32` aprobó 7 pruebas de planificación, 8 de navegación y un recorrido en Chromium con PostgreSQL 17 aislado. La prueba verificó la edición en ambas entradas, el aislamiento, la conservación del snapshot y del estado borrador y la ausencia de escrituras del editor. Pasaron lint y build de backend y frontend, con avisos preexistentes de frontend.
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-b3.2) de edición tabular, Gantt interactivo y validación de ciclos.
+
+**APTO PARA REVISIÓN VISUAL.** H02-B3.3 queda pendiente de aprobación.
+
+## H02-B3.3 — Persistencia y confirmación de planificación (2026-12-01)
+
+- Modo CERT sobre `f511e17`. El asistente y la ficha recuperan el borrador y la última versión confirmada del snapshot vigente. La interfaz distingue cambios pendientes, borrador guardado y confirmación.
+- `PATCH /projects/:id/setup/progress` guarda `planningDraft` con revisión esperada y versión base. `PUT /projects/:id/setup/step-3` confirma la revisión indicada en `planningConfirmation`. `GET /projects/:id/setup` devuelve la planificación y reserva el borrador al responsable autorizado.
+- La migración incremental `202612010001` añade una tabla para las actividades editadas, sus fechas calculadas y sus versiones. Las compuertas y demás referencias se obtienen del snapshot MIMCP inmutable. La misma validación de calendario y dependencias se ejecuta en el editor y en NestJS.
+- El bloqueo del proyecto serializa cambios de metodología, guardados y confirmaciones. Solo una confirmación vigente completa el Paso 3. La operación confirma revisión, indicadores y auditoría en una transacción. La validación final, el estado del proyecto y las líneas base conservan sus flujos.
+- ECO-02 `B33` aprobó 10 casos en `traceflow_cert`. Se verificaron las cinco plantillas, la concurrencia, los reintentos, los accesos negativos, la inmutabilidad, el rollback de la migración y el rollback transaccional al fallar la auditoría. Chromium verificó las tres etapas y la recuperación del borrador y la confirmación tras recargar.
+- Pasaron 94 pruebas focalizadas no físicas, lint y build. El frontend conserva los avisos de hooks y tamaño del bundle. La migración se ejecutó exclusivamente en `traceflow_cert`.
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-b3.3) de cambios pendientes, restauración tras recarga y planificación confirmada.
+
+**APTO PARA H02-B4.** Su inicio requiere instrucción expresa.
+
+## H02-B3.3-R — Migración controlada a desarrollo (2026-12-01)
+
+- Modo CERT sobre `78f59a1`. Se aplicó la migración certificada `202612010001` en una transacción con exclusividad, sobre PostgreSQL 17.12 en `127.0.0.1:5433/traceflow_mvp_dev`.
+- ECO-02 generó un respaldo privado de 251319 bytes. `pg_restore` verificó el índice y la lectura completa. SHA-256 `9299343c4a27b7e90d0ffed15d88be876fbfecd0ed4eae85574562db1f021ea3`.
+- Las huellas de las 36 tablas anteriores, sus ACL y funciones coincidieron antes y después. Se conservaron 5 proyectos y 187 filas de auditoría. La nueva tabla quedó vacía, con dos claves foráneas válidas, índice único de borrador y disparador de inmutabilidad. `traceflow_app` tiene `SELECT`, `INSERT` y `UPDATE` sobre ella.
+- Health, catálogo MIMCP y consultas históricas de setup y metodología respondieron `200`. El catálogo coincidió con las cinco plantillas persistidas. La planificación devolvió `null` conforme al inventario. Se usó NestJS local con PostgreSQL de solo lectura y una sesión efímera en memoria.
+- ECO-02 escaneó los siete commits de entrada desde `46a06d9`, con OCR de 19 capturas y cero hallazgos. El alcance de publicación incluye el commit documental de cierre.
+
+**APTO PARA PUBLICACIÓN.** El inicio de H02-B4 requiere instrucción expresa.

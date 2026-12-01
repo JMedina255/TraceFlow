@@ -25,22 +25,27 @@
  *  6. Plantilla o proyecto inexistente (404) y sustitución versionada entre plantillas válidas.
  * ============================================================================
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import request from 'supertest';
 import cookieParser from 'cookie-parser';
 import { hash } from '@node-rs/argon2';
 import { ArgumentsHost, HttpException, INestApplication, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 
-import { resetAndMigrateRealPostgres } from './helpers/real-db-helper.js';
+import { certMigrationSql, resetAndMigrateRealPostgres } from './helpers/real-db-helper.js';
 import { AppModule } from '../src/app.module.js';
 import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter.js';
 import { MethodologyCatalogService } from '../src/modules/projects/mimcp/catalog/methodology-catalog.service.js';
 import { MethodologyPersistenceRepository } from '../src/modules/projects/mimcp/persistence/methodology-persistence.repository.js';
 import { DatabaseService } from '../src/database/database.service.js';
+import { AuditService } from '../src/modules/audit/audit.service.js';
+import { buildSchedule, originalActivities, calendarDay } from '../src/modules/projects/planning/shared/schedule.js';
+import type { ProposedActivity } from '../src/modules/projects/planning/shared/schedule.js';
 
 class SanitizedHttpExceptionFilter extends HttpExceptionFilter {
   override catch(exception: unknown, host: ArgumentsHost) {
@@ -994,6 +999,427 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
         await runMigration(migration + '.sql');
         expect((await constraints()).rows[0].n).toBe(2);
       });
+    });
+
+    const projectPath = (id: string) => `/api/v1/projects/${id}`;
+    const preview = (id: string, input: object, cookie = pu09AuthCookie) =>
+      request(app.getHttpServer()).post(projectPath(id) + '/methodology/preview').set('Cookie', cookie).send(input);
+    const confirm = (id: string, methodology: object, previewHash: string, baseSnapshotVersion: number | null, cookie = pu09AuthCookie) =>
+      request(app.getHttpServer()).put(projectPath(id) + '/setup/step-3').set('Cookie', cookie)
+        .send({ methodology, confirmation: { previewHash, baseSnapshotVersion } });
+
+    async function project(code: string) {
+      const created = await request(app.getHttpServer()).post('/api/v1/projects').set('Cookie', pu09AuthCookie)
+        .send({ code, projectKey: code, name: 'Portal de servicios de prueba', clientName: 'Entidad sintética', organizationId: orgExodoId });
+      expect(created.status).toBe(201);
+      const id: string = created.body.data.id;
+      const draft = await request(app.getHttpServer()).patch(projectPath(id) + '/setup/progress').set('Cookie', pu09AuthCookie)
+        .send({ wizardStep: 3, draftPayload: { case: code } });
+      expect(draft.status).toBe(200);
+      return id;
+    }
+
+    async function state(id: string) {
+      const { rows: [row] } = await appPool.query(
+        `SELECT status,
+           (SELECT to_jsonb(s) FROM traceflow.project_setup s WHERE s.project_id=p.id) AS setup,
+           (SELECT count(*)::int FROM traceflow.project_phase WHERE project_id=p.id) AS phases,
+           (SELECT count(*)::int FROM traceflow.project_milestone WHERE project_id=p.id) AS milestones,
+           (SELECT count(*)::int FROM traceflow.project_deliverable WHERE project_id=p.id) AS deliverables,
+           (SELECT count(*)::int FROM traceflow.project_team_role WHERE project_id=p.id) AS roles,
+           (SELECT count(*)::int FROM traceflow.user_project_assignment WHERE project_id=p.id) AS assignments,
+           (SELECT count(*)::int FROM traceflow.config_item WHERE project_id=p.id) AS ecs,
+           (SELECT count(*)::int FROM traceflow.baseline WHERE project_id=p.id) AS baselines,
+           (SELECT count(*)::int FROM traceflow.project_methodology_snapshot WHERE project_id=p.id) AS snapshots,
+           (SELECT count(*)::int FROM traceflow.audit_log WHERE project_id=p.id) AS audit
+         FROM traceflow.project p WHERE id=$1`, [id],
+      );
+      return row;
+    }
+
+    async function checkInChromium(projectCodes: string[], readerEmail?: string) {
+      await app.listen(0, '127.0.0.1');
+      const port = app.getHttpServer().address().port as number;
+      const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:PG|DATABASE|TEST_DB|NODE_OPTIONS)/.test(key)));
+      await new Promise<void>((resolve, reject) => {
+        const child = spawn(process.execPath, [path.resolve('../scripts/e2e-mimcp-plan.mjs')], {
+          env, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true,
+        });
+        child.stdin.on('error', reject);
+        child.once('error', reject);
+        child.once('close', code => code === 0 ? resolve() : reject(new Error('Falló la validación visual MIMCP.')));
+        child.stdin.end(JSON.stringify({ origin: `http://127.0.0.1:${port}`, projectCodes,
+          email: userPu09Authorized.email, password: testPassword, readerEmail }));
+      });
+    }
+
+    describe('H02-B2.3: previsualización y confirmación del asistente', () => {
+      it.each(['CASCADA', 'SCRUM', 'SCRUMBAN', 'DEVSECOPS', 'SDD'])(
+        '%s guarda exactamente una versión propuesta y conserva el avance', async (code) => {
+          const id = await project('PRJ-B23-' + code);
+          const template = new MethodologyCatalogService().getTemplateByCode(code)!;
+          const input = {
+            templateId: template.id, startDate: '2027-01-04', estimatedTeamSize: 6,
+            ...(code === 'SCRUM' ? { sprintDurationWeeks: 2, totalCyclesEstimated: 4 } : { totalDurationDays: 80 }),
+          };
+          const before = await state(id);
+          expect(before).toMatchObject({ status: 'BORRADOR', snapshots: 0, ecs: 0, baselines: 0,
+            setup: { wizard_step: 3, team_completed: false, methodology_completed: false, validation_completed: false } });
+          const generated = await preview(id, input);
+          expect(generated.status).toBe(201);
+          const plan = generated.body.data;
+          expect(plan.metadata.templateId).toBe(template.id);
+          expect(plan.phases.length).toBeGreaterThan(0);
+          expect(plan.wbs.length).toBeGreaterThan(plan.phases.length);
+          expect(plan.suggestedEcs.every((item: { initialStatus: string }) => item.initialStatus === 'PROPOSED')).toBe(true);
+          expect(plan.deliverables[0].raci).toHaveProperty('accountable');
+          expect(await state(id)).toEqual(before);
+
+          const replies = await Promise.all([1, 2].map(() => confirm(id, input, plan.metadata.deterministicHash, null)));
+          expect(replies.map(reply => reply.status)).toEqual([200, 200]);
+          const methods = replies.map(reply => reply.body.data.methodology);
+          expect(methods.map(method => method.wasIdempotent).sort()).toEqual([false, true]);
+          expect(methods[0].snapshot.id).toBe(methods[1].snapshot.id);
+          const stored = await request(app.getHttpServer()).get(projectPath(id) + '/methodology').set('Cookie', pu09AuthCookie);
+          expect(stored.body.data.snapshot).toMatchObject({
+            snapshotVersion: 1, parameters: plan.parameters, phasesSnapshot: plan.phases,
+            suggestedEcsSnapshot: plan.suggestedEcs, deliverablesSnapshot: plan.deliverables,
+          });
+          expect(await state(id)).toEqual({ ...before, snapshots: 1, audit: before.audit + 2 });
+        },
+      );
+
+      it('detecta cambios en equipo y WIP, y rechaza una confirmación de versión obsoleta', async () => {
+        const id = await project('PRJ-B23-REVISION');
+        const base = { templateId: 'tpl-scrumban-enterprise-v1', startDate: '2027-01-04', totalDurationDays: 80,
+          wipLimitPerDeveloper: 2, estimatedTeamSize: 6 };
+        const first = (await preview(id, base)).body.data;
+        const legacy = { ...first, metadata: { ...first.metadata, deterministicHash: '1'.repeat(64) } };
+        const old = await app.get(MethodologyPersistenceRepository).saveProjectPlanSnapshot({
+          projectId: id, plan: legacy, actorUserId: userPu09Authorized.id,
+        });
+        const equivalent = await confirm(id, base, first.metadata.deterministicHash, 1);
+        expect(equivalent.status).toBe(200);
+        expect(equivalent.body.data.methodology).toMatchObject({ wasIdempotent: true, snapshot: { id: old.id } });
+
+        const updated = { ...base, wipLimitPerDeveloper: 3, estimatedTeamSize: 7 };
+        const second = (await preview(id, updated)).body.data;
+        expect(second.metadata.deterministicHash).not.toBe(first.metadata.deterministicHash);
+        expect((await confirm(id, updated, first.metadata.deterministicHash, 1)).status).toBe(409);
+        expect((await confirm(id, updated, second.metadata.deterministicHash, 1)).status).toBe(200);
+        const before = await state(id);
+        expect((await confirm(id, base, first.metadata.deterministicHash, 1)).status).toBe(409);
+        expect(await state(id)).toEqual(before);
+        expect(before.snapshots).toBe(2);
+        expect(before.setup.methodology_completed).toBe(false);
+      });
+
+      it('rechaza accesos ajenos y excluye la materialización del plan', async () => {
+        const input = { templateId: 'tpl-waterfall-v1', startDate: '2027-01-04', totalDurationDays: 80 };
+        const generated = await preview(testProjectId, input);
+        expect(generated.status).toBe(201);
+        const previewHash: string = generated.body.data.metadata.deterministicHash;
+        const before = await state(testProjectId);
+        for (const [cookie, status] of [['', 401], [pu01StakeholderCookie, 403], [pu09ForeignCookie, 403], [pu09RevokedCookie, 403]] as const) {
+          expect((await preview(testProjectId, input, cookie)).status).toBe(status);
+          expect((await confirm(testProjectId, input, previewHash, null, cookie)).status).toBe(status);
+        }
+        const invalid = await request(app.getHttpServer()).put(projectPath(testProjectId) + '/setup/step-3')
+          .set('Cookie', pu09AuthCookie).send({
+            methodology: input, confirmation: { previewHash, baseSnapshotVersion: null },
+            phases: [{ phaseCode: 'PROHIBIDA', name: 'Propuesta', sequenceOrder: 1, startDate: '2027-01-04', endDate: '2027-01-05' }],
+          });
+        expect(invalid.status).toBe(400);
+        expect(await state(testProjectId)).toEqual(before);
+      });
+
+      it('verifica la edición, confirmación y recarga en Chromium con datos sintéticos', async () => {
+        const id = await project('PRJ-B23-INTERFAZ');
+        await checkInChromium(['PRJ-B23-INTERFAZ']);
+        expect(await state(id)).toMatchObject({ status: 'BORRADOR', snapshots: 1, ecs: 0, baselines: 0,
+          setup: { wizard_step: 3, methodology_completed: false, validation_completed: false } });
+      });
+    });
+
+    describe('H02-B3.1: cronograma visual de solo consulta', () => {
+      const methods = ['CASCADA', 'SCRUM', 'SCRUMBAN', 'DEVSECOPS', 'SDD'];
+      const read = (id: string, cookie = pu09AuthCookie, suffix = '') => request(app.getHttpServer())
+        .get(projectPath(id) + '/methodology' + suffix).set('Cookie', cookie);
+
+      async function fixture(code: string, suffix = '') {
+        const projectCode = 'PRJ-B31-' + code + suffix;
+        const id = await project(projectCode);
+        const template = new MethodologyCatalogService().getTemplateByCode(code)!;
+        const input = {
+          templateId: template.id, startDate: '2027-01-04', estimatedTeamSize: 6,
+          ...(code === 'SCRUM' ? { sprintDurationWeeks: 2, totalCyclesEstimated: 5 } : { totalDurationDays: 120 }),
+        };
+        const generated = await preview(id, input);
+        expect(generated.status).toBe(201);
+        const plan = generated.body.data;
+        const saved = await confirm(id, input, plan.metadata.deterministicHash, null);
+        expect(saved.status).toBe(200);
+        return { id, projectCode, input, plan, snapshot: saved.body.data.methodology.snapshot };
+      }
+
+      it.each(methods)('%s recupera las fechas, dependencias, WBS y ciclos del snapshot', async code => {
+        const { id, projectCode, plan, snapshot } = await fixture(code, '-API');
+        const before = await state(id);
+        const current = await read(projectCode);
+        expect(current.status).toBe(200);
+        expect(current.body.data.snapshot).toEqual(snapshot);
+        expect(snapshot).toMatchObject({
+          parameters: plan.parameters, phasesSnapshot: plan.phases, milestonesSnapshot: plan.milestones,
+          deliverablesSnapshot: plan.deliverables, wbsSnapshot: plan.wbs,
+        });
+        expect(snapshot.cyclesSnapshot ?? []).toEqual(plan.cycles ?? []);
+        expect(await state(id)).toEqual(before);
+      });
+
+      it('distingue preparación, desarrollo y cierre en Scrum con uno, dos y cinco sprints', async () => {
+        const { id, input, plan } = await fixture('SCRUM', '-CORTO');
+        const phaseAssignments = (cycles: Array<{ associatedPhaseCode: string }>) => cycles.map(cycle => cycle.associatedPhaseCode);
+        const stages = ['FASE-S0-INC', 'FASE-DEV-SPR', 'FASE-DEV-SPR', 'FASE-DEV-SPR', 'FASE-REL-HAR'];
+        expect(phaseAssignments(plan.cycles)).toEqual(stages);
+        for (const [count, expected] of [[1, [stages[0]]], [2, [stages[0], stages[4]]]] as const) {
+          const short = await preview(id, { ...input, totalCyclesEstimated: count });
+          expect(short.status).toBe(201);
+          expect(phaseAssignments(short.body.data.cycles)).toEqual(expected);
+          expect(short.body.data.parameters.totalDurationDays).toBe(count * 14);
+        }
+      });
+
+      it('elige la versión vigente y protege el historial y el aislamiento del proyecto', async () => {
+        const { id, input, snapshot } = await fixture('SDD', '-VIGENTE');
+        const pendingId = await project('PRJ-B31-PENDIENTE');
+        expect((await read(pendingId)).body.data).toBeNull();
+        const updated = { ...input, startDate: '2027-02-01' };
+        const revised = (await preview(id, updated)).body.data;
+        expect((await confirm(id, updated, revised.metadata.deterministicHash, 1)).status).toBe(200);
+        const before = await state(id);
+        expect((await read(id)).body.data.snapshot).toMatchObject({ snapshotVersion: 2, parameters: { startDate: updated.startDate } });
+        const historical = await read(id, pu09AuthCookie, '/snapshots/1');
+        expect(historical.status).toBe(200);
+        expect(historical.body.data).toEqual({ ...snapshot, isCurrent: false });
+        for (const [cookie, expected] of [['', 401], [pu09ForeignCookie, 403]] as const) {
+          const response = await read(id, cookie);
+          expect(response.status).toBe(expected);
+          expect(response.body.data).toBeUndefined();
+        }
+        expect(await state(id)).toEqual(before);
+      });
+
+      it('valida en Chromium las cinco metodologías, dos entradas, navegación y consulta sin escrituras', async () => {
+        const cases = [];
+        for (const method of methods) {
+          const item = await fixture(method);
+          cases.push({ id: item.id, code: item.projectCode, before: await state(item.id) });
+        }
+        await checkInChromium(cases.map(item => item.code));
+        for (const { id, before } of cases) {
+          expect(await state(id)).toEqual(before);
+          expect(before).toMatchObject({ status: 'BORRADOR', snapshots: 1, phases: 0, milestones: 0, deliverables: 0,
+            ecs: 0, baselines: 0, setup: { wizard_step: 3, methodology_completed: false, validation_completed: false } });
+        }
+      }, 90_000);
+    });
+
+    describe('H02-B3.2: editor de la propuesta en memoria', () => {
+      it('edita en Chromium y mantiene inmutables el snapshot, los datos operativos y los permisos', async () => {
+        const code = 'PRJ-B32-EDITOR';
+        const id = await project(code);
+        const input = { templateId: 'tpl-devsecops-continuous-v1', startDate: '2027-01-04', totalDurationDays: 120, estimatedTeamSize: 6 };
+        const generated = await preview(id, input);
+        expect(generated.status).toBe(201);
+        const saved = await confirm(id, input, generated.body.data.metadata.deterministicHash, null);
+        expect(saved.status).toBe(200);
+        const snapshot = saved.body.data.methodology.snapshot;
+        const before = await state(id);
+        const read = (cookie: string) => request(app.getHttpServer()).get(projectPath(id) + '/methodology').set('Cookie', cookie);
+        expect((await read(pu09RevokedCookie)).status).toBe(200);
+        expect((await read(pu09ForeignCookie)).status).toBe(403);
+        await checkInChromium([code], userPu09Revoked.email);
+        expect((await read(pu09AuthCookie)).body.data.snapshot).toEqual(snapshot);
+        expect(await state(id)).toEqual(before);
+        expect(before).toMatchObject({ status: 'BORRADOR', snapshots: 1, phases: 0, milestones: 0, deliverables: 0,
+          ecs: 0, baselines: 0, setup: { wizard_step: 3, methodology_completed: false, validation_completed: false } });
+      }, 90_000);
+    });
+
+    describe('H02-B3.3: borrador y confirmación versionada', () => {
+      const migration = '202612010001_mimcp_planning_versions';
+      const migrate = (suffix = '') => adminPool.query(certMigrationSql(
+        fs.readFileSync(path.resolve('../supabase/migrations', migration + suffix + '.sql'), 'utf8'),
+      ));
+      const setupUrl = (id: string) => projectPath(id) + '/setup';
+      const read = (id: string, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(setupUrl(id)).set('Cookie', cookie);
+      const save = (id: string, draft: object, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).patch(setupUrl(id) + '/progress').set('Cookie', cookie).send({ planningDraft: draft });
+      const finalize = (id: string, snapshotId: string, draftRevision: string, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).put(setupUrl(id) + '/step-3').set('Cookie', cookie)
+          .send({ planningConfirmation: { snapshotId, draftRevision } });
+
+      async function fixture(suffix: string, templateCode = 'DEVSECOPS') {
+        const code = 'PRJ-B33-' + suffix;
+        const id = await project(code);
+        const template = new MethodologyCatalogService().getTemplateByCode(templateCode)!;
+        const input = { templateId: template.id, startDate: '2027-01-04', totalDurationDays: 120, estimatedTeamSize: 6,
+          ...(templateCode === 'SCRUM' ? { sprintDurationWeeks: 2, totalCyclesEstimated: 5 } : {}) };
+        const generated = await preview(id, input);
+        expect(generated.status).toBe(201);
+        const plan = generated.body.data;
+        const saved = await confirm(id, input, plan.metadata.deterministicHash, null);
+        expect(saved.status).toBe(200);
+        const snapshotId: string = saved.body.data.methodology.snapshot.id;
+        const first = plan.phases[0];
+        const proposed: ProposedActivity = { code: 'ACT-' + randomUUID(), name: 'Diagnóstico sintético',
+          phaseCode: first.phaseCode, requestedStart: calendarDay(first.startDate), duration: 2, dependencies: [] };
+        const activities = [...originalActivities(buildSchedule(plan)), proposed];
+        return { id, code, input, plan, snapshotId, proposed, draft: { snapshotId, baseVersion: 0, expectedRevision: null, activities } };
+      }
+
+      it('revierte y reaplica la migración incremental con privilegios mínimos', async () => {
+        await migrate();
+        await migrate();
+        const versionTable = async () => (await adminPool.query(
+          "SELECT to_regclass('traceflow.project_planning_revision') IS NOT NULL AS planning, to_regclass('traceflow.project_methodology_snapshot') IS NOT NULL AS mimcp",
+        )).rows[0];
+        expect(await versionTable()).toEqual({ planning: true, mimcp: true });
+        const grants = (await appPool.query(`SELECT
+          has_table_privilege(current_user, 'traceflow.project_planning_revision', 'INSERT') AS insert,
+          has_table_privilege(current_user, 'traceflow.project_planning_revision', 'DELETE') AS delete,
+          has_table_privilege(current_user, 'traceflow.project_planning_revision', 'TRUNCATE') AS truncate`)).rows[0];
+        expect(grants).toEqual({ insert: true, delete: false, truncate: false });
+        await migrate('_rollback');
+        await migrate('_rollback');
+        expect(await versionTable()).toEqual({ planning: false, mimcp: true });
+        await migrate();
+        expect(await versionTable()).toEqual({ planning: true, mimcp: true });
+      });
+
+      it.each(['CASCADA', 'SCRUM', 'SCRUMBAN', 'DEVSECOPS', 'SDD'])(
+        '%s recupera un borrador y avanza al confirmar sin materializar la metodología', async code => {
+          const { id, draft, snapshotId } = await fixture(code, code);
+          const stored = await save(id, draft);
+          expect(stored.status).toBe(200);
+          const revision = stored.body.data.planning.draft;
+          expect(revision).toMatchObject({ version: null, snapshotId, baseVersion: 0 });
+          const reopened = (await read(id)).body.data;
+          expect(reopened.planning.draft).toEqual(revision);
+          expect(reopened.setup).toMatchObject({ wizard_step: 3, methodology_completed: false });
+          const accepted = await finalize(id, snapshotId, revision.id);
+          expect(accepted.status).toBe(200);
+          expect(accepted.body.data.planning).toMatchObject({ draft: null,
+            confirmed: { id: revision.id, snapshotId, version: 1, contentHash: revision.contentHash, activities: revision.activities } });
+          expect(await state(id)).toMatchObject({ status: 'BORRADOR', snapshots: 1, phases: 0, milestones: 0,
+            deliverables: 0, ecs: 0, baselines: 0, setup: { wizard_step: 4, methodology_completed: true,
+              wizard_completed: false, validation_completed: false } });
+        },
+      );
+
+      it('serializa escritores, deduplica reintentos, preserva el historial e invalida la vigencia al cambiar el snapshot', async () => {
+        const { id, input, draft, proposed, snapshotId } = await fixture('CONCURRENTE');
+        const initial = { ...draft, activities: [proposed] };
+        const competing = { ...draft, activities: [{ ...proposed, name: 'Revisión distinta' }] };
+        const replies = await Promise.all([save(id, initial), save(id, competing)]);
+        expect(replies.map(response => response.status).sort()).toEqual([200, 409]);
+        const index = replies.findIndex(response => response.status === 200);
+        const current = replies[index].body.data.planning.draft;
+        const retry = await save(id, [initial, competing][index]);
+        expect(retry.body.data).toMatchObject({ wasIdempotent: true, planning: { draft: { id: current.id } } });
+        const updated = await save(id, { ...initial, expectedRevision: current.id, activities: [{ ...proposed, duration: 3 }] });
+        expect(updated.status).toBe(200);
+        const next = updated.body.data.planning.draft;
+        expect(next.id).not.toBe(current.id);
+        expect((await finalize(id, snapshotId, current.id)).status).toBe(409);
+        const outcomes = await Promise.all([finalize(id, snapshotId, next.id), finalize(id, snapshotId, next.id)]);
+        expect(outcomes.map(response => response.status)).toEqual([200, 200]);
+        expect(outcomes.map(response => response.body.data.wasIdempotent).sort()).toEqual([false, true]);
+        expect(outcomes[0].body.data.planning.confirmed.id).toBe(next.id);
+        const first = outcomes[0].body.data.planning.confirmed;
+        expect((await save(id, initial)).status).toBe(409);
+        const version2 = await save(id, { ...initial, baseVersion: 1, activities: [{ ...proposed, duration: 4 }] });
+        expect(version2.status).toBe(200);
+        expect((await finalize(id, snapshotId, version2.body.data.planning.draft.id)).body.data.planning.confirmed.version).toBe(2);
+        const historical = (await adminPool.query('SELECT version, activities FROM traceflow.project_planning_revision WHERE id = $1', [first.id])).rows[0];
+        expect(historical).toEqual({ version: 1, activities: first.activities });
+        await expect(appPool.query('UPDATE traceflow.project_planning_revision SET activities = $1 WHERE id = $2', ['[]', first.id]))
+          .rejects.toMatchObject({ code: '23514' });
+        const revised = { ...input, startDate: '2027-02-01' };
+        const generated = await preview(id, revised);
+        expect((await confirm(id, revised, generated.body.data.metadata.deterministicHash, 1)).status).toBe(200);
+        const setup = (await read(id)).body.data;
+        expect(setup.planning).toMatchObject({ draft: null, confirmed: null });
+        expect(setup.planning.snapshotId).not.toBe(snapshotId);
+        expect(setup.setup).toMatchObject({ methodology_completed: false, wizard_step: 3 });
+        expect((await finalize(id, snapshotId, next.id)).status).toBe(409);
+        const count = await adminPool.query('SELECT count(*)::int AS n FROM traceflow.project_planning_revision WHERE snapshot_id = $1 AND version IS NOT NULL', [snapshotId]);
+        expect(count.rows[0].n).toBe(2);
+      });
+
+      it('rechaza accesos, jerarquías, ciclos, fechas, compuertas editadas y atajos del asistente', async () => {
+        const { id, input, proposed, draft, snapshotId, plan } = await fixture('NEGATIVOS');
+        const second = { ...proposed, code: 'ACT-' + randomUUID(), name: 'Sucesora' };
+        const gate = plan.milestones.find((item: { isFormalGate: boolean }) => item.isFormalGate);
+        const invalids = [
+          [{ ...proposed, requestedStart: proposed.requestedStart - 1 }],
+          [{ ...proposed, duration: 500 }],
+          [{ ...proposed, dependencies: ['OTRO-PROYECTO'] }],
+          [{ ...proposed, parentCode: second.code }],
+          [{ ...proposed, dependencies: [second.code] }, { ...second, parentCode: proposed.code }],
+          [proposed, proposed],
+          [{ ...proposed, code: gate.milestoneCode }],
+          [{ ...proposed, deliverableCode: gate.requiredDeliverables[0] }],
+        ];
+        for (const activities of invalids) expect((await save(id, { ...draft, activities })).status).toBe(400);
+        const stored = await save(id, draft);
+        const revision = stored.body.data.planning.draft;
+        expect((await read(id, pu09RevokedCookie)).body.data.planning.draft).toBeNull();
+        expect((await read(id, pu09ForeignCookie)).status).toBe(403);
+        for (const [cookie, status] of [['', 401], [pu09RevokedCookie, 403], [pu09ForeignCookie, 403]] as const) {
+          expect((await save(id, draft, cookie)).status).toBe(status);
+          expect((await finalize(id, snapshotId, revision.id, cookie)).status).toBe(status);
+        }
+        const progress = await request(app.getHttpServer()).patch(setupUrl(id) + '/progress')
+          .set('Cookie', pu09AuthCookie).send({ wizardStep: 4 });
+        const legacy = await request(app.getHttpServer()).put(setupUrl(id) + '/step-3')
+          .set('Cookie', pu09AuthCookie).send({ methodology: input });
+        expect([progress.status, legacy.status]).toEqual([409, 409]);
+        expect((await read(id)).body.data.planning).toMatchObject({ draft: { id: revision.id }, confirmed: null });
+        expect((await finalize(id, snapshotId, revision.id)).status).toBe(200);
+        const reader = await read(id, pu09RevokedCookie);
+        expect(reader.status).toBe(200);
+        expect(reader.body.data.planning).toMatchObject({ draft: null, confirmed: { id: revision.id, version: 1 } });
+      });
+
+      it('revierte versión y avance si falla la auditoría dentro de la transacción PostgreSQL', async () => {
+        const { id, draft, snapshotId } = await fixture('ROLLBACK');
+        const revision = (await save(id, draft)).body.data.planning.draft;
+        const before = await state(id);
+        const audit = app.get(AuditService);
+        const log = audit.logEvent.bind(audit);
+        const fail = vi.spyOn(audit, 'logEvent').mockImplementation(async (event, client) => {
+          if (event.eventCode === 'PROJECT_PLANNING_CONFIRMED') await client.query('SELECT 1/0');
+          return log(event, client);
+        });
+        try {
+          expect((await finalize(id, snapshotId, revision.id)).status).toBe(500);
+        } finally {
+          fail.mockRestore();
+        }
+        expect(await state(id)).toEqual(before);
+        expect((await read(id)).body.data.planning).toMatchObject({ draft: { id: revision.id }, confirmed: null });
+        expect((await finalize(id, snapshotId, revision.id)).status).toBe(200);
+      });
+
+      it('guarda, recarga y confirma desde el asistente, y consulta el resultado en la ficha Chromium', async () => {
+        const { id, code, snapshotId } = await fixture('INTERFAZ');
+        await checkInChromium([code]);
+        expect((await read(id)).body.data.planning).toMatchObject({ draft: null, confirmed: { snapshotId, version: 1 } });
+        expect(await state(id)).toMatchObject({ status: 'BORRADOR', snapshots: 1, ecs: 0, baselines: 0,
+          setup: { wizard_step: 4, methodology_completed: true, validation_completed: false } });
+      }, 90_000);
     });
   }
 );

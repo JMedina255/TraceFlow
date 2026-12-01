@@ -48,15 +48,15 @@ export interface ProjectMethodologySnapshotEntity {
   projectCode: string;
   methodologyCode: string;
   planningModel: PlanningModelType;
-  parameters: Record<string, unknown>;
+  parameters: GeneratedProjectPlan['parameters'];
   planSummary: Record<string, unknown>;
-  phasesSnapshot: Record<string, unknown>[];
-  cyclesSnapshot?: Record<string, unknown>[] | null;
+  phasesSnapshot: GeneratedProjectPlan['phases'];
+  cyclesSnapshot?: GeneratedProjectPlan['cycles'] | null;
   milestonesSnapshot: Record<string, unknown>[];
   deliverablesSnapshot: Record<string, unknown>[];
   suggestedEcsSnapshot: Record<string, unknown>[];
   rolesSnapshot: Record<string, unknown>[];
-  wbsSnapshot: Record<string, unknown>[];
+  wbsSnapshot: GeneratedProjectPlan['wbs'];
   scmGovernanceSnapshot: Record<string, unknown>;
   deterministicHash: string;
   createdBy?: string | null;
@@ -71,4 +71,5 @@ export interface SaveProjectPlanSnapshotParams {
   actorRole?: string;
   ipAddress?: string;
   userAgent?: string;
+  baseSnapshotVersion?: number | null;
 }

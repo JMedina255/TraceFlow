@@ -1,6 +1,7 @@
 import { Injectable, Inject } from '@nestjs/common';
 import pg from 'pg';
 import { DatabaseService } from '../../database/database.service.js';
+import type { PlacedActivity } from './planning/shared/schedule.js';
 
 export interface ProjectTeamRoleEntity {
   id: string;
@@ -29,6 +30,7 @@ export interface ProjectMethodologyEntity {
   iteration_duration_weeks?: number | null;
   active_phase_code?: string | null;
   configuration_params: Record<string, any>;
+  current_snapshot_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -98,6 +100,26 @@ export interface ProjectSetupEntity {
   created_at: string;
   updated_at: string;
 }
+
+export interface PlanningRevision {
+  id: string;
+  snapshotId: string;
+  baseVersion: number;
+  version: number | null;
+  activities: PlacedActivity[];
+  contentHash: string;
+  actorId: string;
+  updatedAt: string;
+}
+
+export interface PlanningState {
+  snapshotId: string;
+  draft: PlanningRevision | null;
+  confirmed: PlanningRevision | null;
+}
+
+const planningColumns = `id, snapshot_id AS "snapshotId", base_version AS "baseVersion", version, activities,
+  content_hash AS "contentHash", actor_id AS "actorId", updated_at AS "updatedAt"`;
 
 export const CANONICAL_APP_ROLES = [
   { id: 1, code: 'PU-01', name: 'Solicitante' },
@@ -756,13 +778,68 @@ export class ProjectPlanningRepository {
   // ==========================================================================
   // CONFIGURACIÓN PROGRESIVA DEL ASISTENTE (project_setup)
   // ==========================================================================
-  async findSetupByProjectId(projectId: string): Promise<ProjectSetupEntity | null> {
+  async findSetupByProjectId(projectId: string, client?: pg.PoolClient): Promise<ProjectSetupEntity | null> {
     if (this.db.getDatabaseMode() === 'postgres') {
       const sql = 'SELECT * FROM traceflow.project_setup WHERE project_id = $1;';
-      const res = await this.db.query<ProjectSetupEntity>(sql, [projectId]);
+      const res = await this.queryPlanning<ProjectSetupEntity>(sql, [projectId], client);
       return res.rows[0] || null;
     }
     return this.mockSetups.find((s) => s.project_id === projectId) || null;
+  }
+
+  async hasPlanningRevisions(client?: pg.PoolClient): Promise<boolean> {
+    if (this.db.getDatabaseMode() !== 'postgres') return false;
+    const { rows: [row] } = await this.queryPlanning<{ available: boolean }>(
+      "SELECT to_regclass('traceflow.project_planning_revision') IS NOT NULL AS available", [], client,
+    );
+    return row?.available === true;
+  }
+
+  async findPlanning(snapshotId: string, includeDraft: boolean, client?: pg.PoolClient): Promise<PlanningState> {
+    const { rows } = await this.queryPlanning<PlanningRevision>(
+      `(SELECT ${planningColumns} FROM traceflow.project_planning_revision
+        WHERE snapshot_id = $1 AND version IS NULL AND $2::boolean)
+       UNION ALL
+       (SELECT ${planningColumns} FROM traceflow.project_planning_revision
+        WHERE snapshot_id = $1 AND version IS NOT NULL ORDER BY version DESC LIMIT 1)`,
+      [snapshotId, includeDraft], client,
+    );
+    return { snapshotId, draft: rows.find(row => row.version === null) ?? null,
+      confirmed: rows.find(row => row.version !== null) ?? null };
+  }
+
+  private queryPlanning<T extends pg.QueryResultRow>(sql: string, args: unknown[], client?: pg.PoolClient) {
+    return client ? client.query<T>(sql, args) : this.db.query<T>(sql, args);
+  }
+
+  async savePlanningDraft(snapshotId: string, baseVersion: number, activities: PlacedActivity[], hash: string,
+    actorId: string, client: pg.PoolClient): Promise<PlanningRevision> {
+    const { rows: [draft] } = await client.query<PlanningRevision>(
+      `INSERT INTO traceflow.project_planning_revision (snapshot_id, base_version, activities, content_hash, actor_id)
+       VALUES ($1, $2, $3::jsonb, $4, $5)
+       ON CONFLICT (snapshot_id) WHERE version IS NULL DO UPDATE
+         SET id = gen_random_uuid(), base_version = EXCLUDED.base_version, activities = EXCLUDED.activities,
+             content_hash = EXCLUDED.content_hash, actor_id = EXCLUDED.actor_id, updated_at = now()
+       RETURNING ${planningColumns}`, [snapshotId, baseVersion, JSON.stringify(activities), hash, actorId],
+    );
+    return draft;
+  }
+
+  async confirmPlanningDraft(snapshotId: string, draftRevision: string, actorId: string, client: pg.PoolClient): Promise<PlanningRevision> {
+    const { rows: [confirmed] } = await client.query<PlanningRevision>(
+      `UPDATE traceflow.project_planning_revision SET version = base_version + 1, actor_id = $3, updated_at = now()
+       WHERE snapshot_id = $1 AND id = $2 AND version IS NULL RETURNING ${planningColumns}`,
+      [snapshotId, draftRevision, actorId],
+    );
+    return confirmed;
+  }
+
+  async invalidatePlanningProgress(projectId: string, client: pg.PoolClient): Promise<void> {
+    await client.query(
+      `UPDATE traceflow.project_setup
+       SET methodology_completed = false, wizard_step = CASE WHEN wizard_step = 4 THEN 3 ELSE wizard_step END, updated_at = now()
+       WHERE project_id = $1 AND methodology_completed`, [projectId],
+    );
   }
 
   async saveSetup(

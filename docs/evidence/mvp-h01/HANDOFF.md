@@ -1006,6 +1006,52 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - El arnés H02-A lee las credenciales individuales de PU-01 y PU-09 desde el archivo externo señalado por `TRACEFLOW_DEMO_CREDENTIALS_FILE` o sus variables `DEMO_PU01_PASSWORD` y `DEMO_PU09_PASSWORD`. `node scripts/cert-mvp-h02-a.mjs --check-config` comprueba la configuración desde la raíz del repositorio.
 - La configuración de CERT contiene el destino `127.0.0.1:5433/traceflow_cert`. El runner genera el rol y la contraseña efímeros durante la ejecución.
 
+## 29. ECO-02 — Automatización operativa (2026-12-01)
+
+- [Guía de operación](../../../scripts/ops/README.md) para estado, servicios de loopback, validación no física, certificación PostgreSQL aislada, respaldo, resumen y escaneo de secretos. [CURRENT_STATE.md](../../../CURRENT_STATE.md#eco-02--automatización-operativa-2026-12-01) registra las comprobaciones.
+
+## 30. H02-B2.1 — Diseño funcional y visual (2026-12-01)
+
+- Diseño en revisión sobre `bf94a04`. El catálogo y la vista previa se integran en el Paso 3 del asistente. La reanudación usa `project_setup` y el snapshot confirmado por la API. El inicio de H02-B2.2 queda sujeto a la aprobación del [diseño funcional y visual](../../arquitectura/H02-B2.1_DISENO_FUNCIONAL_VISUAL.md).
+
+## 31. H02-B2.2 — Catálogo metodológico (2026-12-01)
+
+- Paso 3 integrado con el catálogo REST, detalle y comparación, parámetros por modelo y reanudación del borrador desde la API. La guarda MIMCP del borrador se verifica en el servidor con el rol y la pertenencia efectiva al proyecto.
+- Para reproducir la evidencia, ejecutar `npm --prefix backend run build` y `node scripts/e2e-mimcp-catalog.mjs` desde la raíz. El recorrido usa NestJS en loopback con datos sintéticos en memoria y genera [cinco capturas](../mvp-h02/h02-b2.2).
+- **APTO PARA REVISIÓN VISUAL.** H02-B2.3 requiere aprobación expresa.
+
+## 32. H02-B2.3 — Vista previa y confirmación metodológica (2026-12-01)
+
+- La confirmación del Paso 3 guarda un snapshot versionado y conserva el estado del proyecto y los indicadores de planificación. Incluye contraste de huella, control de versión y relectura tras la confirmación.
+- Para reproducir las pruebas y [capturas sintéticas](../mvp-h02/h02-b2.3), usar `pwsh -File scripts/ops/operar.ps1 -Accion Certificar -Perfil B23 -Plan` y ejecutar con `-Autorizado` en la ventana aprobada. El perfil filtra ocho casos de la suite HTTP y usa la base descartable `traceflow_cert`.
+- **APTO PARA H02-B3.** Inicio pendiente de instrucción expresa.
+
+## 33. H02-B3.1 — Cronograma visual (2026-12-01)
+
+- El asistente y la ficha ofrecen la misma consulta del snapshot vigente, con Gantt semanal y mensual, jerarquía plegable y tabla. Las actividades se representan con los intervalos WBS de los entregables.
+- Para reproducir las pruebas y [capturas sintéticas](../mvp-h02/h02-b3.1), usar `pwsh -File scripts/ops/operar.ps1 -Accion Certificar -Perfil B31 -Plan` y ejecutar con `-Autorizado` en la ventana aprobada.
+- **APTO PARA REVISIÓN VISUAL.** H02-B3.2 queda pendiente de aprobación.
+
+## 34. H02-B3.2 — Editor interactivo de planificación (2026-12-01)
+
+- Copia de trabajo en memoria para el responsable PU-09 del proyecto. Edición jerárquica, dependencias de fin a inicio, validación atómica y avisos de salida desde el asistente y la ficha.
+- Ejecutar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B32` para lógica y navegación. Usar `-Accion Certificar -Perfil B32 -Plan` y ejecutar con `-Autorizado` en la ventana aprobada para el recorrido en PostgreSQL 17 aislado y Chromium.
+- [Capturas sintéticas](../mvp-h02/h02-b3.2) para revisión visual. La confirmación definitiva y la persistencia corresponden a H02-B3.3.
+- **APTO PARA REVISIÓN VISUAL.** H02-B3.3 queda pendiente de aprobación.
+
+## 35. H02-B3.3 — Persistencia y confirmación de planificación (2026-12-01)
+
+- La revisión editable y las versiones confirmadas se vinculan al snapshot MIMCP vigente al momento de la operación. La migración `202612010001_mimcp_planning_versions` comparte el esquema y los endpoints del asistente. Su rollback elimina la tabla de revisiones incorporada y conserva los snapshots MIMCP y la auditoría.
+- Ejecutar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B33` para comprobaciones sin PostgreSQL. Preparar la certificación con `-Accion Certificar -Perfil B33 -Plan` y usar `-Autorizado` para la ejecución aislada en `traceflow_cert`.
+- [Capturas sintéticas](../mvp-h02/h02-b3.3) del borrador y la confirmación.
+- **APTO PARA H02-B4.** Inicio pendiente de instrucción expresa.
+
+## 36. H02-B3.3-R — Migración controlada a desarrollo (2026-12-01)
+
+- Aplicada `202612010001` en PostgreSQL 17.12 local después de verificar el respaldo privado con ECO-02. El contraste de las 36 tablas previas y sus permisos confirmó la conservación del historial.
+- Las comprobaciones HTTP de solo lectura devolvieron health, cinco plantillas MIMCP y planificación vacía en la ficha histórica consultada. [CURRENT_STATE.md](../../../CURRENT_STATE.md#h02-b33-r--migración-controlada-a-desarrollo-2026-12-01) recoge el inventario y la huella del respaldo.
+- **APTO PARA PUBLICACIÓN.** H02-B4 queda pendiente de instrucción expresa.
+
 
 
 

@@ -1,10 +1,11 @@
-import { IsInt, Min, Max, IsOptional, IsObject, IsArray, ValidateNested } from 'class-validator';
+import { IsInt, Min, Max, IsOptional, IsObject, IsArray, Matches, ValidateIf, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { AssignTeamRoleDto } from './assign-team-role.dto.js';
 import { ConfigureMethodologyDto } from './configure-methodology.dto.js';
 import { CreatePhaseDto } from './create-phase.dto.js';
 import { CreateMilestoneDto } from './create-milestone.dto.js';
 import { CreateDeliverableDto } from './create-deliverable.dto.js';
+import { ConfirmPlanningDto, SavePlanningDraftDto } from './planning-draft.dto.js';
 
 export class SaveDraftProgressDto {
   @IsOptional()
@@ -16,6 +17,12 @@ export class SaveDraftProgressDto {
   @IsOptional()
   @IsObject()
   draftPayload?: Record<string, any>;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => SavePlanningDraftDto)
+  planningDraft?: SavePlanningDraftDto;
 }
 
 export class SaveStep2TeamDto {
@@ -25,10 +32,34 @@ export class SaveStep2TeamDto {
   members!: AssignTeamRoleDto[];
 }
 
+export class ConfirmMethodologySnapshotDto {
+  @Matches(/^[a-f0-9]{64}$/)
+  previewHash!: string;
+
+  @ValidateIf((_, value) => value !== null)
+  @IsInt()
+  @Min(1)
+  baseSnapshotVersion!: number | null;
+}
+
 export class SaveStep3MethodologyDto {
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
   @ValidateNested()
   @Type(() => ConfigureMethodologyDto)
-  methodology!: ConfigureMethodologyDto;
+  methodology?: ConfigureMethodologyDto;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ConfirmPlanningDto)
+  planningConfirmation?: ConfirmPlanningDto;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ConfirmMethodologySnapshotDto)
+  confirmation?: ConfirmMethodologySnapshotDto;
 
   @IsOptional()
   @IsArray()

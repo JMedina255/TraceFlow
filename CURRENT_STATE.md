@@ -187,3 +187,12 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - [Capturas sintéticas](docs/evidence/mvp-h02/h02-b4.3) de borrador recuperado, confirmación Paso 2 y vista confirmada en ficha.
 
 **APTO PARA H02-B5.** H02-B4 queda certificado sin activar proyectos, sin push ni merge.
+
+## H02-B4.3-R — Migración controlada a desarrollo (2026-12-01)
+
+- Cierre controlado sobre `04498f0`. En `traceflow_cert` se completaron sin repetir H02-B4.3 las comprobaciones DDL faltantes de `202612010002_mimcp_team_versions.sql`: rollback doble (`project_planning_revision` intacta), reaplicación doble, 4 FK `ON DELETE RESTRICT`, 4 `CHECK`, índice parcial `uq_team_one_draft`, inmutabilidad de filas confirmadas ante `UPDATE` y `DELETE` (`23514`) y privilegios mínimos de `traceflow_app` (`SELECT`, `INSERT`, `UPDATE`; denegados `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER`).
+- Con autorización expresa, ECO-02 generó y verificó un respaldo privado de 256266 bytes (`pg_restore --list`, lectura completa y SHA-256 `b3d7540e3d47ae28e359a9ff41a89fc83603f450f31b9936a436700a91be701c`) y se aplicó exclusivamente `202612010002_mimcp_team_versions.sql` en una transacción sobre PostgreSQL 17.12 en `127.0.0.1:5433/traceflow_mvp_dev`.
+- Las huellas SHA-256 y ACL de las 37 tablas previas y 20 funciones históricas coincidieron antes y después (`5` proyectos, `20` usuarios, `36` asignaciones de rol, `12` membresías, `13` `user_project_assignment`, `0` `project_team_role`, `0` invitaciones y `187` filas en `audit_log` con cadena intacta). `traceflow.project_team_revision` quedó vacía con 4 FK `RESTRICT`, `uq_team_one_draft`, `trg_preserve_confirmed_team` y permisos mínimos para `traceflow_app`.
+- Una instancia efímera de NestJS en loopback con PostgreSQL en solo lectura (`default_transaction_read_only=on`) confirmó HTTP `200` en `health`, `methodologies` (`5`), `setup` y `team-directory` (`PRJ-H02A-OI44A`, `teamConfig` vacío), rechazo `401` anónimo y `187` eventos de auditoría sin cambios.
+
+**APTO PARA PUBLICACIÓN.** H02-B5 queda pendiente de instrucción expresa (sin push ni merge).

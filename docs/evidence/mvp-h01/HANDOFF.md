@@ -1073,6 +1073,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-b4.3), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B43` y `-Accion Certificar -Perfil B43 -Plan` (con `-Autorizado` en `traceflow_cert`).
 - **APTO PARA H02-B5.** H02-B5 queda pendiente de autorización.
 
+## 40. H02-B4.3-R — Migración controlada a desarrollo (2026-12-01)
+
+- Completadas en `traceflow_cert` las comprobaciones DDL faltantes de `202612010002_mimcp_team_versions.sql` (rollback doble, reaplicación doble, 4 FK `RESTRICT`, 4 `CHECK`, `uq_team_one_draft`, inmutabilidad `UPDATE`/`DELETE` `23514` y privilegios mínimos de `traceflow_app`).
+- Tras respaldo privado ECO-02 verificado (256266 bytes, SHA-256 `b3d7540e3d47ae28e359a9ff41a89fc83603f450f31b9936a436700a91be701c`), se aplicó `202612010002_mimcp_team_versions.sql` en transacción única sobre `127.0.0.1:5433/traceflow_mvp_dev`. El contraste de las 37 tablas previas, ACL, permisos y `187` filas de `audit_log` coincidió íntegramente; `traceflow.project_team_revision` quedó vacía.
+- Las comprobaciones API de solo lectura verificaron `health` (`200`), catálogo (`5`), `setup` (`200`) y `team-directory` (`200`, `401` anónimo) sin escrituras ni alteración de auditoría. [CURRENT_STATE.md](../../../CURRENT_STATE.md#h02-b43-r--migración-controlada-a-desarrollo-2026-12-01) registra inventario y huella del respaldo.
+- **APTO PARA PUBLICACIÓN.** El inicio de H02-B5 requiere instrucción expresa.
+
 
 
 

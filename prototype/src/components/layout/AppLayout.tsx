@@ -1,14 +1,20 @@
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Topbar } from './Topbar';
 import { Sidebar } from './Sidebar';
 import { Breadcrumb } from './Breadcrumb';
 import { traceFlowAdapter } from '../../services/api/apiAdapter';
+import { PendingEditContext } from './PendingEditContext';
 
 export const AppLayout: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const pendingEdit = useRef(false);
+  const editGuard = useMemo(() => ({
+    hasPending: () => pendingEdit.current,
+    setPending: (pending: boolean) => { pendingEdit.current = pending; },
+  }), []);
 
-  return (
+  const layout = (
     <div className="h-screen overflow-hidden bg-upt-bg text-upt-text flex flex-col font-sans antialiased">
       {/* Topbar Persistente */}
       <Topbar
@@ -52,4 +58,5 @@ export const AppLayout: React.FC = () => {
       </div>
     </div>
   );
+  return <PendingEditContext value={editGuard}>{layout}</PendingEditContext>;
 };

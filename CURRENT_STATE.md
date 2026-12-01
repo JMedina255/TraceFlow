@@ -124,3 +124,14 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - [Capturas sintéticas](docs/evidence/mvp-h02/h02-b3.1) del asistente semanal, la vista tabular y el cronograma mensual desde la ficha.
 
 **APTO PARA REVISIÓN VISUAL.** H02-B3.2 queda pendiente de aprobación.
+
+## H02-B3.2 — Editor interactivo de planificación (2026-12-01)
+
+- Modo STD sobre `6ee941a`. El responsable PU-09 puede editar una copia temporal del snapshot vigente desde el Paso 3 o la ficha. La consulta sigue disponible según los permisos de la API.
+- Alta, edición y eliminación de actividades y subtareas desde la tabla y el Gantt. Las barras permiten mover el trabajo y ajustar su duración por días. Las tres vistas comparten los mismos cambios y fechas.
+- Las dependencias de fin a inicio recalculan las tareas en cadena. Se rechazan ciclos y fechas que exceden la fase, la actividad superior o la entrega asociada. Los hitos, las entregas, los ciclos y las fases, incluidas las concurrentes, son referencias fijas de la propuesta.
+- Deshacer revierte la última operación. Restaurar recupera la propuesta original dentro del editor y descartar cierra la copia. La edición vive en memoria y avisa al navegar, recargar o cerrar la sesión con cambios pendientes. La persistencia corresponde a H02-B3.3.
+- ECO-02 `B32` aprobó 7 pruebas de planificación, 8 de navegación y un recorrido en Chromium con PostgreSQL 17 aislado. La prueba verificó la edición en ambas entradas, el aislamiento, la conservación del snapshot y del estado borrador y la ausencia de escrituras del editor. Pasaron lint y build de backend y frontend, con avisos preexistentes de frontend.
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-b3.2) de edición tabular, Gantt interactivo y validación de ciclos.
+
+**APTO PARA REVISIÓN VISUAL.** H02-B3.3 queda pendiente de aprobación.

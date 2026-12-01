@@ -8,6 +8,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 let evidence;
 let browser;
 let vite;
+let currentPage;
 let stage = 'preparación';
 
 async function capture(page, file, projectCode) {
@@ -20,18 +21,28 @@ async function capture(page, file, projectCode) {
   await page.screenshot({ path: path.join(evidence, file), animations: 'disabled' });
 }
 
+async function logIn(page, frontend, email, password) {
+  await page.goto(frontend + '/login');
+  await page.locator('#login-email').fill(email);
+  await page.locator('#login-password').fill(password);
+  await page.getByRole('button', { name: 'Iniciar Sesión' }).click();
+  await page.waitForURL(url => url.pathname !== '/login');
+  await page.getByRole('main').waitFor();
+}
+
 async function run() {
   let input = '';
   for await (const chunk of process.stdin) input += chunk;
-  const { origin, projectCodes, email, password } = JSON.parse(input);
+  const { origin, projectCodes, email, password, readerEmail } = JSON.parse(input);
   const [projectCode] = projectCodes;
-  const schedule = projectCode !== 'PRJ-B23-INTERFAZ';
+  const editing = projectCode === 'PRJ-B32-EDITOR';
+  const schedule = !editing && projectCode !== 'PRJ-B23-INTERFAZ';
   const target = new URL(origin);
   assert.ok(target.protocol === 'http:' && target.hostname === '127.0.0.1' && target.port && target.origin === origin);
   assert.ok(schedule
     ? projectCodes.length === 5 && projectCodes.every(code => /^PRJ-B31-(CASCADA|SCRUM|SCRUMBAN|DEVSECOPS|SDD)$/.test(code))
     : projectCodes.length === 1);
-  evidence = path.join(root, 'docs/evidence/mvp-h02', schedule ? 'h02-b3.1' : 'h02-b2.3');
+  evidence = path.join(root, 'docs/evidence/mvp-h02', editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
   Object.assign(process.env, { VITE_SERVICE_MODE: 'api', VITE_API_BASE_URL: '/api/v1' });
   const { createServer } = await import('../prototype/node_modules/vite/dist/node/index.js');
   vite = await createServer({
@@ -46,15 +57,16 @@ async function run() {
   browser = await chromium.launch({ executablePath, headless: true });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1280 }, locale: 'es-PE' });
   const page = await context.newPage();
+  currentPage = page;
   page.setDefaultTimeout(12000);
   fs.mkdirSync(evidence, { recursive: true });
 
   stage = 'inicio de sesión';
-  await page.goto(frontend + '/login');
-  await page.locator('#login-email').fill(email);
-  await page.locator('#login-password').fill(password);
-  await page.getByRole('button', { name: 'Iniciar Sesión' }).click();
-  await page.waitForURL(url => url.pathname !== '/login');
+  await logIn(page, frontend, email, password);
+  if (editing) {
+    await checkEditor(page, context, frontend, projectCode, readerEmail, password);
+    return;
+  }
   if (schedule) {
     await checkSchedules(page, context, frontend, projectCodes);
     return;
@@ -208,6 +220,182 @@ async function checkSchedules(page, context, frontend, projectCodes) {
   console.log('Chromium: cinco cronogramas, escalas, expansión, tabla, ficha y ausencia de escrituras comprobados.');
 }
 
+async function answerPrompt(page, action, accept, message) {
+  await Promise.all([
+    page.waitForEvent('dialog').then(async dialog => {
+      const actual = dialog.type() === 'beforeunload' ? dialog.type() : dialog.message();
+      await (accept ? dialog.accept() : dialog.dismiss());
+      assert.match(actual, message);
+    }),
+    action(),
+  ]);
+}
+
+async function dragDays(page, bar, days, windowDays) {
+  const target = await bar.boundingBox();
+  const width = await bar.evaluate(element => element.parentElement.parentElement.getBoundingClientRect().width);
+  assert.ok(target && width);
+  const x = target.x + target.width / 4;
+  const y = target.y + target.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + Math.round(width / windowDays * days), y, { steps: 6 });
+  await page.mouse.up();
+}
+
+async function checkEditor(page, context, frontend, code, readerEmail, password) {
+  stage = 'editor: apertura del asistente';
+  const route = frontend + '/projects/' + code;
+  const endpoint = frontend + '/api/v1/projects/' + code;
+  assert.equal((await context.request.get(endpoint + '/setup')).status(), 200);
+  const { data: { snapshot } } = await (await context.request.get(endpoint + '/methodology')).json();
+  const writes = [];
+  page.on('request', request => {
+    if (/\/api\/v1\/projects(?:\/|\?|$)/.test(request.url()) && !['GET', 'HEAD'].includes(request.method())) writes.push(request.method());
+  });
+  await page.goto(route + '/setup');
+  const schedule = page.getByRole('region', { name: 'Cronograma metodológico' });
+  const editorButton = schedule.getByRole('button', { name: 'Editar cronograma', exact: true });
+  const action = name => schedule.getByRole('button', { name, exact: true });
+  const modal = page.getByRole('dialog', { name: /^(Nueva actividad|Nueva subtarea|Editar actividad propuesta)$/ });
+  const activity = 'Preparar entorno sintético';
+  const subtask = 'Verificar configuración inicial';
+  const successor = 'Integrar flujo de prueba';
+  const display = new Intl.DateTimeFormat('es-PE', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+  const row = name => schedule.getByRole('row').filter({ has: page.getByRole('rowheader').getByText(name, { exact: true }) });
+  const date = async (name, offset, column = 0) => {
+    const expected = display.format(new Date(Date.UTC(2027, 0, offset)));
+    await row(name).getByRole('cell', { name: expected, exact: true }).nth(column).waitFor();
+  };
+  async function submit(name, start, duration) {
+    await modal.getByLabel('Nombre').fill(name);
+    await modal.getByLabel('Inicio previsto').fill(start);
+    await modal.getByLabel('Duración en días').fill(String(duration));
+    await modal.getByRole('button', { name: 'Aplicar a la copia' }).click();
+    await modal.waitFor({ state: 'hidden' });
+  }
+  await editorButton.click();
+  stage = 'editor: alta, subtareas y dependencias';
+  await action('Tabular').click();
+  await action('Nueva actividad').click();
+  await submit(activity, '2027-01-07', 4);
+  await action('Añadir subtarea a ' + activity).click();
+  await submit(subtask, '2027-01-08', 2);
+  await row(subtask).getByText('Subtarea', { exact: false }).waitFor();
+  await action('Nueva actividad').click();
+  await submit(successor, '2027-01-04', 2);
+  await action('Temporal').click();
+  const bar = name => action('Editar en Gantt ' + name);
+  await bar(successor).click();
+  await modal.getByLabel('Añadir dependencia').selectOption({ label: activity });
+  await modal.getByRole('button', { name: 'Aplicar a la copia' }).click();
+  await modal.waitFor({ state: 'hidden' });
+  await action('Tabular').click();
+  await date(successor, 11);
+  await row(successor).getByRole('cell', { name: activity, exact: true }).waitFor();
+  await action('Editar ' + activity).click();
+  await modal.getByLabel('Fin previsto').fill('2027-01-11');
+  assert.equal(await modal.getByLabel('Duración en días').inputValue(), '5');
+  await modal.getByRole('button', { name: 'Aplicar a la copia' }).click();
+  await modal.waitFor({ state: 'hidden' });
+  await date(successor, 12);
+  await action('Deshacer').click();
+  await date(successor, 11);
+
+  stage = 'editor: arrastre, duración y sincronización';
+  await action('Temporal').click();
+  await dragDays(page, bar(activity), 3, 28);
+  await action('Tabular').click();
+  await date(activity, 10);
+  await date(subtask, 10);
+  await date(successor, 14);
+  await action('Temporal').click();
+  await action('Meses').click();
+  await dragDays(page, action('Cambiar duración de ' + activity), 2, 90);
+  await action('Tabular').click();
+  await date(activity, 15);
+  await date(successor, 16);
+  await row(activity).getByRole('cell', { name: '6', exact: true }).waitFor();
+  const originalGate = snapshot.milestonesSnapshot.find(item => item.isFormalGate);
+  await row(originalGate.milestoneName).waitFor();
+  assert.equal(await row(originalGate.milestoneName).getByRole('button').count(), 0);
+  const concurrent = snapshot.phasesSnapshot.find(item => item.isConcurrent);
+  await row(concurrent.phaseName).getByText('Fase concurrente', { exact: false }).waitFor();
+  await schedule.evaluate(element => element.scrollIntoView({ block: 'start' }));
+  await capture(page, '01-edicion-tabular.png', code);
+  await action('Temporal').click();
+  await schedule.evaluate(element => element.scrollIntoView({ block: 'start' }));
+  await capture(page, '02-gantt-interactivo.png', code);
+
+  stage = 'editor: ciclos, restricciones y salida protegida';
+  await bar(activity).click();
+  await modal.getByLabel('Añadir dependencia').selectOption({ label: successor });
+  await modal.getByRole('button', { name: 'Aplicar a la copia' }).click();
+  await modal.getByRole('alert').getByText('La dependencia genera un ciclo', { exact: false }).waitFor();
+  await capture(page, '03-validacion-dependencias.png', code);
+  await modal.getByRole('button', { name: 'Quitar dependencia ' + successor }).click();
+  await modal.getByLabel('Duración en días').fill('90');
+  await modal.getByRole('button', { name: 'Aplicar a la copia' }).click();
+  await modal.getByRole('alert').getByText('excede las fechas', { exact: false }).waitFor();
+  await answerPrompt(page, () => modal.getByRole('button', { name: 'Cancelar' }).click(), true, /perder los cambios/);
+  await action('Tabular').click();
+  await date(successor, 16);
+  await answerPrompt(page, () => action('Eliminar ' + activity).click(), true, /sus subtareas/);
+  await row(activity).waitFor({ state: 'hidden' });
+  await row(subtask).waitFor({ state: 'hidden' });
+  await date(successor, 4);
+  await action('Deshacer').click();
+  await row(subtask).waitFor();
+  await date(successor, 16);
+  await answerPrompt(page, () => action('Restaurar propuesta original').click(), true, /Restaurar la propuesta/);
+  await row(activity).waitFor({ state: 'hidden' });
+  await action('Deshacer').click();
+  await row(subtask).waitFor();
+  await answerPrompt(page, () => action('Descartar cambios').click(), false, /descartar los cambios/);
+  await row(activity).waitFor();
+  await answerPrompt(page, () => page.evaluate(() => { setTimeout(() => location.reload(), 0); }), false, /^beforeunload$/);
+  const back = page.getByRole('link', { name: 'Volver a la ficha' });
+  await answerPrompt(page, () => back.click(), false, /copia temporal/);
+  await row(activity).waitFor();
+  await answerPrompt(page, () => back.click(), true, /copia temporal/);
+  const open = page.getByRole('button', { name: 'Ver cronograma' });
+  await open.click();
+  const detail = page.getByRole('dialog', { name: 'Cronograma del proyecto' });
+  assert.equal(await detail.getByText(activity, { exact: true }).count(), 0);
+  await detail.getByRole('button', { name: 'Editar cronograma' }).click();
+  await detail.getByRole('button', { name: 'Nueva actividad' }).click();
+  await submit('Ensayo desde la ficha', '2027-01-05', 2);
+  const close = detail.getByRole('button', { name: 'Cerrar ventana' });
+  await answerPrompt(page, () => close.click(), false, /copia temporal/);
+  await detail.getByText('Ensayo desde la ficha', { exact: true }).waitFor();
+  await answerPrompt(page, () => close.click(), true, /copia temporal/);
+  await detail.waitFor({ state: 'hidden' });
+  await open.click();
+  await detail.getByRole('button', { name: 'Editar cronograma' }).click();
+  await detail.getByRole('button', { name: 'Nueva actividad' }).click();
+  await submit('Prueba de descarte', '2027-01-05', 2);
+  await answerPrompt(page, () => detail.getByRole('button', { name: 'Descartar cambios' }).click(), true, /descartar los cambios/);
+  await detail.getByRole('button', { name: 'Editar cronograma' }).waitFor();
+  assert.equal(await detail.getByText('Prueba de descarte', { exact: true }).count(), 0);
+  assert.deepEqual(writes, []);
+  assert.deepEqual((await (await context.request.get(endpoint + '/methodology')).json()).data.snapshot, snapshot);
+
+  stage = 'editor: permiso de lectura';
+  const reader = await browser.newContext();
+  const readerPage = await reader.newPage();
+  try {
+    await logIn(readerPage, frontend, readerEmail, password);
+    await readerPage.goto(route);
+    await readerPage.getByRole('button', { name: 'Ver cronograma' }).click();
+    const readOnly = readerPage.getByRole('dialog', { name: 'Cronograma del proyecto' });
+    await readOnly.getByText('Versión 1 guardada').waitFor();
+    assert.equal(await readOnly.getByRole('button', { name: 'Editar cronograma' }).count(), 0);
+  } finally {
+    await reader.close();
+  }
+  console.log('Chromium: altas, subtareas, dos escalas, arrastre, recálculo, ciclos, historial, salida y permisos comprobados.');
+}
+
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -216,7 +404,15 @@ try {
   await run();
 } catch (error) {
   console.error('Falló la verificación visual en ' + stage + ' (' + error.name + ').');
-  if (stage !== 'inicio de sesión') console.error(error.message.split('\n').slice(0, 4).join('\n'));
+  if (stage !== 'inicio de sesión') {
+    console.error(error.message.split('\n').slice(0, 4).join('\n'));
+    if (stage === 'editor: apertura del asistente' && currentPage) {
+      const path = new URL(currentPage.url()).pathname;
+      const alert = await currentPage.getByRole('alert').allTextContents();
+      const titles = await currentPage.getByRole('heading').allTextContents();
+      console.error(JSON.stringify({ path, alert: alert.slice(0, 3), titles: titles.slice(0, 4) }));
+    }
+  }
   process.exitCode = 1;
 } finally {
   await browser?.close();

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   GitBranch,
@@ -17,6 +17,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { useProjectStore } from '../../store/useProjectStore';
 import { useRfcStore } from '../../store/useRfcStore';
 import { CANONICAL_ROLES } from '../../types';
+import { confirmPendingEditExit, PendingEditContext } from './PendingEditContext';
 
 interface TopbarProps {
   onToggleSidebar?: () => void;
@@ -25,6 +26,7 @@ interface TopbarProps {
 
 export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, isSidebarOpen }) => {
   const navigate = useNavigate();
+  const pendingEdit = useContext(PendingEditContext);
   const {
     currentUser,
     activeRoleId,
@@ -76,6 +78,8 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleSidebar, isSidebarOpen }
   );
 
   const handleLogout = () => {
+    if (pendingEdit?.hasPending() && !confirmPendingEditExit()) return;
+    pendingEdit?.setPending(false);
     logout();
     navigate('/login');
   };

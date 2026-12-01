@@ -13,6 +13,8 @@ export interface ScheduleRow {
   days?: number;
   dependencies?: string[];
   note?: string;
+  deliverableCode?: string;
+  depth?: number;
 }
 
 const millisecondsPerDay = 86_400_000;
@@ -26,6 +28,11 @@ export function calendarDay(date: string) {
 
 export function scheduleDate(day: number, full = false) {
   return (full ? fullDate : shortDate).format(day * millisecondsPerDay);
+}
+
+export function scheduleInputDate(day: number) {
+  const date = new Date(day * millisecondsPerDay);
+  return Number.isFinite(date.getTime()) && date.getUTCFullYear() <= 9999 ? date.toISOString().slice(0, 10) : '';
 }
 
 export function buildSchedule(plan: SchedulePlan) {
@@ -55,6 +62,7 @@ export function buildSchedule(plan: SchedulePlan) {
         children.push({
           code: work.code, name: 'Preparar ' + item.deliverableName, kind: 'activity', days: work.durationDays,
           start: calendarDay(work.startDate), end: calendarDay(work.endDate),
+          deliverableCode: item.deliverableCode,
         });
       }
       children.push({ code: item.deliverableCode, name: item.deliverableName, kind: 'deliverable', start: due, end: due });

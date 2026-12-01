@@ -1,8 +1,12 @@
 import { useId, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CalendarRange, ChevronLeft, ChevronRight, List } from 'lucide-react';
+import { CalendarRange, ChevronLeft, ChevronRight, List, ListPlus, PencilLine, Plus, Trash2, Undo2 } from 'lucide-react';
 import { buildSchedule, scheduleDate, timelineWindow } from './methodologyScheduleModel';
 import type { ScheduleKind, SchedulePlan, ScheduleRow, ScheduleScale } from './methodologyScheduleModel';
+import { ActivityEditor } from './ActivityEditor';
+import { ScheduleActivityBar } from './ScheduleActivityBar';
+import { useMethodologyEditor } from './useMethodologyEditor';
+import { projectWorkingSchedule } from './methodologyWorkingPlan';
 
 const labels: Record<ScheduleKind, string> = {
   phase: 'Fase', activity: 'Actividad propuesta', cycle: 'Ciclo', milestone: 'Hito', deliverable: 'Entregable',
@@ -24,17 +28,26 @@ function rowDates(row: ScheduleRow, full = false) {
     : scheduleDate(row.start, full) + ' – ' + scheduleDate(row.end, full);
 }
 
-export function MethodologySchedule({ plan }: { plan: SchedulePlan }) {
-  const chart = useMemo(() => buildSchedule(plan), [plan]);
+export function MethodologySchedule({ plan, canEdit, onDirtyChange }: {
+  plan: SchedulePlan; canEdit?: boolean; onDirtyChange?: (dirty: boolean) => void;
+}) {
+  const original = useMemo(() => buildSchedule(plan), [plan]);
+  const editor = useMethodologyEditor(original, onDirtyChange);
+  const { editing, form } = editor;
   const contentId = useId();
   const [view, setView] = useState<'timeline' | 'table'>('timeline');
   const [scale, setScale] = useState<ScheduleScale>('week');
-  const [anchor, setAnchor] = useState(chart.start);
-  const [expanded, setExpanded] = useState<string[]>(chart.phases[0] ? [chart.phases[0].row.code] : []);
+  const [anchor, setAnchor] = useState(original.start);
+  const [expanded, setExpanded] = useState<string[]>(original.phases[0] ? [original.phases[0].row.code] : []);
+  const working = useMemo(() => editing ? projectWorkingSchedule(original, editing.current.placed, expanded) : null,
+    [original, editing, expanded]);
+  const chart = working ?? original;
   const window = timelineWindow(anchor, scale, chart.start, chart.end);
   const rows = chart.phases.flatMap(({ row, children }) => expanded.includes(row.code) ? [row, ...children] : [row]);
-  const parentCodes = chart.phases.filter(phase => phase.children.length > 0).map(phase => phase.row.code);
-  const allExpanded = parentCodes.length === expanded.length;
+  const parentCodes = [...new Set([
+    ...chart.phases.filter(phase => phase.children.length > 0).map(phase => phase.row.code), ...(working?.parents ?? []),
+  ])];
+  const allExpanded = parentCodes.every(code => expanded.includes(code));
   const periodLabel = scale === 'week' ? 'semana' : 'mes';
   const previousLabel = scale === 'week' ? 'Semana anterior' : 'Mes anterior';
   const nextLabel = scale === 'week' ? 'Semana siguiente' : 'Mes siguiente';
@@ -50,13 +63,38 @@ export function MethodologySchedule({ plan }: { plan: SchedulePlan }) {
         </span>
       </>
     );
-    return isParent ? (
-      <button type="button" aria-expanded={open} className="flex w-full min-w-0 items-center gap-2 rounded px-1 text-left hover:text-indigo-800"
-        onClick={() => setExpanded(current => open ? current.filter(code => code !== row.code) : [...current, row.code])}>
-        <ChevronRight aria-hidden="true" className={`size-4 shrink-0 text-indigo-700 ${open ? 'rotate-90' : ''}`} />
-        <span className="min-w-0">{title}</span>
-      </button>
-    ) : <div className={row.kind === 'phase' ? 'pl-7' : 'border-l border-indigo-200 pl-3 ml-5'}>{title}</div>;
+    return (
+      <div className="min-w-0" style={row.depth ? { paddingLeft: `${Math.min(row.depth, 6) * 0.75}rem` } : undefined}>
+        {isParent ? (
+          <button type="button" aria-expanded={open}
+            className={`flex w-full min-w-0 items-center gap-2 rounded px-1 text-left hover:text-indigo-800 ${row.kind === 'activity' ? 'pl-5' : ''}`}
+            onClick={() => setExpanded(current => open ? current.filter(code => code !== row.code) : [...current, row.code])}>
+            <ChevronRight aria-hidden="true" className={`size-4 shrink-0 text-indigo-700 ${open ? 'rotate-90' : ''}`} />
+            <span className="min-w-0">{title}</span>
+          </button>
+        ) : <div className={row.kind === 'phase' ? 'pl-7' : 'border-l border-indigo-200 pl-3 ml-5'}>{title}</div>}
+      </div>
+    );
+  }
+
+  function rowActions(row: ScheduleRow) {
+    if (!editing || row.kind !== 'activity') return null;
+    const actions = [
+      [PencilLine, 'Editar', () => editor.open(row.code)],
+      [ListPlus, 'Añadir subtarea a', () => editor.open(undefined, row.code)],
+      [Trash2, 'Eliminar', () => editor.remove(row.code)],
+    ] as const;
+    return (
+      <div className="flex shrink-0 justify-end gap-0.5">
+        {actions.map(([Icon, label, action]) => (
+          <button key={label} type="button" onClick={action} title={label + ' ' + row.name}
+            aria-label={label + ' ' + row.name}
+            className={`grid size-6 place-items-center rounded text-indigo-800 hover:bg-indigo-100 ${label === 'Eliminar' ? 'hover:text-red-800' : ''}`}>
+            <Icon aria-hidden="true" className="size-3.5" />
+          </button>
+        ))}
+      </div>
+    );
   }
 
   if (!chart.phases.length) return <p className="text-sm text-gray-600">El snapshot no contiene fases para el cronograma.</p>;
@@ -66,7 +104,11 @@ export function MethodologySchedule({ plan }: { plan: SchedulePlan }) {
       <div className="flex flex-wrap justify-between gap-3">
         <div>
           <h3 className="text-base font-bold text-gray-900">Cronograma de planificación</h3>
-          <p className="mt-1 text-sm text-gray-600">Las actividades propuestas usan los intervalos WBS de los entregables.</p>
+          <p className="mt-1 text-sm text-gray-600">{editing
+            ? view === 'timeline'
+              ? 'Arrastra una barra para moverla, su extremo para cambiar la duración o haz clic para editar sus dependencias.'
+              : 'Usa las acciones de cada actividad para editar fechas, duración y dependencias o añadir subtareas.'
+            : 'Las actividades propuestas usan los intervalos WBS de los entregables.'}</p>
         </div>
         <div className="flex h-fit gap-1 rounded-lg border border-gray-200 bg-gray-50 p-1" role="group" aria-label="Vista del cronograma">
           <button type="button" aria-pressed={view === 'timeline'} aria-controls={contentId} className={selected(view === 'timeline')} onClick={() => setView('timeline')}>
@@ -77,6 +119,32 @@ export function MethodologySchedule({ plan }: { plan: SchedulePlan }) {
           </button>
         </div>
       </div>
+      {canEdit && (
+        editing ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+            <div>
+              <p className="text-sm font-semibold text-amber-950">Copia de trabajo temporal</p>
+              <p className="mt-0.5 text-xs text-amber-900" role="status">{editor.dirty
+                ? 'Cambios en memoria. Se perderán al salir.' : 'La copia coincide con el snapshot.'}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className={toggle + ' bg-indigo-600 text-white hover:bg-indigo-700'} onClick={() => editor.open()}>
+                <Plus aria-hidden="true" className="size-4" /> Nueva actividad
+              </button>
+              <button type="button" className={selected(false) + ' disabled:opacity-40'}
+                disabled={!editing.history.length} onClick={editor.undo}><Undo2 aria-hidden="true" className="size-4" /> Deshacer</button>
+              <button type="button" className={selected(false) + ' disabled:opacity-40'}
+                disabled={!editor.dirty} onClick={editor.restore}>Restaurar propuesta original</button>
+              <button type="button" className={selected(false)} onClick={editor.discard}>{editor.dirty ? 'Descartar cambios' : 'Salir de edición'}</button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" className={toggle + ' bg-indigo-600 text-white hover:bg-indigo-700'} onClick={editor.begin}>
+            <PencilLine aria-hidden="true" className="size-4" /> Editar cronograma
+          </button>
+        )
+      )}
+      {editor.error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{editor.error}</p>}
       <dl className="grid grid-cols-3 gap-2">
         {[[plan.summary.totalDays, 'Días calendario'], [chart.activities, 'Actividades propuestas'], [plan.summary.totalDeliverables, 'Entregables']].map(([count, label]) => (
           <div key={label} className="rounded-lg border border-indigo-100 bg-indigo-50/60 px-3 py-2">
@@ -128,26 +196,40 @@ export function MethodologySchedule({ plan }: { plan: SchedulePlan }) {
       <div id={contentId} tabIndex={0} role="region" aria-label={view === 'timeline' ? 'Diagrama de Gantt' : 'Tabla del cronograma'}
         className="overflow-x-auto rounded-lg border border-gray-200 focus-visible:outline-2 focus-visible:outline-indigo-600">
         {view === 'timeline' ? (
-          <Timeline rows={rows} window={window} rowName={rowName} names={chart.names} />
+          <Timeline rows={rows} window={window} rowName={rowName} names={chart.names} rowActions={rowActions}
+            onEdit={editing ? editor.open : undefined} onMove={editor.move} />
         ) : (
           <table className="w-full min-w-[54rem] border-collapse text-left text-sm">
             <thead className="bg-indigo-50 text-xs text-indigo-950">
-              <tr>{['Estructura del plan', 'Inicio', 'Fin', 'Días', 'Depende de'].map(label => <th scope="col" key={label} className="p-3">{label}</th>)}</tr>
+              <tr>{['Estructura del plan', 'Inicio', 'Fin', 'Días', 'Depende de', ...(editing ? ['Acciones'] : [])]
+                .map(label => <th scope="col" key={label} className="p-3">{label}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {rows.map(row => (
-                <tr key={row.code} className={row.kind === 'phase' ? 'bg-gray-50 text-gray-900' : 'text-gray-800'}>
+                <tr key={row.code} data-schedule-code={row.code} className={row.kind === 'phase' ? 'bg-gray-50 text-gray-900' : 'text-gray-800'}>
                   <th scope="row" className="max-w-0 w-2/5 p-2">{rowName(row)}</th>
                   <td className="whitespace-nowrap p-3">{row.days === undefined ? '—' : scheduleDate(row.start, true)}</td>
                   <td className="whitespace-nowrap p-3">{scheduleDate(row.end, true)}</td>
                   <td className="p-3">{row.days ?? '—'}</td>
                   <td className="p-3 text-xs">{row.dependencies?.map(code => chart.names.get(code) ?? code).join(' · ') || '—'}</td>
+                  {editing && <td className="p-2">{rowActions(row)}</td>}
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </div>
+      {form && editing && (
+        <ActivityEditor values={form.values} existing={form.existing} error={form.error}
+          parent={form.values.parentCode ? chart.names.get(form.values.parentCode) : undefined}
+          phases={original.phases.map(phase => phase.row)}
+          options={[...editing.current.items, ...editor.fixed]}
+          onChange={editor.changeForm} onPhaseChange={editor.changeFormPhase} onClose={editor.closeForm}
+          onApply={() => {
+            const item = editor.applyForm();
+            if (item) setExpanded(current => [...new Set([...current, item.phaseCode, ...(item.parentCode ? [item.parentCode] : [])])]);
+          }} />
+      )}
     </section>
   );
 }
@@ -156,10 +238,13 @@ interface TimelineProps {
   rows: ScheduleRow[];
   window: ReturnType<typeof timelineWindow>;
   rowName: (row: ScheduleRow) => ReactNode;
+  rowActions: (row: ScheduleRow) => ReactNode;
   names: Map<string, string>;
+  onEdit?: (code: string) => void;
+  onMove: (code: string, delta: number, resize: boolean) => void;
 }
 
-function Timeline({ rows, window, rowName, names }: TimelineProps) {
+function Timeline({ rows, window, rowName, names, rowActions, onEdit, onMove }: TimelineProps) {
   const { periods, start, end, length } = window;
   const columns = periods.map(period => `${period.to - period.from}fr`).join(' ');
   const grid = 'grid grid-cols-[minmax(16rem,29%)_1fr]';
@@ -206,14 +291,20 @@ function Timeline({ rows, window, rowName, names }: TimelineProps) {
           const detail = [row.name, rowDates(row, true), refs?.length ? 'Depende de ' + refs.join(' · ') : ''].filter(Boolean).join(' · ');
           return (
             <div key={row.code} className={`${grid} relative border-t border-gray-100`} style={{ height: rowHeight }}>
-              <div className={`min-w-0 content-center px-2 text-sm font-semibold text-gray-900 ${row.kind === 'phase' ? 'bg-indigo-50/85' : ''}`}>
-                {rowName(row)}
+              <div className={`flex min-w-0 items-center justify-between gap-1 px-2 text-sm font-semibold text-gray-900 ${row.kind === 'phase' ? 'bg-indigo-50/85' : ''}`}>
+                <div className="min-w-0 flex-1">{rowName(row)}</div>
+                {rowActions(row)}
                 {refs?.length ? <span className="sr-only">Depende de {refs.join(' · ')}</span> : null}
               </div>
               <div className={`relative ${row.kind === 'phase' ? 'bg-indigo-50/45' : ''}`}>
-                {inWindow && <span title={detail} aria-hidden="true"
-                  className={`absolute top-1/2 z-20 -translate-y-1/2 ${point ? 'size-3 -translate-x-1/2' : 'h-3 rounded-sm'} ${colors[row.kind]}`}
-                  style={{ left: `${100 * left / length}%`, width: point ? undefined : `${100 * (right - left) / length}%` }} />}
+                {inWindow && (row.kind === 'activity' && onEdit ? (
+                  <ScheduleActivityBar row={row} start={start} length={length} detail={detail}
+                    onEdit={() => onEdit(row.code)} onMove={(delta, resize) => onMove(row.code, delta, resize)} />
+                ) : (
+                  <span title={detail} aria-hidden="true"
+                    className={`absolute top-1/2 z-20 -translate-y-1/2 ${point ? 'size-3 -translate-x-1/2' : 'h-3 rounded-sm'} ${colors[row.kind]}`}
+                    style={{ left: `${100 * left / length}%`, width: point ? undefined : `${100 * (right - left) / length}%` }} />
+                ))}
               </div>
             </div>
           );

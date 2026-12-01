@@ -1032,6 +1032,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Para reproducir las pruebas y [capturas sintéticas](../mvp-h02/h02-b3.1), usar `pwsh -File scripts/ops/operar.ps1 -Accion Certificar -Perfil B31 -Plan` y ejecutar con `-Autorizado` en la ventana aprobada.
 - **APTO PARA REVISIÓN VISUAL.** H02-B3.2 queda pendiente de aprobación.
 
+## 34. H02-B3.2 — Editor interactivo de planificación (2026-12-01)
+
+- Copia de trabajo en memoria para el responsable PU-09 del proyecto. Edición jerárquica, dependencias de fin a inicio, validación atómica y avisos de salida desde el asistente y la ficha.
+- Ejecutar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B32` para lógica y navegación. Usar `-Accion Certificar -Perfil B32 -Plan` y ejecutar con `-Autorizado` en la ventana aprobada para el recorrido en PostgreSQL 17 aislado y Chromium.
+- [Capturas sintéticas](../mvp-h02/h02-b3.2) para revisión visual. La confirmación definitiva y la persistencia corresponden a H02-B3.3.
+- **APTO PARA REVISIÓN VISUAL.** H02-B3.3 queda pendiente de aprobación.
+
 
 
 

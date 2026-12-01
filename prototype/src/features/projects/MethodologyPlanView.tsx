@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useBlocker } from 'react-router-dom';
 import { CalendarDays, CheckCircle2, ChevronRight, Layers3 } from 'lucide-react';
 import type { GeneratedProjectPlan } from '../../types/methodology';
 import { MethodologySchedule } from './MethodologySchedule';
+import { confirmPendingEditExit, PendingEditContext } from '../../components/layout/PendingEditContext';
 
 type PlanContent = Omit<GeneratedProjectPlan, 'metadata'>;
 const sections = [
@@ -24,11 +26,43 @@ interface PlanViewProps {
   projectCode: string;
   version?: number;
   showTimelineFirst?: boolean;
+  canEditSchedule?: boolean;
+  onScheduleDirtyChange?: (dirty: boolean) => void;
   actions?: ReactNode;
 }
 
-export function MethodologyPlanView({ plan, templateName, projectCode, version, showTimelineFirst, actions }: PlanViewProps) {
+export function MethodologyPlanView({ plan, templateName, projectCode, version, showTimelineFirst, actions,
+  canEditSchedule, onScheduleDirtyChange }: PlanViewProps) {
   const [section, setSection] = useState<(typeof sections)[number][0]>(version && showTimelineFirst ? 'timeline' : 'schedule');
+  const [scheduleDirty, setScheduleDirty] = useState(false);
+  const pendingEdit = useContext(PendingEditContext);
+  const blocker = useBlocker(() => pendingEdit?.hasPending() ?? scheduleDirty);
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    if (confirmPendingEditExit()) blocker.proceed();
+    else blocker.reset();
+  }, [blocker]);
+  useEffect(() => {
+    if (!scheduleDirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [scheduleDirty]);
+  useEffect(() => () => pendingEdit?.setPending(false), [pendingEdit]);
+
+  function changeScheduleDirty(dirty: boolean) {
+    setScheduleDirty(dirty);
+    pendingEdit?.setPending(dirty);
+    onScheduleDirtyChange?.(dirty);
+  }
+
+  function leaveSchedule() {
+    if (!scheduleDirty) return true;
+    if (!confirmPendingEditExit()) return false;
+    changeScheduleDirty(false);
+    return true;
+  }
+
   const { parameters, summary } = plan;
   const counts = [
     [summary.totalDays, 'Días calendario'], [summary.totalPhases, 'Fases'],
@@ -69,17 +103,24 @@ export function MethodologyPlanView({ plan, templateName, projectCode, version, 
         </dl>}
         <nav aria-label="Contenido del plan" className="flex flex-wrap gap-2 border-b border-gray-200 pb-3">
           {sections.filter(([key]) => key !== 'timeline' || version).map(([key, label]) => (
-            <button key={key} type="button" aria-pressed={section === key} onClick={() => setSection(key)}
+            <button key={key} type="button" aria-pressed={section === key} onClick={() => {
+              if (key !== section && leaveSchedule()) setSection(key);
+            }}
               className={`rounded-lg px-3 py-2 text-sm font-semibold ${section === key
                 ? 'bg-indigo-100 text-indigo-950' : 'text-gray-700 hover:bg-gray-100'}`}>{label}</button>
           ))}
         </nav>
         {section === 'schedule' && <Schedule plan={plan} />}
-        {section === 'timeline' && <MethodologySchedule plan={plan} />}
+        {section === 'timeline' && <MethodologySchedule plan={plan} canEdit={canEditSchedule} onDirtyChange={changeScheduleDirty} />}
         {section === 'responsibilities' && <Responsibilities plan={plan} />}
         {section === 'governance' && <Governance plan={plan} />}
       </div>
-      {actions && <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 px-5 py-4">{actions}</div>}
+      {actions && <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 px-5 py-4" onClickCapture={event => {
+        if (!leaveSchedule()) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}>{actions}</div>}
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { createBrowserRouter, createRoutesFromElements, RouterProvider, Route, Navigate } from 'react-router-dom';
 import { AppLayout } from '../components/layout/AppLayout';
 import { ProtectedRoute } from '../components/auth/ProtectedRoute';
 import { RoleGuard } from '../components/auth/RoleGuard';
@@ -21,10 +21,8 @@ import { ScreenPlaceholder } from '../components/common/ScreenPlaceholder';
 import { NotFoundView } from '../features/notFound/NotFoundView';
 import { ROUTES_METADATA, ROUTE_PERMISSIONS } from './navigation';
 
-export const AppRouter: React.FC = () => {
-  return (
-    <BrowserRouter>
-      <Routes>
+const router = createBrowserRouter(createRoutesFromElements(
+      <>
         {/* Ruta Pública: Portal de Acceso y Selección de Rol Efectivo */}
         <Route path="/login" element={<LoginView />} />
 
@@ -267,7 +265,7 @@ export const AppRouter: React.FC = () => {
             <Route path="*" element={<NotFoundView />} />
           </Route>
         </Route>
-      </Routes>
-    </BrowserRouter>
-  );
-};
+      </>
+));
+
+export const AppRouter: React.FC = () => <RouterProvider router={router} />;

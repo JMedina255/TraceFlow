@@ -519,7 +519,8 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
         </div>
       </div>
       {methodologyDialog && (
-        <ProjectMethodologyDialog projectId={project.id} timeline={methodologyDialog === 'timeline'} close={() => setMethodologyDialog(null)} />
+        <ProjectMethodologyDialog projectId={project.id} timeline={methodologyDialog === 'timeline'}
+          canEditSchedule={canContinue} close={() => setMethodologyDialog(null)} />
       )}
     </div>
   );

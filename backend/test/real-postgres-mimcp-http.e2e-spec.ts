@@ -1010,7 +1010,7 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
       expect(created.status).toBe(201);
       const id: string = created.body.data.id;
       const draft = await request(app.getHttpServer()).patch(projectPath(id) + '/setup/progress').set('Cookie', pu09AuthCookie)
-        .send({ wizardStep: 3, draftPayload: { case: code.startsWith('PRJ-B31-') ? 'B3.1' : 'B2.3' } });
+        .send({ wizardStep: 3, draftPayload: { case: code } });
       expect(draft.status).toBe(200);
       return id;
     }
@@ -1033,7 +1033,7 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
       return row;
     }
 
-    async function checkInChromium(projectCodes: string[]) {
+    async function checkInChromium(projectCodes: string[], readerEmail?: string) {
       await app.listen(0, '127.0.0.1');
       const port = app.getHttpServer().address().port as number;
       const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:PG|DATABASE|TEST_DB|NODE_OPTIONS)/.test(key)));
@@ -1045,7 +1045,7 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
         child.once('error', reject);
         child.once('close', code => code === 0 ? resolve() : reject(new Error('Falló la validación visual MIMCP.')));
         child.stdin.end(JSON.stringify({ origin: `http://127.0.0.1:${port}`, projectCodes,
-          email: userPu09Authorized.email, password: testPassword }));
+          email: userPu09Authorized.email, password: testPassword, readerEmail }));
       });
     }
 
@@ -1217,6 +1217,28 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
           expect(before).toMatchObject({ status: 'BORRADOR', snapshots: 1, phases: 0, milestones: 0, deliverables: 0,
             ecs: 0, baselines: 0, setup: { wizard_step: 3, methodology_completed: false, validation_completed: false } });
         }
+      }, 90_000);
+    });
+
+    describe('H02-B3.2: editor de la propuesta en memoria', () => {
+      it('edita en Chromium y mantiene inmutables el snapshot, los datos operativos y los permisos', async () => {
+        const code = 'PRJ-B32-EDITOR';
+        const id = await project(code);
+        const input = { templateId: 'tpl-devsecops-continuous-v1', startDate: '2027-01-04', totalDurationDays: 120, estimatedTeamSize: 6 };
+        const generated = await preview(id, input);
+        expect(generated.status).toBe(201);
+        const saved = await confirm(id, input, generated.body.data.metadata.deterministicHash, null);
+        expect(saved.status).toBe(200);
+        const snapshot = saved.body.data.methodology.snapshot;
+        const before = await state(id);
+        const read = (cookie: string) => request(app.getHttpServer()).get(projectPath(id) + '/methodology').set('Cookie', cookie);
+        expect((await read(pu09RevokedCookie)).status).toBe(200);
+        expect((await read(pu09ForeignCookie)).status).toBe(403);
+        await checkInChromium([code], userPu09Revoked.email);
+        expect((await read(pu09AuthCookie)).body.data.snapshot).toEqual(snapshot);
+        expect(await state(id)).toEqual(before);
+        expect(before).toMatchObject({ status: 'BORRADOR', snapshots: 1, phases: 0, milestones: 0, deliverables: 0,
+          ecs: 0, baselines: 0, setup: { wizard_step: 3, methodology_completed: false, validation_completed: false } });
       }, 90_000);
     });
   }

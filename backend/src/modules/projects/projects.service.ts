@@ -214,6 +214,8 @@ export class ProjectsService {
 
         // Validación de asignación o propiedad
         const isAssigned =
+          user.activeRoleId === 'PU-08' ||
+          user.activeRoleId === 'PU-09' ||
           user.assignedProjectIds.includes(p.code) ||
           user.assignedProjectIds.includes(p.id) ||
           dynamicAssignments.includes(p.id) ||
@@ -256,6 +258,8 @@ export class ProjectsService {
     // Verificación de asignación directa
     const dynamicAssignments = await this.projectsRepo.findUserProjectAssignments(user.id);
     const hasAccess =
+      user.activeRoleId === 'PU-08' ||
+      user.activeRoleId === 'PU-09' ||
       user.assignedProjectIds.includes(project.code) ||
       user.assignedProjectIds.includes(project.id) ||
       dynamicAssignments.includes(project.id) ||

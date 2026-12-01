@@ -27,7 +27,8 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 
-import { resetAndMigrateRealPostgres } from './helpers/real-db-helper.js';
+import { certMigrationSql, resetAndMigrateRealPostgres } from './helpers/real-db-helper.js';
+import { requireCertRuntime } from './helpers/cert-target.js';
 import { DatabaseService } from '../src/database/database.service.js';
 import { AuditService } from '../src/modules/audit/audit.service.js';
 import { AuthRepository } from '../src/modules/auth/auth.repository.js';
@@ -67,11 +68,9 @@ describe(
       process.env.NODE_ENV = 'test';
       process.env.DATABASE_MODE = 'postgres';
       process.env.DATABASE_SSL = 'false';
-      const appPwd = process.env.TEST_DB_APP_PASSWORD || 'TestAppPassword123!';
-      process.env.TEST_DATABASE_URL = `postgresql://traceflow_app:${encodeURIComponent(appPwd)}@127.0.0.1:5432/traceflow_cert`;
 
       const setupResult = await resetAndMigrateRealPostgres({
-        allowDestructiveReset: process.env.ALLOW_DESTRUCTIVE_DATABASE_RESET === 'true',
+
         targetMigration: 'MVP-H01',
       });
       adminPool = setupResult.adminPool;
@@ -187,7 +186,7 @@ describe(
 
       it('MI03A-03: Mínimo privilegio de traceflow_app (sin DELETE ni SUPERUSER) y conservación SCM', async () => {
         const roleFlags = await adminPool.query(
-          "SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = 'traceflow_app';"
+          "SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = $1;", [requireCertRuntime().appUser]
         );
         expect(roleFlags.rows[0]).toEqual({
           rolsuper: false,
@@ -207,20 +206,20 @@ describe(
         ];
         for (const tbl of tablesNoDelete) {
           const priv = await adminPool.query(
-            "SELECT has_table_privilege('traceflow_app', $1, 'DELETE') AS can_del;",
-            [tbl]
+            "SELECT has_table_privilege($2, $1, 'DELETE') AS can_del;",
+            [tbl, requireCertRuntime().appUser]
           );
           expect(priv.rows[0].can_del).toBe(false);
         }
 
         const rwPriv = await adminPool.query(`
           SELECT
-            has_table_privilege('traceflow_app', 'traceflow.user_invitation', 'SELECT') AS inv_sel,
-            has_table_privilege('traceflow_app', 'traceflow.user_invitation', 'INSERT') AS inv_ins,
-            has_table_privilege('traceflow_app', 'traceflow.user_invitation', 'UPDATE') AS inv_upd,
-            has_table_privilege('traceflow_app', 'traceflow.user_role_assignment', 'INSERT') AS ura_ins,
-            has_table_privilege('traceflow_app', 'traceflow.user_role_assignment', 'UPDATE') AS ura_upd;
-        `);
+            has_table_privilege($1, 'traceflow.user_invitation', 'SELECT') AS inv_sel,
+            has_table_privilege($1, 'traceflow.user_invitation', 'INSERT') AS inv_ins,
+            has_table_privilege($1, 'traceflow.user_invitation', 'UPDATE') AS inv_upd,
+            has_table_privilege($1, 'traceflow.user_role_assignment', 'INSERT') AS ura_ins,
+            has_table_privilege($1, 'traceflow.user_role_assignment', 'UPDATE') AS ura_upd;
+        `, [requireCertRuntime().appUser]);
         expect(rwPriv.rows[0]).toEqual({
           inv_sel: true,
           inv_ins: true,
@@ -247,7 +246,7 @@ describe(
         );
         let rollbackBlocked = false;
         try {
-          await adminPool.query(rollbackSql);
+          await adminPool.query(certMigrationSql(rollbackSql));
         } catch (err: any) {
           rollbackBlocked = true;
           expect(err.message).toContain('BLOQUEO DE SEGURIDAD (MVP-H01)');
@@ -258,7 +257,7 @@ describe(
         await adminPool.query(
           "UPDATE traceflow.app_user SET can_create_projects = FALSE WHERE code = 'USR-001';"
         );
-        await adminPool.query(rollbackSql);
+        await adminPool.query(certMigrationSql(rollbackSql));
 
         const invAfterRb = await adminPool.query(
           "SELECT to_regclass('traceflow.user_invitation') AS tbl;"
@@ -290,7 +289,7 @@ describe(
         ]);
 
         // 3. Reaplicar 202611260009 para continuar con Bloque C
-        await adminPool.query(forwardSql);
+        await adminPool.query(certMigrationSql(forwardSql));
         const rolesReapplied = await adminPool.query(
           'SELECT code FROM traceflow.app_role ORDER BY id ASC;'
         );

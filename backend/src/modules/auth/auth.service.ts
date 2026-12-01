@@ -22,8 +22,8 @@ export class AuthService {
   async verifyPassword(plain: string, storedHash: string): Promise<boolean> {
     try {
       return await verifyPasswordArgon2id(plain, storedHash);
-    } catch (err: any) {
-      this.logger.error(`Error verificando hash de contraseña Argon2id: ${err.message}`);
+    } catch {
+      this.logger.error('Error de verificación de contraseña Argon2id.');
     }
     return false;
   }

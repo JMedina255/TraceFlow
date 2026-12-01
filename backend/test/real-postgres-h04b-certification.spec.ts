@@ -27,7 +27,7 @@ import * as path from 'node:path';
 import * as crypto from 'node:crypto';
 import pg from 'pg';
 
-import { resetAndMigrateRealPostgres } from './helpers/real-db-helper.js';
+import { certMigrationSql, resetAndMigrateRealPostgres } from './helpers/real-db-helper.js';
 import { DatabaseService } from '../src/database/database.service.js';
 import { OrganizationsRepository } from '../src/modules/organizations/organizations.repository.js';
 import { ProjectsRepository } from '../src/modules/projects/projects.repository.js';
@@ -74,13 +74,10 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H04B / 
     process.env.DATABASE_SSL = 'false';
     process.env.ALLOW_MOCK_GITHUB = 'true';
     process.env.GITHUB_WEBHOOK_SECRET = testSecret;
-    const appPwd = process.env.TEST_DB_APP_PASSWORD || 'TestAppPassword123!';
-    process.env.TEST_DATABASE_URL =
-      `postgresql://traceflow_app:${encodeURIComponent(appPwd)}@127.0.0.1:5432/traceflow_cert`;
 
     // 1. Reiniciar y migrar base de datos real con las 11 migraciones oficiales (hasta H04B-C)
     const setupResult = await resetAndMigrateRealPostgres({
-      allowDestructiveReset: process.env.ALLOW_DESTRUCTIVE_DATABASE_RESET === 'true',
+
       targetMigration: 'H04B-C',
     });
     adminPool = setupResult.adminPool;
@@ -864,7 +861,7 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H04B / 
       const rollbackSql = fs.readFileSync(rollbackSqlPath, 'utf8');
 
       // Al existir eventos bloqueados, debe abortar
-      await expect(adminPool.query(rollbackSql)).rejects.toThrow(
+      await expect(adminPool.query(certMigrationSql(rollbackSql))).rejects.toThrow(
         /BLOQUEO DE SEGURIDAD \(INIT-H04B-R\)/i
       );
 

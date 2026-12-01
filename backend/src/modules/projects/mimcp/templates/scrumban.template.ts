@@ -1,0 +1,235 @@
+/**
+ * ============================================================================
+ * TRACEFLOW SCM — MIMCP: PLANTILLA SCRUMBAN ENTERPRISE
+ * Archivo: backend/src/modules/projects/mimcp/templates/scrumban.template.ts
+ * ============================================================================
+ */
+import type { MethodologyTemplateContract } from '../contracts/methodology-template.contract.js';
+
+export const SCRUMBAN_TEMPLATE: MethodologyTemplateContract = {
+  id: 'tpl-scrumban-enterprise-v1',
+  code: 'SCRUMBAN',
+  name: 'Scrumban Enterprise (Flujo Continuo con Puertas SCM y Límites WIP)',
+  version: '1.0.0',
+  category: 'HIBRIDA',
+  planningModel: 'HYBRID_GATES',
+  description:
+    'Fusión entre la flexibilidad y control de flujo de Kanban (límites WIP) con la estructura por iteraciones y revisiones periódicas de Scrum, integrando compuertas formales de control de cambios SCM.',
+  recommendedFor: [
+    'Proyectos con mezcla de desarrollo evolutivo y mantenimiento correctivo continuo',
+    'Organizaciones que transicionan de modelos tradicionales hacia agilidad con gobernanza',
+    'Entornos corporativos con auditoría externa y necesidad de balancear velocidad y control',
+  ],
+  historicalMapping: 'HIBRIDA',
+  defaultParameters: {
+    sprintDurationWeeks: 2,
+    totalCyclesEstimated: 4,
+    requiresFormalCCB: true,
+    defaultBranchingStrategy: 'GIT_FLOW',
+    minTeamSize: 4,
+    maxTeamSize: 15,
+    wipLimitPerDeveloper: 2,
+  },
+  roles: [
+    {
+      roleIdentifier: 'SERVICE_DELIVERY_MANAGER',
+      roleName: 'Gestor de Entrega y Proyecto (SDM)',
+      description: 'Supervisa el flujo del tablero Kanban, cuellos de botella, métricas de ciclo y gobernanza del proyecto.',
+      isMandatory: true,
+      suggestedScmProfile: 'PU-09',
+      canBeShared: false,
+      raciDefault: 'ACCOUNTABLE',
+    },
+    {
+      roleIdentifier: 'PRODUCT_MANAGER',
+      roleName: 'Gestor del Producto / Negocio',
+      description: 'Prioriza las columnas de entrada, clasifica requerimientos y aprueba entregables de valor.',
+      isMandatory: true,
+      suggestedScmProfile: 'PU-02',
+      canBeShared: false,
+      raciDefault: 'RESPONSIBLE',
+    },
+    {
+      roleIdentifier: 'SOLUTION_ARCHITECT',
+      roleName: 'Arquitecto de Solución Técnica',
+      description: 'Garantiza la consistencia arquitectónica y evalúa el impacto técnico de cambios complejos.',
+      isMandatory: true,
+      suggestedScmProfile: 'PU-03',
+      canBeShared: false,
+      raciDefault: 'CONSULTED',
+    },
+    {
+      roleIdentifier: 'CORE_DEVELOPER',
+      roleName: 'Ingeniero de Desarrollo',
+      description: 'Ejecuta ítems de trabajo respetando los límites WIP establecidos en cada columna.',
+      isMandatory: true,
+      suggestedScmProfile: 'PU-06',
+      canBeShared: true,
+      raciDefault: 'RESPONSIBLE',
+    },
+    {
+      roleIdentifier: 'QA_VALIDATION_LEAD',
+      roleName: 'Líder de Calidad y Validación',
+      description: 'Gestiona la compuerta de testing previo al paso a la columna de Despliegue.',
+      isMandatory: true,
+      suggestedScmProfile: 'PU-07',
+      canBeShared: false,
+      raciDefault: 'RESPONSIBLE',
+    },
+    {
+      roleIdentifier: 'SCM_RELEASE_GATEKEEPER',
+      roleName: 'Comisario SCM / Bibliotecario',
+      description: 'Valida que cada paquete cuente con su RFC aprobada y bloqueo formal antes de integrarse a la rama principal.',
+      isMandatory: true,
+      suggestedScmProfile: 'PU-05',
+      canBeShared: false,
+      raciDefault: 'RESPONSIBLE',
+    },
+  ],
+  phases: [
+    {
+      phaseCode: 'FASE-SB-DEF',
+      phaseName: 'Definición de Políticas y Arquitectura Base',
+      description: 'Diseño del tablero, acuerdos de servicio (SLA/SLO), límites WIP y arquitectura inicial del sistema.',
+      relativeOrder: 1,
+      durationPercentage: 20,
+      milestones: [
+        {
+          milestoneCode: 'M-SB-SETUP-GATE',
+          milestoneName: 'Tablero y Arquitectura Operativa Aprobada',
+          description: 'Políticas de extracción (pull), límites WIP y arquitectura base formalizada.',
+          isFormalGate: true,
+          suggestedOffsetPercent: 100,
+          requiredDeliverableCodes: ['DEL-KANBAN-POLICIES', 'DEL-SB-ARCH'],
+        },
+      ],
+      deliverables: [
+        {
+          deliverableCode: 'DEL-KANBAN-POLICIES',
+          deliverableName: 'Políticas Explícitas del Tablero y Límites WIP',
+          description: 'Definición de estados de flujo, reglas de transición y criterios de salida.',
+          candidateEcsType: 'DOCUMENTO',
+          suggestedPath: 'docs/scrumban/POLITICAS_FLUJO.md',
+          isBaselineItem: true,
+        },
+        {
+          deliverableCode: 'DEL-SB-ARCH',
+          deliverableName: 'Arquitectura de Referencia y Componentes',
+          description: 'Estructura modular del sistema y contratos entre capas.',
+          candidateEcsType: 'DISENO',
+          suggestedPath: 'docs/arquitectura/ARQUITECTURA_BASE.md',
+          isBaselineItem: true,
+        },
+      ],
+    },
+    {
+      phaseCode: 'FASE-SB-FLO',
+      phaseName: 'Flujo Continuo con Puertas de Control SCM',
+      description: 'Ciclo continuo de desarrollo guiado por demanda (pull), con revisiones periódicas y validación SCM por paquete.',
+      relativeOrder: 2,
+      durationPercentage: 60,
+      milestones: [
+        {
+          milestoneCode: 'M-SB-MID-AUDIT',
+          milestoneName: 'Auditoría de Configuración de Mitad de Ciclo',
+          description: 'Verificación del libro de cambios (RFC/ECN) y alineamiento de la biblioteca maestra.',
+          isFormalGate: true,
+          suggestedOffsetPercent: 50,
+          requiredDeliverableCodes: ['DEL-SB-BUILD-PACKAGE'],
+        },
+        {
+          milestoneCode: 'M-SB-FLOW-STABLE',
+          milestoneName: 'Estabilidad de Flujo y Madurez de Entrega',
+          description: 'Métricas de Throughput y Lead Time dentro de los objetivos de calidad esperados.',
+          isFormalGate: false,
+          suggestedOffsetPercent: 100,
+          requiredDeliverableCodes: ['DEL-SB-BUILD-PACKAGE', 'DEL-SB-METRICS'],
+        },
+      ],
+      deliverables: [
+        {
+          deliverableCode: 'DEL-SB-BUILD-PACKAGE',
+          deliverableName: 'Paquete Incrementable de Software',
+          description: 'Conjunto de cambios implementados y certificados bajo órdenes de cambio.',
+          candidateEcsType: 'CODIGO_FUENTE',
+          suggestedPath: 'src/',
+          isBaselineItem: true,
+        },
+        {
+          deliverableCode: 'DEL-SB-METRICS',
+          deliverableName: 'Reporte de Métricas de Flujo (CFD / Lead Time)',
+          description: 'Diagrama de flujo acumulado y tiempos de ciclo de los requerimientos.',
+          candidateEcsType: 'DOCUMENTO',
+          suggestedPath: 'docs/scrumban/METRICAS_FLUJO.md',
+          isBaselineItem: false,
+        },
+      ],
+    },
+    {
+      phaseCode: 'FASE-SB-CON',
+      phaseName: 'Consolidación de Versión y Certificación Formal',
+      description: 'Cierre del bloque de entregas, pruebas de regresión completa y publicación de la versión formal.',
+      relativeOrder: 3,
+      durationPercentage: 20,
+      milestones: [
+        {
+          milestoneCode: 'M-SB-RELEASE-PASS',
+          milestoneName: 'Dictamen de Aprobación de Entrega SCM',
+          description: 'Aprobación definitiva del CCB y emisión de la nueva línea base versionada.',
+          isFormalGate: true,
+          suggestedOffsetPercent: 100,
+          requiredDeliverableCodes: ['DEL-SB-AUDIT-REPORT', 'DEL-SB-RELEASE-PKG'],
+        },
+      ],
+      deliverables: [
+        {
+          deliverableCode: 'DEL-SB-AUDIT-REPORT',
+          deliverableName: 'Informe de Auditoría de Configuración SCM',
+          description: 'Trazabilidad completa entre RFCs, cambios en código, ECS y aprobaciones.',
+          candidateEcsType: 'DOCUMENTO',
+          suggestedPath: 'docs/auditoria/INFORME_AUDITORIA_SCM.md',
+          isBaselineItem: true,
+        },
+        {
+          deliverableCode: 'DEL-SB-RELEASE-PKG',
+          deliverableName: 'Paquete de Despliegue Consolidado',
+          description: 'Artefactos compilados listos para distribución y puesta en operación.',
+          candidateEcsType: 'CODIGO_FUENTE',
+          suggestedPath: 'dist/',
+          isBaselineItem: true,
+        },
+      ],
+    },
+  ],
+  suggestedDirectoryStructure: [
+    'docs/scrumban/',
+    'docs/arquitectura/',
+    'docs/auditoria/',
+    'backend/src/',
+    'prototype/src/',
+  ],
+  suggestedEcs: [
+    {
+      ecsCode: 'ECS-CORE-SVC',
+      name: 'Servicios Core de la Aplicación',
+      type: 'CODIGO_FUENTE',
+      defaultPath: 'src/services/',
+      description: 'Lógica transaccional sujeta a límites de flujo y control SCM.',
+    },
+    {
+      ecsCode: 'ECS-CONFIG-POL',
+      name: 'Políticas de Flujo y Control',
+      type: 'DOCUMENTO',
+      defaultPath: 'docs/scrumban/POLITICAS_FLUJO.md',
+      description: 'Gobernanza operativa del equipo.',
+    },
+  ],
+  baselineRules: [
+    {
+      baselineAtMilestone: true,
+      autoTagPattern: 'v{major}.{minor}.{patch}-scrumban',
+      strictLocking: true,
+      requiresQaPassForRelease: true,
+    },
+  ],
+};

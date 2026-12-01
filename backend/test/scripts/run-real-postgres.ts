@@ -1,43 +1,161 @@
-import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import dotenv from 'dotenv';
+import pg from 'pg';
+import { quoteSqlIdentifier } from '../../src/common/guards/test-isolation.guard.js';
+import {
+  assertCertServer, certAdminConfig, CERT_DATABASE, CERT_LOCK, CERT_ROLE_MARKER, isCertRole, requireCertTarget,
+} from '../helpers/cert-target.js';
 
-/**
- * TraceFlow SCM — Script de Ejecución Controlada de Certificación en PostgreSQL Real (INIT-H02-VF / MVP-H01)
- *
- * Configura las variables deliberadas e independientes necesarias para certificar
- * migraciones físicas y recrear la base de datos descartable local (traceflow_cert).
- */
-const certEnvPath = path.resolve(process.cwd(), '.env.cert');
-if (fs.existsSync(certEnvPath)) {
-  dotenv.config({ path: certEnvPath, override: false });
+const certPath = path.resolve('.env.cert');
+if (fs.existsSync(certPath)) dotenv.config({ path: certPath, override: true });
+
+const httpSuite = 'test/real-postgres-mimcp-http.e2e-spec.ts';
+const h03Suite = 'test/real-postgres-h03-certification.spec.ts';
+const mimcpSuites = [
+  'test/real-postgres-mimcp-persistence.spec.ts',
+  'test/real-postgres-mimcp-endpoints.spec.ts',
+  httpSuite,
+];
+const modes = new Map([
+  ['', [
+    'test/real-postgres-certification.spec.ts', h03Suite,
+    'test/real-postgres-h04a-certification.spec.ts', 'test/real-postgres-h04b-certification.spec.ts',
+    'test/real-postgres-mvp-h01-certification.spec.ts', ...mimcpSuites,
+  ]],
+  ['--http-only', [httpSuite]],
+  ['--mimcp', mimcpSuites],
+  ['--h03-only', [h03Suite]],
+]);
+
+async function cleanRole(admin: pg.Client, role: string): Promise<void> {
+  if (!isCertRole(role)) throw new Error('Identidad de limpieza no válida.');
+  const { rows: [state] } = await admin.query(
+    `SELECT r.oid, shobj_description(r.oid, 'pg_authid') AS marker,
+            r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolinherit OR
+              r.rolreplication OR r.rolbypassrls AS privileged,
+            EXISTS (SELECT 1 FROM pg_auth_members WHERE member = r.oid OR roleid = r.oid) AS memberships,
+            EXISTS (SELECT 1 FROM pg_stat_activity WHERE usename = r.rolname) AS in_use,
+            (SELECT oid FROM pg_database WHERE datname = $2) AS cert_oid
+     FROM pg_roles r WHERE r.rolname = $1`, [role, CERT_DATABASE],
+  );
+  if (!state) return;
+  if (state.marker !== CERT_ROLE_MARKER || state.privileged || state.memberships || state.in_use) {
+    throw new Error('La limpieza requiere un rol de CERT marcado, aislado y sin sesiones.');
+  }
+  const foreign = await admin.query(
+    `SELECT 1 FROM pg_shdepend
+     WHERE refclassid = 'pg_authid'::regclass AND refobjid = $1
+       AND (dbid IS DISTINCT FROM $2::oid OR deptype = 'o') LIMIT 1`,
+    [state.oid, state.cert_oid],
+  );
+  if (foreign.rowCount) throw new Error('La limpieza encontró dependencias ajenas a las ACL de CERT.');
+
+  const identifier = quoteSqlIdentifier(role);
+  if (!state.cert_oid) {
+    await admin.query(`DROP ROLE ${identifier}`);
+    return;
+  }
+  const db = new pg.Client({ ...certAdminConfig(), database: CERT_DATABASE });
+  try {
+    await db.connect();
+    await assertCertServer(db, CERT_DATABASE);
+    await db.query('BEGIN');
+    await db.query(`DROP OWNED BY ${identifier} RESTRICT`);
+    await db.query(`DROP ROLE ${identifier}`);
+    await db.query('COMMIT');
+  } finally {
+    await db.end();
+  }
 }
 
-const env = {
-  ...process.env,
-  RUN_REAL_POSTGRES_CERT: 'true',
-  ALLOW_DESTRUCTIVE_DATABASE_RESET: 'true',
-  ALLOW_REMOTE_TEST_DML: 'false',
-};
-
-const result = spawnSync(
-  'npx',
-  [
-    'vitest',
-    'run',
-    '--fileParallelism=false',
-    'test/real-postgres-certification.spec.ts',
-    'test/real-postgres-h03-certification.spec.ts',
-    'test/real-postgres-h04a-certification.spec.ts',
-    'test/real-postgres-h04b-certification.spec.ts',
-    'test/real-postgres-mvp-h01-certification.spec.ts',
-  ],
-  {
-    stdio: 'inherit',
-    shell: true,
-    env,
+async function runVitest(suites: string[], env: NodeJS.ProcessEnv): Promise<number> {
+  const child = spawn(process.execPath, [
+    path.resolve('node_modules/vitest/vitest.mjs'), 'run', '--fileParallelism=false', ...suites,
+  ], { env, stdio: 'inherit' });
+  const stop = () => { child.kill(); };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  try {
+    return await new Promise<number>((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', (code) => resolve(code ?? 1));
+    });
+  } finally {
+    process.off('SIGINT', stop);
+    process.off('SIGTERM', stop);
   }
-);
+}
 
-process.exit(result.status ?? 1);
+async function main(): Promise<number> {
+  const args = process.argv.slice(2);
+  const mode = args[0] ?? '';
+  const recovery = mode.startsWith('--cleanup-role=') ? mode.slice('--cleanup-role='.length) : '';
+  const suites = modes.get(mode);
+  if (args.length > 1 || (!suites && !isCertRole(recovery))) {
+    throw new Error('Uso: npm run test:real-postgres -- [--http-only|--mimcp|--h03-only|--cleanup-role=<rol exacto>]');
+  }
+  const url = requireCertTarget(process.env);
+  const admin = new pg.Client(certAdminConfig());
+  try {
+    await admin.connect();
+    await assertCertServer(admin, 'postgres');
+    const { rows: [lock] } = await admin.query(
+      'SELECT pg_try_advisory_lock($1, $2) AS acquired, pg_backend_pid() AS pid', [...CERT_LOCK],
+    );
+    if (!lock.acquired) throw new Error('Ya hay una certificación física activa.');
+    if (recovery) {
+      await cleanRole(admin, recovery);
+      return 0;
+    }
+    const role = `traceflow_cert_run_${randomBytes(12).toString('hex')}`;
+    const password = randomBytes(32).toString('hex');
+    const identifier = quoteSqlIdentifier(role);
+    const { rows: [sql] } = await admin.query(
+      `SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD %L', $1::text, $2::text) AS create_role,
+              format('COMMENT ON ROLE %I IS %L', $1::text, $3::text) AS mark_role`,
+      [role, password, CERT_ROLE_MARKER],
+    );
+    // Creación y marca se confirman juntas. Si el nombre preexiste, nunca entra en limpieza.
+    await admin.query('BEGIN');
+    await admin.query(sql.create_role);
+    await admin.query(sql.mark_role);
+    await admin.query('COMMIT');
+    url.username = role;
+    url.password = password;
+    try {
+      return await runVitest(suites!, {
+        ...process.env,
+        NODE_ENV: 'test',
+        DATABASE_MODE: 'postgres',
+        DATABASE_URL: url.href,
+        TEST_DATABASE_URL: url.href,
+        TEST_DB_APP_USER: role,
+        TEST_DB_APP_PASSWORD: password,
+        RUN_REAL_POSTGRES_CERT: 'true',
+        ALLOW_DESTRUCTIVE_DATABASE_RESET: 'true',
+        ALLOW_REMOTE_TEST_DML: 'false',
+        TRACEFLOW_CERT_LOCK_PID: String(lock.pid),
+      });
+    } finally {
+      try {
+        await cleanRole(admin, role);
+      } catch {
+        console.error(`Recuperación CERT pendiente para ${identifier}. Use --cleanup-role con el nombre exacto.`);
+        throw new Error('No se pudo limpiar el rol de certificación.');
+      }
+    }
+  } finally {
+    await admin.end();
+  }
+}
+
+main().then(
+  (status) => { process.exitCode = status; },
+  () => {
+    console.error('Certificación abortada. Verifique el destino local, la disponibilidad y la sesión CERT.');
+    process.exitCode = 1;
+  },
+);

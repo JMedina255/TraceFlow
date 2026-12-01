@@ -637,3 +637,375 @@ Suite ejecutada contra Vite (`http://localhost:5173`), Backend NestJS (`http://l
 ### 20.3 Paquete de portabilidad generado (fuera de Git)
 - Directorio local: `C:\Users\HP\Desktop\Proyecto\TraceFlow_Portabilidad_2026-11-26\` (incluye `TraceFlow.bundle`, `traceflow_mvp_dev.dump` verificado con restauración de prueba en `traceflow_restore_test`, `configuracion_privada/`, `restauracion/*.ps1`, `GUIA_RESTAURACION.md`, `ESTADO_ACTUAL.md` y `MANIFEST_SHA256.csv`).
 - Ninguna credencial, contraseña ni dump fue incorporado a Git.
+
+---
+
+## 21. ENV-04 / ENV-04-R: Restauración Definitiva y Continuidad Operativa en Nueva Estación (2026-11-27)
+
+### 21.1 Identificación del Entorno y Versiones Instaladas
+- **Fecha de restauración:** 2026-11-27T02:10:00-05:00
+- **Sistema Operativo:** Windows 11 Pro 64-bit
+- **Motor de Base de Datos:** PostgreSQL 17.12 (compilado por MSVC, 64-bit), Servicio Windows `postgresql-x64-17`
+- **Puerto definitivo de TraceFlow:** `5433` (aislado estrictamente a `127.0.0.1` y `::1`). Coexiste de forma independiente con un servidor PostgreSQL 16.14 preexistente en el puerto `5432`, el cual permanece inalterado y no utilizado por TraceFlow.
+- **Directorio de datos PostgreSQL 17:** `C:\Program Files\PostgreSQL\17\data`
+- **Node.js:** `v22.17.1` | **npm:** `10.9.2` | **Git:** `2.51.0.windows.2`
+
+### 21.2 Integridad Criptográfica, Estado de la Base de Datos y Hallazgos
+- **Paquete de portabilidad:** 15 de 15 archivos verificados contra `MANIFEST_SHA256.csv` (100% íntegros).
+- **Rol aplicativo:** `traceflow_app` creado bajo mínimo privilegio (`NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`).
+- **Base de datos de desarrollo (`traceflow_mvp_dev`):** Restaurada desde `base_datos/traceflow_mvp_dev.dump` sin sobrescritura destructiva.
+- **Inventario canónico verificado e investigación de diferencias:**
+  - Perfiles: `9` (`PU-01` a `PU-09`).
+  - Usuarios totales: `20` (18 provenientes del dump de SESSION-01 + 2 generados y suspendidos de forma legítima durante la certificación E2E Playwright en esta estación: `USR-019` `mi04.e2e.mwyj326o` y `USR-020` `mi04.e2e.mwyn2qou`).
+  - Usuarios activos: `13` (4 fundadores `USR-001..USR-004` + 9 cuentas `DEMO-01` `USR-005..USR-013`).
+  - Usuarios suspendidos: `7` (5 de auditoría E2E del laboratorio `USR-014..USR-018` + 2 de auditoría E2E de esta estación `USR-019..USR-020`).
+  - Cuentas de demostración: `9` (`usuario@exodo.pe` a `jefeproyecto@exodo.pe`).
+  - Autorización PU-09 en USR-001: Se investigó en `traceflow.audit_log` (evento #123, `2026-11-27 02:11:08`, operación `ADMIN_AUTHORIZE_PROJECT_MANAGER`, actor `PU-08`), confirmándose que corresponde a la concesión legítima efectuada por el responsable durante las pruebas manuales en el navegador.
+  - Jefes de proyecto autorizados: `2` (`jefeproyecto@exodo.pe` original + `jmedina@exodo.pe` autorizado en prueba manual).
+  - Proyectos: `3` (`PRJ-001`, `PRJ-002`, `PRJ-003`).
+  - Elementos de Configuración (ECS): `6` (`traceflow.config_item`).
+  - Triggers canónicos únicos: `15` triggers en esquema `traceflow`.
+  - Migraciones aplicadas: `12` (`202611250001..0003` y `202611260001..0009`).
+- **Autenticación DEMO-01:** Verificadas físicamente las **9 cuentas de demostración** (`usuario@exodo.pe` a `jefeproyecto@exodo.pe`) contra la API HTTP activa con la credencial de `DEMO_PROVISION_PASSWORD`.
+- **Etiqueta en `/health`:** Se investigó la etiqueta `"engine": "PostgreSQL (Supabase)"` devolviéndose en el endpoint `GET /api/v1/health`, confirmando que es una descripción estática hardcoded en línea 33 de `HealthController` (`isDbConnected ? 'PostgreSQL (Supabase)' : 'Local Resilient Adapter'`), mientras que la conexión física efectiva es 100% local a PostgreSQL 17 en el puerto `5433` (`latencyMs: 1`).
+
+### 21.3 Configuraciones y Adaptación de Puerto 5433
+- `backend/.env` (ignorado por Git): `DATABASE_URL`, `ALLOW_MOCK_GITHUB=true`, `DATABASE_SSL=false`.
+- `backend/.env.cert` (ignorado por Git): `TEST_DB_HOST=127.0.0.1`, `TEST_DB_PORT=5433`, `TEST_DATABASE_URL`.
+- `prototype/.env.local` (ignorado por Git): `VITE_SERVICE_MODE=api`, `VITE_API_BASE_URL=http://localhost:3001/api/v1`.
+- **Parametrización dinámica en repositorio:**
+  - `backend/test/real-postgres-*.spec.ts`: Adaptados para tomar `process.env.TEST_DB_PORT || '5432'` dinámicamente, asegurando compatibilidad cruzada entre entornos con puerto 5432 y 5433.
+  - `scripts/e2e-mvp-h01-mi04.mjs`: Adaptado para tomar `process.env.TEST_DB_PORT || '5432'`.
+- **Modificaciones de scripts fuera de Git (Paquete de portabilidad):**
+  - `TraceFlow_Portabilidad_2026-11-26/restauracion/restaurar-base-datos.ps1`: Parametrizado con `-Port 5433`.
+  - `TraceFlow_Portabilidad_2026-11-26/restauracion/verificar-entorno.ps1`: Parametrizado con `-Port 5433`.
+
+### 21.4 Regresión Completa en la Nueva Estación
+- **PostgreSQL Real (`npm run test:real-postgres`):** `86 / 86` pruebas aprobadas en 5 suites sobre `traceflow_cert` (:5433).
+- **Backend Unitario (`npm test`):** `203 / 203` pruebas aprobadas en 15 suites.
+- **Frontend Linter (`oxlint`):** `0` errores y `0` advertencias en 77 archivos.
+- **Frontend Compilación (`tsc -b && vite build`):** Exit code 0 en 1.38s.
+- **Frontend Suites (`npm test`):** `9 / 9` suites aprobadas.
+- **Playwright E2E (`node scripts/e2e-mvp-h01-mi04.mjs`):** `11 / 11` flujos aprobados en vivo (`pageErrors=0`, `consoleErrors=0`, `server5xx=0`).
+
+### 21.5 Servicios Activos y Comandos de Inicio
+- **Backend Core NestJS:** Escuchando en `http://localhost:3001/api/v1` (`GET /health` responde `status: "ok"`, `latencyMs: 1`).
+  - Comando manual: `cd backend && npm run start:dev` (o `node dist/main.js`).
+- **Frontend React SPA:** Escuchando en `http://localhost:5173` en modo API (`VITE_SERVICE_MODE=api`).
+  - Comando manual: `cd prototype && npm run dev`.
+
+### 21.6 Estado Git y Próximo Incremento
+- **Rama:** `feat/mvp-integral-traceflow`
+- **Commit base:** `c76120aa9645dc0343da3a7d3d69257e23a0c59f`
+- **Siguiente incremento autorizado:** Inicio de `MVP-H02` (módulos UI de proyectos `CU-02`/`CU-03`, conformación de equipos, metodología, planificación e integración GitHub).
+
+---
+
+## 22. MVP-H02-A: Inicialización metodológica de proyectos — Directorio, ficha y registro inicial (2026-11-27)
+
+### 22.1 Alcance y Objetivos Ejecutados
+- **Diseño Técnico Formal:** Documento maestro elaborado en `docs/arquitectura/MIMCP_DISENO_TECNICO.md` definiendo el contrato declarativo de plantillas metodológicas (`MethodologyTemplateContract`), el catálogo inicial (Cascada Clásica, Scrum Ágil, Scrumban Híbrido, DevSecOps Continuo, SDD Guiado por Especificaciones), la segregación estricta de roles canónicos SCM (`PU-01..PU-09`) vs. roles de proyecto/metodológicos, el modelo snapshot inmutable (`traceflow.project_methodology_snapshot`) y la matriz de transición hacia el motor generativo de cronogramas.
+- **Refinamiento de Salud Backend:** Corrección de la etiqueta estática de motor en `HealthController` (`backend/src/modules/health/health.controller.ts`), reflejando verazmente `"engine": "PostgreSQL"` en lugar de `"PostgreSQL (Supabase)"`.
+- **Directorio General de Proyectos (`/projects`):** Conectado al backend real (`projectsApi.getProjects()`), eliminando dependencias de `localStorage`. Incluye barra de estado de conexión a PostgreSQL 17 (:5433), 4 tarjetas KPI (Total, Borrador, En Configuración, Activo), búsqueda y filtrado reactivo multifacético, y botón "+ Nuevo Proyecto" gobernado por SoD (exclusivo para `PU-09` con `canCreateProjects = true`).
+- **Ficha Integral de Proyecto (`/projects/:projectId`):** Conectada a la API real (`projectsApi.getProjectById()`), mostrando datos generales de la organización y cliente, badge semántico de estado, progreso de 4 pasos del asistente MIMCP, y estados vacíos legítimos informativos para equipo, estructura WBS y repositorio GitHub.
+- **Asistente de Registro Inicial Paso 1 (`/projects/new`):** Registro formal de nuevos proyectos en estado `BORRADOR` con selector de organización institucional (`organizationsApi.getOrganizations()`), validaciones inline cliente, manejo amigable de conflictos de unicidad (409 Conflict), control de acceso por SoD (403 Forbidden para usuarios sin `PU-09`), y emisión atómica del evento de auditoría `PRJ_CREATED_DRAFT` con hash SHA-256 inmutable.
+
+### 22.2 Certificación Funcional Integral (14/14 Escenarios Aprobados)
+Suite automatizada ejecutada mediante Playwright + consultas relacionales directas a PostgreSQL 17 (:5433) en `scripts/cert-mvp-h02-a.mjs`:
+- `PRJ-A01`: Acceso al directorio con `PU-09` (`jefeproyecto@exodo.pe`) con botón "Nuevo Proyecto" activo. ✅
+- `PRJ-A02`: Carga y renderizado de proyectos reales desde PostgreSQL (`PRJ-001`, `PRJ-002`, `PRJ-003`). ✅
+- `PRJ-A03`: Búsqueda reactiva por código/nombre y filtrado de estado. ✅
+- `PRJ-A04`: Consulta de ficha integral y estados vacíos legítimos de metodología y equipo. ✅
+- `PRJ-A05`: Acceso al asistente de nuevo proyecto Paso 1. ✅
+- `PRJ-A06`: Validaciones inline de obligatoriedad y formato de código/clave nemotécnica. ✅
+- `PRJ-A07`: Registro exitoso en PostgreSQL como `BORRADOR` (Paso 1 completado). ✅
+- `PRJ-A08`: Detección y rechazo de código/clave duplicada con alerta 409 Conflict. ✅
+- `PRJ-A09`: Recuperación de proyecto borrador en directorio y consulta detallada en ficha. ✅
+- `PRJ-A10`: Restricción de creación por Segregación de Funciones (SoD) con usuario `PU-01` (`usuario@exodo.pe`). ✅
+- `PRJ-A11`: Aislamiento multitenant y organización verificados en base de datos. ✅
+- `PRJ-A12`: Gobernanza de activación: imposibilidad de pasar a `ACTIVO` sin completar fases MIMCP. ✅
+- `PRJ-A13`: Registro inmutable de auditoría SHA-256 (`PRJ_CREATED_DRAFT`) en `traceflow.audit_log`. ✅
+- `PRJ-A14`: Preservación íntegra de proyectos preexistentes (3) y usuarios originales (20). ✅
+
+### 22.3 Evidencias Gráficas Capturadas (`docs/evidence/mvp-h02/h02-a/`)
+- `PRJ-A01_directorio_pu09.png`: Directorio con KPI cards, indicador de BD y botón "Nuevo Proyecto".
+- `PRJ-A02_proyectos_reales.png`: Tabla de proyectos poblada desde PostgreSQL físico.
+- `PRJ-A03_busqueda_filtrado.png`: Filtrado reactivo en tiempo real por identificador.
+- `PRJ-A04_ficha_proyecto.png`: Ficha integral con datos y estados vacíos legítimos de MIMCP.
+- `PRJ-A05_asistente_nuevo_proyecto.png`: Formulario Paso 1 del asistente de inicialización.
+- `PRJ-A06_validaciones_asistente.png`: Mensajes de validación inline ante omisión de campos.
+- `PRJ-A07_registro_borrador_exitoso.png`: Confirmación de proyecto persistido en estado BORRADOR.
+- `PRJ-A08_rechazo_duplicado.png`: Alerta de conflicto 409 por identificador duplicado.
+- `PRJ-A09_borrador_en_directorio_y_ficha.png`: Proyecto borrador recuperado en directorio y ficha con Paso 1 en verde.
+- `PRJ-A10_acceso_denegado_no_pu09.png`: Bloqueo por SoD ante intento de acceso con rol PU-01.
+
+### 22.4 Regresión Técnica Post-Implementación
+- **Backend Core NestJS (`backend/`):**
+  - `npm run lint`: ✅ Exit 0, 0 errores.
+  - `npm run build`: ✅ Exit 0, 0 errores.
+  - `npm test`: ✅ **15/15 suites aprobadas, 203/203 pruebas aprobadas**.
+  - `npm run test:real-postgres`: ✅ **5/5 suites aprobadas, 86/86 pruebas aprobadas** sobre PostgreSQL 17 real (:5433).
+- **Frontend React + Vite (`prototype/`):**
+  - `npm run build` (`tsc -b && vite build`): ✅ Exit 0, 0 errores TypeScript.
+  - `npm test`: ✅ **9/9 suites aprobadas**.
+- **Servicios en Ejecución:**
+  - Backend NestJS en `http://localhost:3001/api/v1` (`engine: PostgreSQL`, `database: connected`, `latencyMs: 1`).
+  - Frontend Vite SPA en `http://localhost:5173` (`VITE_SERVICE_MODE=api`).
+
+### 22.5 Dictamen y Punto de Continuidad
+- **Veredicto:** **APTO PARA H02-B1**.
+- **Siguiente hito autorizado:** Incremento **MVP-H02-B1** (Selección de plantillas metodológicas MIMCP, conformación de equipo y generación de estructura WBS/cronograma).
+- **Restricción estricta:** Detenerse obligatoriamente antes de iniciar H02-B1.
+
+---
+
+## 23. MVP-H02-B1.1: Contratos y Catálogo Metodológico MIMCP (2026-11-27)
+
+### 23.1 Alcance y Objetivos Ejecutados
+- **Instrucciones Permanentes del Agente (`AGENTS.md`):** Creado en la raíz del repositorio consolidando las reglas del entorno (PostgreSQL 17.12 en 127.0.0.1:5433, no usar puerto 5432 ni Supabase), Segregación de Funciones (SoD canónico PU-01..PU-09), directrices de base de datos sin DDL destructivo, rigor TypeScript estricto, procedimientos de verificación y protocolo de commits locales atómicos.
+- **Hoja de Ruta Consolidada:** Actualizada la Sección 8 de `docs/arquitectura/MIMCP_DISENO_TECNICO.md` detallando los criterios de aceptación y la división técnica de H02-B1 en cinco sub-incrementos modulares (B1.1 a B1.5) hasta el cierre de H02-E.
+- **Contratos Declarativos Fuertemente Tipados (`backend/src/modules/projects/mimcp/contracts/methodology-template.contract.ts`):** Definición canónica de interfaces para el catálogo metodológico:
+  - `MethodologyTemplateContract`: Identificador único, código, versión semántica, categoría (`AGILE`, `PREDICTIVE`, `HYBRID`, `CONTINUOUS`), modelo de planificación, estrategia de ramificación sugerida (`GITFLOW`, `TRUNK_BASED`, `GITHUB_FLOW`), fases ordenadas, roles metodológicos con mapeo a perfiles canónicos SCM, hitos con compuertas de calidad, entregables tipificados y reglas de línea base.
+  - `MethodologicalRoleSpec`: Desacoplamiento explícito entre roles operacionales del equipo de proyecto (ej. `SCRUM_MASTER`, `SECURITY_CHAMPION`, `SPECIFICATION_ARCHITECT`) y perfiles criptográficos SCM (`PU-01` a `PU-09`), con asignación de matrices RACI predeterminadas.
+  - `PhaseTemplateSpec`, `MilestoneTemplateSpec`, `DeliverableTemplateSpec`, `SuggestedEcsSpec`, `TemplateDefaultParameters`.
+- **Implementación de las Cinco Plantillas Versionadas:**
+  1. `CASCADA` (`tpl-waterfall-v1`): Modelo predictivo secuencial con 5 fases lineales (100% duración acumulada), hitos secuenciales (M1..M4), 7 entregables con compuertas de aprobación formal, estrategia GitFlow y 5 roles metodológicos.
+  2. `SCRUM` (`tpl-scrum-standard-v1`): Modelo iterativo ágil con 4 fases de ciclo de vida (Inception a Release), sprints parametrizables (1-4 semanas, def 2), 6 entregables ágiles, estrategia GitHub Flow y roles estándar (Scrum Master, Product Owner, Dev Team).
+  3. `SCRUMBAN` (`tpl-scrumban-enterprise-v1`): Modelo híbrido con cadencia de sprints + flujo continuo con límites WIP (1-10 por columna, def 3), estrategia Trunk-based con ramas cortas, y roles de Service Request Manager / Flow Manager.
+  4. `DEVSECOPS` (`tpl-devsecops-continuous-v1`): Modelo continuo de entrega rápida con 4 compuertas de seguridad automatizadas (SAST, DAST, SCA, Container Scan), branching Trunk-based estricto, ECS de infraestructura y roles Security Champion / Platform Engineer.
+  5. `SDD` (`tpl-sdd-v1`): Modelo dirigido por especificaciones formales con fases de Modelado Semántico, Validación Formal y Generación Certificada, compuerta obligatoria de consistencia formal y roles Specification Architect / Verification Engineer.
+- **Servicio de Catálogo Metodológico (`MethodologyCatalogService`):**
+  - Registro centralizado de plantillas con recuperación por ID, código y categoría.
+  - Mapeo bidireccional y preservación histórica con el enum `methodology_type` existente en `traceflow.project_methodology` (`CASCADA` <-> `CASCADA`, `SCRUM` <-> `SCRUM`, `KANBAN`/`HIBRIDA` <-> `SCRUMBAN`, `DEVSECOPS` -> `HIBRIDA`, `UPT_ACADEMICA` <-> `SDD`).
+  - Validación algorítmica de integridad estructural (sumatoria de duraciones = 100%, orden secuencial de fases, resolución de dependencias de entregables en hitos, ausencia de IDs duplicados).
+  - Exportado y registrado en `ProjectsModule`.
+- **Contratos en Frontend (`prototype/src/types/methodology.ts`):** Espejo completo de los tipos de catálogo, plantillas, fases, hitos, entregables y mapeo histórico para el consumo de la UI en incrementos posteriores.
+
+### 23.2 Pruebas Automatizadas y Verificación
+- **Suite Unitaria Específica (`backend/test/methodology-catalog.spec.ts`):**
+  - **52 / 52 pruebas aprobadas** verificando:
+    - Registro e integridad de las 5 plantillas.
+    - Consulta insensible a mayúsculas/minúsculas y filtrado por categoría.
+    - Mapeo histórico estricto bidireccional.
+    - Invariantes de fase: sumatoria exacta de 100% y orden secuencial 1..N en todas las plantillas.
+    - Resolución de dependencias: cada hito solo referencia entregables definidos en su fase o fases previas.
+    - Coherencia de roles metodológicos: cada rol cuenta con `suggestedScmProfile` válido (`PU-01..PU-09`) y `raciDefault`.
+    - Detección de fallos ante plantillas malformadas o duraciones inconsistentes.
+- **Regresión Backend Completa:**
+  - `npm run lint` (`tsc --noEmit`): ✅ Exit 0, 0 errores.
+  - `npm run build` (`tsc -p tsconfig.build.json`): ✅ Exit 0, 0 errores.
+  - `npm test` (`vitest run`): ✅ **16 / 16 suites aprobadas, 255 / 255 pruebas aprobadas** (incremento de 52 pruebas unitarias sin regresión sobre las 203 previas).
+
+### 23.3 Dictamen y Punto de Continuidad
+- **Veredicto:** **APTO PARA B1.2**.
+- **Siguiente sub-incremento autorizado:** **H02-B1.2: Motor de generación** (`ProjectPlanGeneratorService`, derivación de fases a fechas concretas de calendario, cálculo de sprints, cronograma WBS e instancias de entregables a partir de fecha de inicio).
+- **Restricción estricta:** Detenerse inmediatamente tras el commit local de H02-B1.1, sin iniciar B1.2.
+
+---
+
+## 24. MVP-H02-B1.2: Motor de Generación Metodológica (2026-11-27)
+
+### 24.1 Alcance y Objetivos Ejecutados
+- **Motor Puro y Determinista (`ProjectPlanGeneratorService`):**
+  - Implementado en `backend/src/modules/projects/mimcp/generator/project-plan-generator.service.ts` como un servicio puro, sin efectos secundarios, sin dependencias de base de datos ni llamadas de red.
+  - Exportado en `mimcp/index.ts` y registrado en `ProjectsModule`.
+- **Aritmética de Fechas UTC Pura (`UtcDateMath`):**
+  - Parser estricto `YYYY-MM-DD` insensible a husos horarios, soporte bisiesto (e.g. 29 de febrero de 2028), validación de fechas imposibles y cálculo exacto de adición y diferencia de días.
+- **Diferenciación de los Cinco Modelos de Planificación:**
+  1. **Cascada (`SEQUENTIAL_PHASES`):** Fases lineales contiguas con suma exacta de duración ($100\%$), dependencias secuenciales ($N \rightarrow N-1$), compuertas formales de hitos y estrategia `GIT_FLOW`.
+  2. **Scrum (`TIMEBOXED_SPRINTS`):** Sprints de duración fija consistente ($14$ días), distribución en fases (Inception, Desarrollo, Hardening/Release), encadenamiento de sprints y estrategia `GITHUB_FLOW`.
+  3. **Scrumban (`HYBRID_GATES`):** Flujo continuo con límite WIP total ($WIP = \text{wipLimitPerDev} \times \text{teamSize}$), cadencias de revisión y reposición cada $14$ días, compuertas formales y ramas cortas.
+  4. **DevSecOps (`CONTINUOUS_FLOW`):** Fase inicial secuencial de setup + Fases concurrentes (`isConcurrent: true`) de Entrega Continua y Gobernanza que corren simultáneamente hasta el fin del proyecto, con compuertas automáticas (SAST, SCA, SBOM) y estrategia `TRUNK_BASED`.
+  5. **SDD (`SPEC_CYCLE`):** Ciclo guiado por especificaciones con compuerta formal estricta de verificación (`M-SPEC-VERIFIED`), trazabilidad a axiomas y estrategia `SPEC_BRANCH`.
+- **Estructura WBS Jerárquica:**
+  - Nivel 1: Proyecto (`WBS-1`).
+  - Nivel 2: Fases (`WBS-1.1`, `WBS-1.2`, ...).
+  - Nivel 3: Entregables (`WBS-1.1.1`) e Hitos de control (`WBS-1.1.M1`).
+- **Instancias de Entregables, RACI y ECS Candidatos:**
+  - Asignación de matriz RACI completa por entregable (Accountable, Responsible, Consulted, Informed) según la naturaleza técnica y perfiles SCM sugeridos.
+  - Generación de ECS candidatos deduplicados con estado inicial `PROPOSED`.
+- **Hash Determinista:**
+  - Cálculo SHA-256 sobre la firma canónica del plan, garantizando idempotencia matemática e identificadores estables sin colisiones.
+- **Evidencias JSON Generadas (`docs/evidence/mvp-h02/h02-b1/`):**
+  - `waterfall.generated.json` (37.3 KB)
+  - `scrum.generated.json` (27.0 KB)
+  - `scrumban.generated.json` (28.0 KB)
+  - `devsecops.generated.json` (25.9 KB)
+  - `sdd.generated.json` (25.0 KB)
+
+### 24.2 Pruebas Automatizadas y Verificación
+- **Suite Unitaria Específica (`backend/test/project-plan-generator.spec.ts`):**
+  - **28 / 28 pruebas aprobadas** verificando UtcDateMath, validación de parámetros, los 5 modelos de planificación, concurrencia en DevSecOps, determinismo de hash, ausencia de duplicados, casos límite de calendario (1 día, año bisiesto, 365 días) y persistencia física de los 5 archivos JSON de evidencia.
+- **Regresión Backend Completa:**
+  - `npm run lint` (`tsc --noEmit`): ✅ Exit 0, 0 errores.
+  - `npm run build` (`tsc -p tsconfig.build.json`): ✅ Exit 0, 0 errores.
+  - `npm test` (`vitest run`): ✅ **17 / 17 suites aprobadas, 283 / 283 pruebas aprobadas** (incremento de 28 pruebas unitarias sin regresión).
+- **Compilación Frontend Prototype:**
+  - `npm run build` (`tsc -b && vite build`): ✅ Exit 0, 0 errores.
+
+### 24.3 Dictamen y Punto de Continuidad
+- **Veredicto:** **APTO PARA B1.3**.
+- **Siguiente sub-incremento autorizado:** **H02-B1.3: Persistencia y migraciones** (Migración incremental `202611270001_mimcp_template_engine.sql` para tablas `traceflow.methodology_template` y `traceflow.project_methodology_snapshot`, sin tocar las 12 migraciones históricas).
+- **Restricción estricta:** Detenerse inmediatamente tras el commit local de H02-B1.2, sin iniciar B1.3.
+
+---
+
+## 25. MVP-H02-B1.3: Persistencia y Migraciones MIMCP en PostgreSQL 17 (2026-11-27)
+
+### 25.1 Alcance y Objetivos Ejecutados
+- **Migración Incremental e Inmutabilidad Histórica:**
+  - Diseñada y creada la migración `supabase/migrations/202611270001_mimcp_template_engine.sql` y su rollback `202611270001_mimcp_template_engine_rollback.sql`.
+  - Las 12 migraciones históricas (`202611250001..202611260009`) se conservaron 100% inalteradas.
+  - La base de datos persistente `traceflow_mvp_dev` permanece intacta sin modificaciones anticipadas.
+- **Tablas Relacionales Implementadas:**
+  1. `traceflow.methodology_template`: Catálogo persistido de plantillas versionadas con clave primaria `id`, clave única `(code, version)`, `content_hash` (SHA-256), tipos enum/check para categoría y modelo de planificación, y especificaciones completas en JSONB (`roles_spec`, `phases_spec`, `suggested_ecs`, `baseline_rules`, etc.).
+  2. `traceflow.project_methodology_snapshot`: Almacenamiento append-only de instantáneas metodológicas por proyecto, con `snapshot_version` incremental, `deterministic_hash`, payload JSONB íntegro de fases, entregables, hitos, roles y WBS, autor y marca `is_current`.
+  3. Extensión de `traceflow.project_methodology`: Vinculación de `active_template_id` y `current_snapshot_id` con claves foráneas e índices.
+- **Triggers y Reglas de Integridad en PostgreSQL:**
+  - `trg_prevent_template_divergence`: Rechaza cualquier mutación de `content_hash` en plantillas existentes con la misma versión semántica (`[MIMCP_INTEGRITY_ERROR]`).
+  - `trg_project_methodology_snapshot_immutability`: Bloquea estrictamente `DELETE` y cualquier `UPDATE` que altere los datos del snapshot (solo autoriza la desactivación de `is_current = TRUE -> FALSE` al publicar una nueva versión).
+  - Mínimo privilegio de `traceflow_app`: Dispone de `SELECT`, `INSERT`, `UPDATE` y carece de permisos `DELETE` sobre ambas tablas.
+- **Repositorio de Persistencia (`MethodologyPersistenceRepository`):**
+  - Implementado en `backend/src/modules/projects/mimcp/persistence/methodology-persistence.repository.ts`.
+  - Exportado en `mimcp/index.ts` y registrado en `ProjectsModule`.
+  - Sembrado idempotente con validación estricta de divergencias: `seedTemplates()`.
+  - Persistencia transaccional de snapshots con serialización pesimista (`FOR UPDATE`) a nivel de proyecto: `saveProjectPlanSnapshot()`.
+  - Emisión atómica de auditoría criptográfica `MIMCP_SNAPSHOT_CREATED` en `traceflow.audit_log`.
+
+### 25.2 Certificación Física en PostgreSQL 17 Real (`traceflow_cert` :5433)
+Suite integral automatizada ejecutada en `backend/test/real-postgres-mimcp-persistence.spec.ts`:
+- **21 / 21 pruebas físicas aprobadas** certificando:
+  - Aplicación de migración, columnas, restricciones UNIQUE y grants.
+  - Ciclo completo de rollback controlado (DDL) y reaplicación limpia sin errores.
+  - Sembrado de las 5 plantillas prioritarias (`inserted: 5`) e idempotencia estricta en segunda ejecución (`inserted: 0, skipped: 5`).
+  - Rechazo inmediato de divergencia si se intenta mutar el contenido de una versión existente con el mismo código.
+  - Convivencia independiente entre versiones semánticas distintas (`v1.0.0` y `v1.1.0`).
+  - Guardado transaccional de snapshot v1 para `PRJ-001`, vinculación en `project_methodology` y emisión de `curr_log_hash` en `audit_log`.
+  - Incremento automático a `snapshot_version = 2` para `PRJ-001`, retirando vigencia a v1 y preservando el historial ordenado.
+  - Inmutabilidad: bloqueo de `UPDATE` de datos de snapshot y bloqueo de `DELETE` tanto por privilegios (`traceflow_app`) como por trigger (`adminPool`).
+  - Ausencia de duplicados concurrentes: dos solicitudes simultáneas (`Promise.all`) sobre el mismo proyecto se serializan ordenadamente produciendo versiones consecutivas ($v3$ y $v4$) con exactamente un snapshot activo.
+  - Rollback transaccional íntegro ante fallos simulados sin filas huérfanas.
+
+### 25.3 Regresión Técnica Completa Post-Implementación
+- **PostgreSQL Real (`npm run test:real-postgres`):** ✅ **6 / 6 suites aprobadas, 107 / 107 pruebas físicas aprobadas** (incremento de 21 pruebas físicas sobre PostgreSQL 17 real :5433).
+- **Backend Unitario (`npm test`):** ✅ **18 / 18 suites aprobadas, 304 / 304 pruebas aprobadas** (incremento neto de 21 pruebas sin regresión sobre las 283 previas).
+- **Frontend Compilación (`tsc -b && vite build`):** ✅ Exit 0, 0 errores.
+
+### 25.4 Dictamen y Punto de Continuidad
+- **Veredicto:** **APTO PARA B1.4**.
+- **Siguiente sub-incremento autorizado:** **H02-B1.4: Endpoints y seguridad** (Endpoints `GET /methodologies`, `POST /projects/:id/methodology/preview`, `PUT /projects/:id/methodology` con guardas SoD `PU-09`).
+- **Restricción estricta:** Detenerse inmediatamente tras el commit local de H02-B1.3, sin iniciar B1.4.
+
+---
+
+## 26. MVP-H02-B1.4: Endpoints y Seguridad MIMCP en PostgreSQL 17 (2026-11-27)
+
+### 26.1 Alcance y Objetivos Ejecutados
+- **Endpoints REST Implementados:**
+  1. `GET /api/v1/methodologies`: Listado del catálogo de plantillas metodológicas con soporte de filtrado por categoría (`category`) y estado (`activeOnly`). Convivencia transparente entre persistencia física y catálogo inmutable.
+  2. `GET /api/v1/methodologies/:idOrCode`: Consulta y recuperación individual de plantilla por ID canónico (`id`) o código nemotécnico (`code`), con soporte de parámetro de versión semántica (`version`) y manejo estricto de `404 NotFoundException`.
+  3. `POST /api/v1/projects/:id/methodology/preview`: Previsualización pura y determinista del plan metodológico completo (fases, ciclos, hitos, entregables, RACI, ECS sugeridos, WBS y gobernanza SCM) con **0 escrituras en base de datos certificadas**.
+  4. `PUT /api/v1/projects/:id/methodology`: Configuración y aplicación metodológica transaccional con generación de instantáneas versionadas (`traceflow.project_methodology_snapshot`), actualización de `project_setup.methodology_completed = true` y emisión de auditoría inmutable SHA-256 (`MIMCP_SNAPSHOT_CREATED` y `PROJECT_METHODOLOGY_CONFIGURED`). Preserva 100% de compatibilidad con llamadas históricas de H03.
+  5. `GET /api/v1/projects/:id/methodology`: Consulta del estado metodológico activo del proyecto y su snapshot actual (`is_current = true`).
+  6. `GET /api/v1/projects/:id/methodology/history`: Recuperación cronológica descendente de la totalidad de snapshots históricos del proyecto.
+  7. `GET /api/v1/projects/:id/methodology/snapshots/:version`: Consulta individual de un snapshot histórico inmutable por número de versión.
+- **Idempotencia Estricta de Aplicación:**
+  - Si un usuario reenvía una solicitud con parámetros idénticos (mismo `deterministicHash` y `templateId` que el snapshot activo actual), el sistema responde inmediatamente con `wasIdempotent: true`, retornando el snapshot vigente y **sin insertar filas redundantes ni incrementar la versión** en PostgreSQL.
+- **Inmutabilidad Estricta de Contenido (Migración 202611270002):**
+  - Implementada la migración `202611270002_mimcp_template_content_immutability.sql` y su rollback `202611270002_mimcp_template_content_immutability_rollback.sql`.
+  - Trigger `trg_prevent_template_divergence` bloquea en PostgreSQL cualquier `UPDATE` sobre columnas de especificación (`code`, `version`, `name`, `category`, `planning_model`, `description`, `roles_spec`, `phases_spec`, `suggested_directory_structure`, `suggested_ecs`, `baseline_rules`, `content_hash`) y bloquea de raíz operaciones `DELETE` sobre `traceflow.methodology_template`. Solo autoriza soft-toggles de `is_active` y actualización de `updated_at`.
+- **Seguridad RBAC, SoD y Aislamiento Multitenant:**
+  - Exclusividad `PU-09`: Operaciones de configuración e inicialización reservadas para usuarios operando con rol canónico `PU-09` (Jefe de Proyecto).
+  - Verificación efectiva `can_create_projects = true`: Se comprueba en tiempo real contra la base de datos relacional; usuarios con autorización revocada son rechazados categóricamente con `403 Forbidden`.
+  - Pertenencia institucional (`organization_id`): Aislamiento multitenant riguroso; un `PU-09` de Organización B intentando configurar o previsualizar un proyecto de Organización A es rechazado con `403 Forbidden`.
+  - Roles no autorizados (como `PU-01` / Stakeholder) son bloqueados con `403 Forbidden`.
+- **Preservación de Gobernanza SCM:**
+  - El estado del proyecto se mantiene estrictamente en `BORRADOR` o `CONFIGURACION`, sin auto-activación prematura a `ACTIVO`.
+  - Los entregables propuestos residen en el snapshot inmutable; no se aprueban automáticamente ni mutan el inventario oficial.
+
+### 26.2 Certificación Física en PostgreSQL 17 Real (`traceflow_cert` :5433)
+Suite integral automatizada ejecutada en `backend/test/real-postgres-mimcp-endpoints.spec.ts`:
+- **24 / 24 pruebas físicas aprobadas** certificando:
+  - Listado y filtrado de plantillas por categoría (`AGILE`, `HIBRIDA`) y detalle por ID/código.
+  - Previsualización determinista con hash SHA-256 canónico y verificación directa en BD de 0 escrituras.
+  - Aplicación transaccional: snapshot versión 1 creado, vinculado a `project_methodology` y auditado.
+  - Idempotencia estricta: reenvío idéntico devuelve `wasIdempotent: true` y conteo de snapshots permanece en 1.
+  - Segunda versión: modificación de duración de sprint genera versión 2 y desactiva versión 1 (`is_current = false`).
+  - Consulta de historial (v2, v1) y recuperación individual por versión específica.
+  - Bloqueo 403 Forbidden a `PU-01` (Stakeholder).
+  - Bloqueo 403 Forbidden a `PU-09` con `can_create_projects = false`.
+  - Bloqueo 403 Forbidden a `PU-09` de otra organización (multitenant).
+  - Bloqueo 404 NotFoundException ante proyectos o plantillas inexistentes.
+  - Inmutabilidad PostgreSQL: trigger aborta `UPDATE` de contenido y aborta `DELETE` en `methodology_template`.
+  - Preservación de gobernanza: proyecto permanece en `BORRADOR` y 0 entregables auto-aprobados.
+
+### 26.3 Regresión Técnica Completa Post-Implementación
+- **PostgreSQL Real (`npm run test:real-postgres`):** ✅ **7 / 7 suites aprobadas, 131 / 131 pruebas físicas aprobadas** en PostgreSQL 17 (:5433).
+- **Backend Unitario (`npm test`):** ✅ **19 / 19 suites aprobadas, 328 / 328 pruebas aprobadas** (incremento neto de 24 pruebas sin regresión sobre las 304 previas).
+- **Lint Backend (`npm run lint`):** ✅ Exit 0, 0 errores.
+- **Compilación Backend (`npm run build`):** ✅ Exit 0, 0 errores.
+- **Compilación Frontend Prototype (`tsc -b && vite build`):** ✅ Exit 0, 0 errores.
+
+### 26.4 Dictamen y Punto de Continuidad
+- **Veredicto:** **APTO PARA B1.5**.
+- **Siguiente sub-incremento autorizado:** **H02-B1.5: Certificación integral** (Verificación global de cierre del paquete backend MIMCP B1, matriz de trazabilidad y preparación para H02-B2).
+- **Restricción estricta:** Detenerse inmediatamente tras el commit local de H02-B1.4, sin iniciar B1.5.
+
+---
+
+## 27. MVP-H02-B1.5 — Cierre y migración controlada a desarrollo (2026-11-27)
+
+### Respaldo y recuperación
+
+- PostgreSQL 17.12 local, 127.0.0.1:5433, base traceflow_mvp_dev. Antes de aplicar, se comprobó la ausencia de las tablas y columnas MIMCP y del registro de migraciones. El estado se determinó mediante el catálogo de PostgreSQL.
+- Archivo privado fuera del repositorio: C:\Users\Admin\Desktop\Proyectos\TraceFlowSCM\backup-r4c-20261127105038840-2f45fa\traceflow_mvp_dev.dump (217077 bytes).
+- SHA-256: df3db7ba4424048cd5bc4b19a28a3d7c71b0973f3f7fc8e463ad3a61e9fb7fe5. La tabla de contenidos fue válida. Una restauración de ensayo en una base temporal local reprodujo el inventario y las huellas de 34 tablas, las ACL y las secuencias. Se eliminó únicamente esa base temporal. verificacion.json conserva el inventario y el dictamen del respaldo.
+- En caso de recuperación, comprobar primero el hash y restaurar en una base nueva de PostgreSQL 17 local. Comparar filas, auditoría y permisos con verificacion.json antes de decidir cualquier sustitución de la base original. La receta de abajo no escribe sobre traceflow_mvp_dev ni usa rollback forzado.
+
+~~~powershell
+$archive = 'C:\Users\Admin\Desktop\Proyectos\TraceFlowSCM\backup-r4c-20261127105038840-2f45fa\traceflow_mvp_dev.dump'
+if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne 'df3db7ba4424048cd5bc4b19a28a3d7c71b0973f3f7fc8e463ad3a61e9fb7fe5') {
+    throw 'Respaldo incorrecto'
+}
+$pgBin = 'C:\Program Files\PostgreSQL\17\bin'
+$recoveryDb = 'traceflow_recovery_r4c_' + [Guid]::NewGuid().ToString('N').Substring(0,12)
+$pgArgs = @('-h','127.0.0.1','-p','5433','-U','postgres','-W')
+$env:PGHOSTADDR = '127.0.0.1'
+$env:PGSSLMODE = 'disable'
+$guard = @'
+DO $$ BEGIN
+  IF inet_server_addr() <> inet '127.0.0.1' OR inet_server_port() <> 5433
+     OR current_database() <> 'postgres' OR current_setting('server_version_num')::integer / 10000 <> 17
+  THEN RAISE EXCEPTION 'Destino no autorizado'; END IF;
+END $$;
+'@
+& (Join-Path $pgBin 'psql.exe') -X @pgArgs -d postgres -v ON_ERROR_STOP=1 -c $guard -c "CREATE DATABASE $recoveryDb TEMPLATE template0"
+if ($LASTEXITCODE) { throw 'No se creó la base de recuperación' }
+& (Join-Path $pgBin 'pg_restore.exe') @pgArgs -d $recoveryDb --single-transaction --exit-on-error $archive
+if ($LASTEXITCODE) { throw 'Restauración fallida' }
+~~~
+
+### Evidencia consolidada
+
+- MIMCP 23/23. MIMCP-03 demuestra separación entre asignación al equipo y autorización de cuenta. MIMCP-17 demuestra 403 DA-06 con membresía suspendida o acceso interorganizacional.
+- Resultados aprobados: backend no físico 299/299, PostgreSQL 160/160, HTTP posterior 31/31, frontend 9/9 suites y 97 escenarios. Lint, build y ciclo DDL aprobados. Se reutilizó esta evidencia.
+
+### Aplicación y verificación
+
+- Se confirmaron en una sola transacción las migraciones 202611270001, 202611270002 y 202611270003. Catálogo activo: CASCADA, DEVSECOPS, SCRUM, SCRUMBAN y SDD. El rol traceflow_app insertó 5, y la repetición preservó 5 sin insertar. Se verificaron dos FK nuevas y cuatro triggers. El rol aplicativo tiene SELECT, INSERT y UPDATE en las nuevas tablas, con DELETE y TRUNCATE denegados.
+- Se compararon huellas de las 34 tablas previas, ACL y secuencias antes y después del DDL. Usuarios 20→20, proyectos 5→5, RFC 0→0, ECS 6→6 y versiones de ECS 0→0. Snapshots y punteros asignados a proyectos históricos: 0.
+- Una instancia temporal de NestJS en loopback, con el trabajador de GitHub deshabilitado para la verificación, confirmó conexión PostgreSQL como traceflow_app. Health, login demo, perfil, catálogo persistido, detalle y logout respondieron 200. La consulta anónima y la sesión cerrada devolvieron 401. El backend temporal se cerró.
+- Después del smoke HTTP, auditoría 155→157 por AUTH_LOGIN_SUCCESS y AUTH_LOGOUT. Los 155 eventos originales permanecieron intactos y la cadena no tiene rupturas. Una sesión nueva quedó revocada. Las demás tablas históricas y los permisos conservaron sus huellas.
+- Advertencia operativa: no se observó un backend de desarrollo activo en 3001 ni respuesta del frontend en 5173. La validación HTTP corresponde a la instancia temporal y la de frontend a la evidencia de suites y build aprobados.
+
+**Dictamen: APTO PARA H02-B2.** El siguiente incremento requiere una instrucción explícita.
+
+## 28. SEC-02 — Rotación local de credenciales (2026-12-01)
+
+- En PostgreSQL 17.12 local se rotaron las nueve credenciales DEMO-01 y el rol `traceflow_app`. Se revocaron 41 sesiones. El respaldo previo, su huella y la validación CERT se registraron en [CURRENT_STATE.md](../../../CURRENT_STATE.md#sec-02--rotación-de-credenciales-en-modo-cert-2026-12-01).
+- El arnés H02-A lee las credenciales individuales de PU-01 y PU-09 desde el archivo externo señalado por `TRACEFLOW_DEMO_CREDENTIALS_FILE` o sus variables `DEMO_PU01_PASSWORD` y `DEMO_PU09_PASSWORD`. `node scripts/cert-mvp-h02-a.mjs --check-config` comprueba la configuración desde la raíz del repositorio.
+- La configuración de CERT contiene el destino `127.0.0.1:5433/traceflow_cert`. El runner genera el rol y la contraseña efímeros durante la ejecución.
+
+
+
+

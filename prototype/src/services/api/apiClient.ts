@@ -105,16 +105,66 @@ export const authApi = {
   },
 };
 
+export interface CreateProjectPayload {
+  code: string;
+  projectKey: string;
+  name: string;
+  clientName: string;
+  organizationId: string;
+  description?: string;
+}
+
+export interface ProjectRecord {
+  id: string;
+  code: string;
+  project_key: string;
+  name: string;
+  description?: string | null;
+  client_name: string;
+  organization_id: string;
+  organization_name?: string;
+  organization_code?: string;
+  status: 'BORRADOR' | 'EN_CONFIGURACION' | 'ACTIVO' | 'SUSPENDIDO' | 'CERRADO';
+  created_by?: string;
+  creator_name?: string;
+  created_at: string;
+  updated_at?: string;
+  methodology_type?: string | null;
+  setup_status?: 'INCOMPLETE' | 'COMPLETED';
+  setup_completed?: boolean;
+}
+
 export const projectsApi = {
-  getProjects: async () => {
-    return request<{ total: number; data: any[] }>('/projects', {
+  getProjects: async (organizationId?: string) => {
+    const query = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : '';
+    return request<{ total: number; data: ProjectRecord[] }>(`/projects${query}`, {
       method: 'GET',
     });
   },
 
   getProjectById: async (id: string) => {
-    return request<{ data: any }>(`/projects/${encodeURIComponent(id)}`, {
+    return request<{ data: ProjectRecord }>(`/projects/${encodeURIComponent(id)}`, {
       method: 'GET',
+    });
+  },
+
+  createProject: async (dto: CreateProjectPayload) => {
+    return request<{ message: string; data: ProjectRecord }>('/projects', {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    });
+  },
+
+  getProjectSetup: async (id: string) => {
+    return request<{ data: any }>(`/projects/${encodeURIComponent(id)}/setup`, {
+      method: 'GET',
+    });
+  },
+
+  saveDraftProgress: async (id: string, step: number, data?: any) => {
+    return request<{ message: string; data: any }>(`/projects/${encodeURIComponent(id)}/setup/progress`, {
+      method: 'PATCH',
+      body: JSON.stringify({ currentStep: step, draftData: data }),
     });
   },
 };

@@ -1,0 +1,999 @@
+/**
+ * ============================================================================
+ * TRACEFLOW SCM — CERTIFICACIÓN INTEGRAL E2E HTTP EN POSTGRESQL 17 REAL (H02-B1.5)
+ * Archivo: backend/test/real-postgres-mimcp-http.e2e-spec.ts
+ * Base de datos exclusiva: traceflow_cert (127.0.0.1:5433)
+ *
+ * Cobertura de Certificación Integral B1.5:
+ *  1. Autenticación real HTTP con cookies HttpOnly opacas (Argon2id, ADR-006).
+ *  2. Certificación completa de los 7 endpoints REST MIMCP vía supertest:
+ *     - GET  /api/v1/methodologies (catálogo completo y filtros de categoría).
+ *     - GET  /api/v1/methodologies/:idOrCode (resolución por ID, código y 404).
+ *     - POST /api/v1/projects/:id/methodology/preview (determinismo y 0 escrituras).
+ *     - PUT  /api/v1/projects/:id/methodology (aplicación, snapshots y versionado).
+ *     - GET  /api/v1/projects/:id/methodology (consulta activa con snapshot).
+ *     - GET  /api/v1/projects/:id/methodology/history (historial ordenado de versiones).
+ *     - GET  /api/v1/projects/:id/methodology/snapshots/:version (recuperación por versión y 404).
+ *  3. Idempotencia concurrente segura: Promise.all simultáneo no duplica versiones ni snapshots.
+ *  4. Inmutabilidad y separación estricta: propuestas de snapshot no auto-activan proyectos
+ *     (status permanece BORRADOR) ni auto-aprueban entregables.
+ *  5. Matriz de Seguridad, RBAC, SoD y Multitenant:
+ *     - 401 Unauthorized sin credenciales/sesión.
+ *     - 403 Forbidden para rol no autorizado PU-01 (Stakeholder).
+ *     - 403 Forbidden para PU-09 con can_create_projects = false.
+ *     - 403 Forbidden para PU-09 de organización ajena (aislamiento multitenant).
+ *  6. Plantilla o proyecto inexistente (404) y sustitución versionada entre plantillas válidas.
+ * ============================================================================
+ */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import pg from 'pg';
+import fs from 'node:fs';
+import path from 'node:path';
+import request from 'supertest';
+import cookieParser from 'cookie-parser';
+import { hash } from '@node-rs/argon2';
+import { ArgumentsHost, HttpException, INestApplication, ValidationPipe } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+
+import { resetAndMigrateRealPostgres } from './helpers/real-db-helper.js';
+import { AppModule } from '../src/app.module.js';
+import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter.js';
+import { MethodologyCatalogService } from '../src/modules/projects/mimcp/catalog/methodology-catalog.service.js';
+import { MethodologyPersistenceRepository } from '../src/modules/projects/mimcp/persistence/methodology-persistence.repository.js';
+import { DatabaseService } from '../src/database/database.service.js';
+
+class SanitizedHttpExceptionFilter extends HttpExceptionFilter {
+  override catch(exception: unknown, host: ArgumentsHost) {
+    if (exception instanceof Error && (!(exception instanceof HttpException) || exception.getStatus() >= 500)) {
+      const code = (exception as { code?: unknown }).code;
+      const sqlState = typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? code : undefined;
+      const frames = [...(exception.stack ?? '').matchAll(/[/\\]([\w.-]+\.ts:\d+:\d+)\)?$/gm)]
+        .slice(0, 4)
+        .map((frame) => frame[1]);
+      const name = exception instanceof TypeError ? 'TypeError' : exception instanceof RangeError ? 'RangeError' : 'Error';
+      console.error('[HTTP CERT 500]', { name, sqlState, frames });
+    }
+    super.catch(exception, host);
+  }
+}
+
+describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
+  'TraceFlow SCM — MIMCP Certificación Integral HTTP en PostgreSQL 17 Real (H02-B1.5)',
+  { timeout: 90000 },
+  () => {
+    let app: INestApplication;
+    let adminPool: pg.Pool;
+    let appPool: pg.Pool;
+
+    // Tokens y cookies de sesión para diferentes perfiles
+    let pu09AuthCookie: string;
+    let pu09RevokedCookie: string;
+    let pu09ForeignCookie: string;
+    let pu01StakeholderCookie: string;
+
+    // Identificadores fijos de prueba
+    const orgExodoId = 'c0000001-0000-0000-0000-000000000001';
+    const orgIncaId = 'c0000002-0000-0000-0000-000000000002';
+    const testProjectId = 'b1000001-0000-0000-0000-000000000099';
+    const testProjectCode = 'PRJ-MIMCP-99';
+    const concurrentProjectId = 'b1000001-0000-0000-0000-000000000098';
+
+    const userPu09Authorized = {
+      id: 'a0000001-0000-0000-0000-000000000006',
+      code: 'USR-006',
+      username: 'jefeproyecto',
+      fullName: 'Jefe de Proyecto Autorizado',
+      email: 'jefeproyecto@exodo.pe',
+      roleId: 9, // PU-09
+      canCreateProjects: true,
+    };
+
+    const userPu09Revoked = {
+      id: 'a0000001-0000-0000-0000-000000000010',
+      code: 'USR-010',
+      username: 'jeferevocado',
+      fullName: 'Jefe de Proyecto Revocado',
+      email: 'jeferevocado@exodo.pe',
+      roleId: 9, // PU-09
+      canCreateProjects: true, // Se revoca después de iniciar sesión.
+    };
+
+    const userPu09ForeignOrg = {
+      id: 'a0000001-0000-0000-0000-000000000099',
+      code: 'USR-099',
+      username: 'jefeinca',
+      fullName: 'Jefe de Proyecto Inca',
+      email: 'jefe@inca.pe',
+      roleId: 9, // PU-09
+      canCreateProjects: true,
+    };
+
+    const userPu01Stakeholder = {
+      id: 'a0000001-0000-0000-0000-000000000004',
+      code: 'USR-004',
+      username: 'rloyola',
+      fullName: 'Renzo Loyola Stakeholder',
+      email: 'rloyola@exodo.pe',
+      roleId: 1, // PU-01
+      canCreateProjects: false,
+    };
+
+    const testPassword = 'TraceFlow2026!';
+
+    beforeAll(async () => {
+      // 1. Recrear y migrar traceflow_cert en PostgreSQL 17 (:5433) hasta MVP-H02-B1
+      const setup = await resetAndMigrateRealPostgres({
+        targetMigration: 'MVP-H02-B1',
+      });
+
+      adminPool = setup.adminPool;
+      appPool = setup.appPool;
+
+      // 2. Sembrar el catálogo de plantillas declarativas en la base física
+      const dbService = new DatabaseService('postgres');
+      (dbService as any).pool = appPool;
+      (dbService as any).isConnected = true;
+      const catalogService = new MethodologyCatalogService();
+      const persistenceRepo = new MethodologyPersistenceRepository(dbService);
+      await persistenceRepo.seedTemplates(catalogService.getAllTemplates());
+
+      // 3. Generar hash seguro Argon2id para los usuarios de prueba
+      const pwdHash = await hash(testPassword, {
+        memoryCost: 65536,
+        timeCost: 3,
+        outputLen: 32,
+        parallelism: 4,
+      });
+
+      // 4. Configurar organizaciones y usuarios en PostgreSQL 17
+      await adminPool.query(`
+        INSERT INTO traceflow.organization (id, code, name, slug, status, created_at, updated_at)
+        VALUES ('${orgIncaId}', 'ORG-INCA', 'INCA TECNOLOGÍAS S.A.C.', 'inca-tech', 'ACTIVE', NOW(), NOW())
+        ON CONFLICT (id) DO NOTHING;
+      `);
+
+      // Insertar/actualizar usuarios con consultas parametrizadas
+      for (const u of [userPu09Authorized, userPu09Revoked, userPu09ForeignOrg, userPu01Stakeholder]) {
+        await adminPool.query(
+          `INSERT INTO traceflow.app_user (
+             id, code, username, email, password_hash, full_name, status, can_create_projects, created_at, updated_at
+           ) VALUES ($1, $2, $3, $4, $5, $6, 'ACTIVE', $7, NOW(), NOW())
+           ON CONFLICT (id) DO UPDATE SET
+             password_hash = EXCLUDED.password_hash,
+             can_create_projects = EXCLUDED.can_create_projects,
+             status = EXCLUDED.status;`,
+          [u.id, u.code, u.username, u.email, pwdHash, u.fullName, u.canCreateProjects]
+        );
+      }
+
+      // Membresías de organización
+      await adminPool.query(`
+        INSERT INTO traceflow.organization_member (id, organization_id, user_id, role_in_org, status)
+        VALUES
+          (gen_random_uuid(), '${orgExodoId}', '${userPu09Authorized.id}', 'MEMBER', 'ACTIVE'),
+          (gen_random_uuid(), '${orgExodoId}', '${userPu09Revoked.id}', 'MEMBER', 'ACTIVE'),
+          (gen_random_uuid(), '${orgIncaId}', '${userPu09ForeignOrg.id}', 'MEMBER', 'ACTIVE'),
+          (gen_random_uuid(), '${orgExodoId}', '${userPu01Stakeholder.id}', 'MEMBER', 'ACTIVE')
+        ON CONFLICT (organization_id, user_id) DO UPDATE SET status = 'ACTIVE';
+      `);
+
+      // Asignación de roles canónicos
+      await adminPool.query(`
+        INSERT INTO traceflow.user_role_assignment (user_id, role_id, is_primary)
+        VALUES
+          ('${userPu09Authorized.id}', 9, TRUE),
+          ('${userPu09Revoked.id}', 9, TRUE),
+          ('${userPu09ForeignOrg.id}', 9, TRUE),
+          ('${userPu01Stakeholder.id}', 1, TRUE)
+        ON CONFLICT (user_id, role_id) DO NOTHING;
+      `);
+
+      // Crear dos proyectos en BORRADOR para aislar la creación concurrente.
+      await adminPool.query(`
+        INSERT INTO traceflow.project (
+          id, code, name, description, client_name, organization_id, status, created_by, manager_id, project_key, created_at, updated_at
+        ) VALUES (
+          '${testProjectId}', '${testProjectCode}', 'Proyecto Certificación HTTP MIMCP B1.5',
+          'Proyecto de prueba para certificación integral HTTP', 'Cliente Éxodo',
+          '${orgExodoId}', 'BORRADOR', '${userPu09Authorized.id}', '${userPu09Authorized.id}', 'PMIMCP', NOW(), NOW()
+        ), (
+          '${concurrentProjectId}', 'PRJ-MIMCP-98', 'Proyecto Concurrencia HTTP MIMCP',
+          'Proyecto de prueba para la creación concurrente del snapshot', 'Cliente Éxodo',
+          '${orgExodoId}', 'BORRADOR', '${userPu09Authorized.id}', '${userPu09Authorized.id}', 'PMIMCPC', NOW(), NOW()
+        ) ON CONFLICT (id) DO NOTHING;
+      `);
+
+      await adminPool.query(`
+        INSERT INTO traceflow.project_setup (
+          id, project_id, wizard_step, wizard_completed, identity_completed, team_completed, methodology_completed, github_completed, validation_completed, draft_payload, last_saved_by, created_at, updated_at
+        ) VALUES (
+          gen_random_uuid(), '${testProjectId}', 3, FALSE, TRUE, TRUE, FALSE, FALSE, FALSE, '{}', '${userPu09Authorized.id}', NOW(), NOW()
+        ), (
+          gen_random_uuid(), '${concurrentProjectId}', 3, FALSE, TRUE, TRUE, FALSE, FALSE, FALSE, '{}', '${userPu09Authorized.id}', NOW(), NOW()
+        ) ON CONFLICT (project_id) DO NOTHING;
+      `);
+
+      // PU-01 puede consultar el proyecto como integrante, pero no configurar MIMCP.
+      await adminPool.query(
+        'INSERT INTO traceflow.user_project_assignment (user_id, project_id) VALUES ($1, $2)',
+        [userPu01Stakeholder.id, testProjectId],
+      );
+
+      // 5. Inicializar servidor NestJS completo
+      app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
+      app.setGlobalPrefix('api/v1');
+      app.use(cookieParser());
+      app.useGlobalPipes(
+        new ValidationPipe({
+          whitelist: true,
+          forbidNonWhitelisted: true,
+          transform: true,
+        })
+      );
+      app.useGlobalFilters(new SanitizedHttpExceptionFilter());
+      await app.init();
+
+      // 6. Iniciar sesiones HTTP para cada perfil y capturar cookies tf_session
+      const loginPu09Auth = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ email: userPu09Authorized.email, password: testPassword, requestedRoleId: 'PU-09' });
+      expect(loginPu09Auth.status).toBe(200);
+      pu09AuthCookie = loginPu09Auth.headers['set-cookie']?.[0] || '';
+      expect(pu09AuthCookie.startsWith('tf_session=')).toBe(true);
+
+      const loginPu09Rev = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ email: userPu09Revoked.email, password: testPassword, requestedRoleId: 'PU-09' });
+      expect(loginPu09Rev.status).toBe(200);
+      pu09RevokedCookie = loginPu09Rev.headers['set-cookie']?.[0] || '';
+      const revoked = await adminPool.query(
+        'UPDATE traceflow.app_user SET can_create_projects = false WHERE id = $1 AND can_create_projects = true',
+        [userPu09Revoked.id],
+      );
+      expect(revoked.rowCount).toBe(1);
+
+      const loginPu09Foreign = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ email: userPu09ForeignOrg.email, password: testPassword, requestedRoleId: 'PU-09' });
+      expect(loginPu09Foreign.status).toBe(200);
+      pu09ForeignCookie = loginPu09Foreign.headers['set-cookie']?.[0] || '';
+
+      const loginPu01 = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ email: userPu01Stakeholder.email, password: testPassword, requestedRoleId: 'PU-01' });
+      expect(loginPu01.status).toBe(200);
+      pu01StakeholderCookie = loginPu01.headers['set-cookie']?.[0] || '';
+    });
+
+    afterAll(async () => {
+      try {
+        await app?.close();
+      } finally {
+        await Promise.all([adminPool?.end(), appPool?.end()]);
+      }
+    });
+
+    // =========================================================================
+    // ENDPOINT 1: GET /api/v1/methodologies
+    // =========================================================================
+    describe('Endpoint 1: GET /api/v1/methodologies (Catálogo de Metodologías)', () => {
+      it('debe rechazar solicitudes no autenticadas con 401 Unauthorized', async () => {
+        const res = await request(app.getHttpServer()).get('/api/v1/methodologies');
+        expect(res.status).toBe(401);
+      });
+
+      it('debe devolver el catálogo completo de 5 metodologías activas con PU-09', async () => {
+        const res = await request(app.getHttpServer())
+          .get('/api/v1/methodologies')
+          .set('Cookie', pu09AuthCookie);
+
+        expect(res.status).toBe(200);
+        expect(res.body.total).toBe(5);
+        expect(res.body.data).toHaveLength(5);
+        const codes = res.body.data.map((m: { code: string }) => m.code);
+        expect(codes.sort()).toEqual(['CASCADA', 'DEVSECOPS', 'SCRUM', 'SCRUMBAN', 'SDD']);
+      });
+
+      it('debe filtrar correctamente por categoría (ej. category=AGIL)', async () => {
+        const res = await request(app.getHttpServer())
+          .get('/api/v1/methodologies?category=AGIL')
+          .set('Cookie', pu09AuthCookie);
+
+        expect(res.status).toBe(200);
+        expect(res.body.total).toBe(1);
+        expect(res.body.data).toHaveLength(1);
+        expect(res.body.data[0]).toMatchObject({ code: 'SCRUM', category: 'AGIL' });
+      });
+
+      it('debe excluir una plantilla inactiva con activeOnly=true e incluirla con activeOnly=false', async () => {
+        const toggle = 'UPDATE traceflow.methodology_template SET is_active = $1 WHERE code = $2';
+        expect((await adminPool.query(toggle, [false, 'SDD'])).rowCount).toBe(1);
+        try {
+          const active = await request(app.getHttpServer())
+            .get('/api/v1/methodologies?activeOnly=true')
+            .set('Cookie', pu09AuthCookie);
+          const all = await request(app.getHttpServer())
+            .get('/api/v1/methodologies?activeOnly=false')
+            .set('Cookie', pu09AuthCookie);
+
+          expect(active.status).toBe(200);
+          expect(active.body.total).toBe(4);
+          expect(active.body.data).toHaveLength(4);
+          expect(active.body.data.every((m: { isActive: boolean }) => m.isActive)).toBe(true);
+          expect(all.status).toBe(200);
+          expect(all.body.total).toBe(5);
+          expect(all.body.data).toContainEqual(expect.objectContaining({ code: 'SDD', isActive: false }));
+        } finally {
+          await adminPool.query(toggle, [true, 'SDD']);
+        }
+      });
+    });
+
+    // =========================================================================
+    // ENDPOINT 2: GET /api/v1/methodologies/:idOrCode
+    // =========================================================================
+    describe('Endpoint 2: GET /api/v1/methodologies/:idOrCode (Detalle de Plantilla)', () => {
+      it('debe resolver exitosamente una plantilla por su identificador único canónico', async () => {
+        const res = await request(app.getHttpServer())
+          .get('/api/v1/methodologies/tpl-scrum-standard-v1')
+          .set('Cookie', pu09AuthCookie);
+
+        expect(res.status).toBe(200);
+        expect(res.body.data).toMatchObject({
+          id: 'tpl-scrum-standard-v1',
+          code: 'SCRUM',
+          category: 'AGIL',
+          name: 'Scrum Framework (Sprints de Tiempo Fijo y Entrega Incremental)',
+        });
+        expect(res.body.data.rolesSpec.length).toBeGreaterThan(0);
+        expect(res.body.data.suggestedEcs.length).toBeGreaterThan(0);
+      });
+
+      it('debe resolver exitosamente una plantilla por su código canónico SDD', async () => {
+        const res = await request(app.getHttpServer())
+          .get('/api/v1/methodologies/SDD')
+          .set('Cookie', pu09AuthCookie);
+
+        expect(res.status).toBe(200);
+        expect(res.body.data).toMatchObject({
+          id: 'tpl-sdd-v1', code: 'SDD', category: 'AI_DEVELOPMENT',
+        });
+      });
+
+      it('debe devolver 404 NotFound si la plantilla o código no existe', async () => {
+        const res = await request(app.getHttpServer())
+          .get('/api/v1/methodologies/TPL-INEXISTENTE')
+          .set('Cookie', pu09AuthCookie);
+
+        expect(res.status).toBe(404);
+        expect(res.body.message).toMatch(/no encontrada/i);
+      });
+    });
+
+    // =========================================================================
+    // ENDPOINT 3: POST /api/v1/projects/:id/methodology/preview
+    // =========================================================================
+    describe('Endpoint 3: POST /api/v1/projects/:id/methodology/preview (Previsualización Pura)', () => {
+      it('debe previsualizar un plan determinista garantizando 0 escrituras en PostgreSQL', async () => {
+        const projectState = `SELECT
+          (SELECT count(*)::int FROM traceflow.project_methodology_snapshot WHERE project_id = $1) AS snapshots,
+          (SELECT count(*)::int FROM traceflow.project_methodology WHERE project_id = $1) AS methodologies,
+          (SELECT count(*)::int FROM traceflow.audit_log WHERE project_id = $1) AS audit_events,
+          (SELECT to_jsonb(s) FROM traceflow.project_setup s WHERE project_id = $1) AS setup`;
+        const before = (await appPool.query(projectState, [testProjectId])).rows[0];
+        expect(before).toMatchObject({ snapshots: 0, methodologies: 0 });
+
+        const previewPayload = {
+          templateId: 'tpl-devsecops-continuous-v1',
+          startDate: '2026-03-01',
+          totalDurationDays: 84,
+        };
+        const preview = () => request(app.getHttpServer())
+          .post(`/api/v1/projects/${testProjectId}/methodology/preview`)
+          .set('Cookie', pu09AuthCookie)
+          .send(previewPayload);
+
+        const first = await preview();
+        const second = await preview();
+        expect(first.status).toBe(201);
+        expect(second.status).toBe(201);
+        expect(first.body.data.metadata.templateId).toBe(previewPayload.templateId);
+        expect(first.body.data.metadata.deterministicHash).toMatch(/^[a-f0-9]{64}$/);
+        expect(first.body.data.phases.length).toBeGreaterThan(0);
+        expect(first.body.data.scmGovernance.branchingStrategy).toBe('TRUNK_BASED');
+        expect(second.body.data).toEqual({
+          ...first.body.data,
+          metadata: { ...first.body.data.metadata, generatedAt: expect.any(String) },
+        });
+        expect((await appPool.query(projectState, [testProjectId])).rows[0]).toEqual(before);
+      });
+
+      it('debe rechazar solicitudes con parámetros inválidos con 400 Bad Request', async () => {
+        const invalidPayload = {
+          templateId: 'tpl-devsecops-continuous-v1',
+          startDate: 'FECHA_INVALIDA',
+          totalDurationDays: -35,
+        };
+
+        const res = await request(app.getHttpServer())
+          .post(`/api/v1/projects/${testProjectId}/methodology/preview`)
+          .set('Cookie', pu09AuthCookie)
+          .send(invalidPayload);
+
+        expect(res.status).toBe(400);
+      });
+    });
+
+    // =========================================================================
+    // ENDPOINT 4: PUT /api/v1/projects/:id/methodology (Aplicación, Versionado e Idempotencia)
+    // =========================================================================
+    describe('Endpoint 4: PUT /api/v1/projects/:id/methodology (Configuración y Snapshots)', () => {
+      const scrumPayload = {
+        templateId: 'tpl-scrum-standard-v1',
+        startDate: '2026-04-01',
+        sprintDurationWeeks: 2,
+        totalCyclesEstimated: 4,
+      };
+
+      it('debe aplicar la plantilla exitosamente generando la versión 1 del snapshot', async () => {
+        const res = await request(app.getHttpServer())
+          .put(`/api/v1/projects/${testProjectId}/methodology`)
+          .set('Cookie', pu09AuthCookie)
+          .send(scrumPayload);
+
+        expect(res.status).toBe(200);
+        expect(res.body.data.wasIdempotent).toBe(false);
+        expect(res.body.data.snapshot).toMatchObject({
+          snapshotVersion: 1, templateId: 'tpl-scrum-standard-v1', isCurrent: true,
+        });
+        expect(res.body.data.snapshot.deterministicHash).toMatch(/^[a-f0-9]{64}$/);
+
+        // Verificar persistencia física real en PostgreSQL
+        const dbSnapshot = await appPool.query(
+          'SELECT * FROM traceflow.project_methodology_snapshot WHERE project_id = $1 AND snapshot_version = 1',
+          [testProjectId]
+        );
+        expect(dbSnapshot.rows.length).toBe(1);
+        expect(dbSnapshot.rows[0].is_current).toBe(true);
+        expect(dbSnapshot.rows[0].created_by).toBe(userPu09Authorized.id);
+
+        // REQUISITO CLAVE: Verificar que las propuestas no auto-activan el proyecto ni aprueban entregables
+        const dbProject = await appPool.query(
+          'SELECT status FROM traceflow.project WHERE id = $1',
+          [testProjectId]
+        );
+        expect(dbProject.rows[0].status).toBe('BORRADOR');
+        const deliverables = await appPool.query(
+          'SELECT count(*)::int AS count FROM traceflow.project_deliverable WHERE project_id = $1',
+          [testProjectId],
+        );
+        expect(deliverables.rows[0].count).toBe(0);
+
+        // Verificar pista inmutable de auditoría con evento formal
+        const dbAudit = await appPool.query(
+          `SELECT actor_user_id, curr_log_hash FROM traceflow.audit_log
+           WHERE project_id = $1 AND event_code = 'PROJECT_METHODOLOGY_CONFIGURED'`,
+          [testProjectId]
+        );
+        expect(dbAudit.rows.length).toBe(1);
+        expect(dbAudit.rows[0].actor_user_id).toBe(userPu09Authorized.id);
+        expect(dbAudit.rows[0].curr_log_hash).toBeDefined();
+      });
+
+      it('debe responder con wasIdempotent = true ante reenvío secuencial idéntico sin duplicar versiones', async () => {
+        const res = await request(app.getHttpServer())
+          .put(`/api/v1/projects/${testProjectId}/methodology`)
+          .set('Cookie', pu09AuthCookie)
+          .send(scrumPayload);
+
+        expect(res.status).toBe(200);
+        expect(res.body.data.wasIdempotent).toBe(true);
+        expect(res.body.data.snapshot.snapshotVersion).toBe(1);
+
+        // Comprobar que en PostgreSQL sigue existiendo una única fila de snapshot
+        const countCheck = await appPool.query(
+          'SELECT COUNT(*)::int AS count FROM traceflow.project_methodology_snapshot WHERE project_id = $1',
+          [testProjectId]
+        );
+        expect(countCheck.rows[0].count).toBe(1);
+      });
+
+      it('IDEMPOTENCIA CONCURRENTE: solicitudes simultáneas idénticas deben procesarse sin colisiones ni versiones duplicadas', async () => {
+        const snapshotQuery = `SELECT id, snapshot_version, is_current
+                               FROM traceflow.project_methodology_snapshot WHERE project_id = $1`;
+        const initialSnapshots = await appPool.query(snapshotQuery, [concurrentProjectId]);
+        expect(initialSnapshots.rows).toHaveLength(0);
+
+        const url = `/api/v1/projects/${concurrentProjectId}/methodology`;
+        const payload = {
+          templateCode: 'SCRUM',
+          startDate: '2026-04-01',
+          sprintDurationWeeks: 2,
+          totalCyclesEstimated: 4,
+        };
+        const [resA, resB] = await Promise.all([
+          request(app.getHttpServer())
+            .put(url)
+            .set('Cookie', pu09AuthCookie)
+            .send(payload),
+          request(app.getHttpServer())
+            .put(url)
+            .set('Cookie', pu09AuthCookie)
+            .send(payload),
+        ]);
+
+        expect(resA.status).toBe(200);
+        expect(resB.status).toBe(200);
+
+        const { snapshot: snapshotA, wasIdempotent: idempotentA } = resA.body.data;
+        const { snapshot: snapshotB, wasIdempotent: idempotentB } = resB.body.data;
+        expect(snapshotA.snapshotVersion).toBe(1);
+        expect(snapshotB.snapshotVersion).toBe(1);
+        expect([idempotentA, idempotentB]).toEqual(expect.arrayContaining([false, true]));
+
+        const snapshots = await appPool.query(snapshotQuery, [concurrentProjectId]);
+        expect(snapshots.rows).toEqual([{ id: snapshotA.id, snapshot_version: 1, is_current: true }]);
+        expect(snapshotB.id).toBe(snapshotA.id);
+        const audit = await appPool.query(
+          `SELECT event_code FROM traceflow.audit_log
+           WHERE project_id = $1 AND event_code IN ('MIMCP_SNAPSHOT_CREATED', 'PROJECT_METHODOLOGY_CONFIGURED')
+           ORDER BY sequence_number`,
+          [concurrentProjectId],
+        );
+        expect(audit.rows.map((row) => row.event_code)).toEqual([
+          'MIMCP_SNAPSHOT_CREATED', 'PROJECT_METHODOLOGY_CONFIGURED',
+        ]);
+      });
+
+      it('VERSIONADO SECUENCIAL: modificar la configuración debe generar versión 2 y desactivar la versión 1', async () => {
+        const modifiedPayload = {
+          ...scrumPayload,
+          totalCyclesEstimated: 5, // Modificado de 8 a 10 semanas.
+        };
+
+        const res = await request(app.getHttpServer())
+          .put(`/api/v1/projects/${testProjectId}/methodology`)
+          .set('Cookie', pu09AuthCookie)
+          .send(modifiedPayload);
+
+        expect(res.status).toBe(200);
+        expect(res.body.data.wasIdempotent).toBe(false);
+        expect(res.body.data.snapshot.snapshotVersion).toBe(2);
+
+        // Comprobar estado de vigencia en la base de datos
+        const snapshots = await appPool.query(
+          'SELECT snapshot_version, is_current FROM traceflow.project_methodology_snapshot WHERE project_id = $1 ORDER BY snapshot_version',
+          [testProjectId]
+        );
+        expect(snapshots.rows).toEqual([
+          { snapshot_version: 1, is_current: false },
+          { snapshot_version: 2, is_current: true },
+        ]);
+      });
+    });
+
+    // =========================================================================
+    // ENDPOINT 5: GET /api/v1/projects/:id/methodology
+    // =========================================================================
+    describe('Endpoint 5: GET /api/v1/projects/:id/methodology (Consulta de Metodología Activa)', () => {
+      it('debe recuperar la metodología activa del proyecto con su snapshot vigente', async () => {
+        const res = await request(app.getHttpServer())
+          .get(`/api/v1/projects/${testProjectId}/methodology`)
+          .set('Cookie', pu09AuthCookie);
+
+        expect(res.status).toBe(200);
+        const { methodology, snapshot } = res.body.data;
+        expect(methodology.methodology_type).toBe('SCRUM');
+        expect(methodology.active_template_id).toBe('tpl-scrum-standard-v1');
+        expect(methodology.current_snapshot_id).toBe(snapshot.id);
+        expect(snapshot).toMatchObject({
+          snapshotVersion: 2, templateId: 'tpl-scrum-standard-v1', isCurrent: true,
+        });
+      });
+    });
+
+    // =========================================================================
+    // ENDPOINT 6: GET /api/v1/projects/:id/methodology/history
+    // =========================================================================
+    describe('Endpoint 6: GET /api/v1/projects/:id/methodology/history (Historial de Snapshots)', () => {
+      it('debe devolver el historial ordenado descendentemente por versión', async () => {
+        const res = await request(app.getHttpServer())
+          .get(`/api/v1/projects/${testProjectId}/methodology/history`)
+          .set('Cookie', pu09AuthCookie);
+
+        expect(res.status).toBe(200);
+        expect(res.body.total).toBe(2);
+        expect(res.body.data).toMatchObject([
+          { snapshotVersion: 2, isCurrent: true },
+          { snapshotVersion: 1, isCurrent: false },
+        ]);
+      });
+    });
+
+    // =========================================================================
+    // ENDPOINT 7: GET /api/v1/projects/:id/methodology/snapshots/:version
+    // =========================================================================
+    describe('Endpoint 7: GET /api/v1/projects/:id/methodology/snapshots/:version (Recuperación por Versión)', () => {
+      it('debe recuperar el snapshot inmutable histórico de la versión 1', async () => {
+        const res = await request(app.getHttpServer())
+          .get(`/api/v1/projects/${testProjectId}/methodology/snapshots/1`)
+          .set('Cookie', pu09AuthCookie);
+
+        expect(res.status).toBe(200);
+        expect(res.body.data).toMatchObject({
+          snapshotVersion: 1, isCurrent: false, parameters: { totalDurationDays: 56 },
+        });
+      });
+
+      it('debe recuperar el snapshot vigente de la versión 2', async () => {
+        const res = await request(app.getHttpServer())
+          .get(`/api/v1/projects/${testProjectId}/methodology/snapshots/2`)
+          .set('Cookie', pu09AuthCookie);
+
+        expect(res.status).toBe(200);
+        expect(res.body.data).toMatchObject({
+          snapshotVersion: 2, isCurrent: true, parameters: { totalDurationDays: 70 },
+        });
+      });
+
+      it('debe devolver 404 NotFound si la versión de snapshot no existe', async () => {
+        const res = await request(app.getHttpServer())
+          .get(`/api/v1/projects/${testProjectId}/methodology/snapshots/999`)
+          .set('Cookie', pu09AuthCookie);
+
+        expect(res.status).toBe(404);
+        expect(res.body.message).toMatch(/snapshot versión 999 no encontrado/i);
+      });
+    });
+
+    // =========================================================================
+    // MATRIZ DE SEGURIDAD, RBAC, SOD Y MULTITENANT
+    // =========================================================================
+    describe('Matriz de Seguridad, RBAC, SoD y Aislamiento Multitenant', () => {
+      const samplePayload = {
+        templateId: 'tpl-waterfall-v1',
+        startDate: '2026-05-01',
+        totalDurationDays: 112,
+      };
+
+      it('SoD / RBAC: debe rechazar con 403 Forbidden a un Stakeholder (PU-01)', async () => {
+        const read = await request(app.getHttpServer())
+          .get(`/api/v1/projects/${testProjectId}/methodology`)
+          .set('Cookie', pu01StakeholderCookie);
+        expect(read.status).toBe(200);
+
+        const res = await request(app.getHttpServer())
+          .put(`/api/v1/projects/${testProjectId}/methodology`)
+          .set('Cookie', pu01StakeholderCookie)
+          .send(samplePayload);
+
+        expect(res.status).toBe(403);
+        expect(res.body.message).toMatch(/rol 'PU-01' no cuenta con permisos para inicializar ni configurar metodologías/);
+      });
+
+      it('AUTORIZACIÓN EFECTIVA: debe rechazar con 403 Forbidden a un PU-09 con can_create_projects = false', async () => {
+        const res = await request(app.getHttpServer())
+          .put(`/api/v1/projects/${testProjectId}/methodology`)
+          .set('Cookie', pu09RevokedCookie)
+          .send(samplePayload);
+
+        expect(res.status).toBe(403);
+        expect(res.body.message).toMatch(/no posee autorización formal vigente.*can_create_projects = true requerido/);
+      });
+
+      it('AISLAMIENTO MULTITENANT: debe rechazar con 403 Forbidden a un PU-09 de otra organización', async () => {
+        const res = await request(app.getHttpServer())
+          .put(`/api/v1/projects/${testProjectId}/methodology`)
+          .set('Cookie', pu09ForeignCookie)
+          .send(samplePayload);
+
+        expect(res.status).toBe(403);
+        expect(res.body.message).toMatch(/DA-06.*no es miembro activo de la organización propietaria/);
+      });
+
+      it('debe rechazar con 404 Not Found si la plantilla solicitada no existe', async () => {
+        const res = await request(app.getHttpServer())
+          .put(`/api/v1/projects/${testProjectId}/methodology`)
+          .set('Cookie', pu09AuthCookie)
+          .send({
+            templateId: 'tpl-hacker-unauthorized',
+            startDate: '2026-05-01',
+            totalDurationDays: 84,
+          });
+
+        expect(res.status).toBe(404);
+        expect(res.body.message).toMatch(/plantilla metodológica no encontrada/i);
+      });
+
+      it('sustituye Scrum por Cascada con una nueva versión y preserva el contenido histórico', async () => {
+        const readSnapshots = () => appPool.query(
+          `SELECT id, snapshot_version, template_id, deterministic_hash, is_current
+           FROM traceflow.project_methodology_snapshot WHERE project_id = $1 ORDER BY snapshot_version`,
+          [testProjectId],
+        );
+        const before = (await readSnapshots()).rows;
+        expect(before).toMatchObject([
+          { snapshot_version: 1, template_id: 'tpl-scrum-standard-v1', is_current: false },
+          { snapshot_version: 2, template_id: 'tpl-scrum-standard-v1', is_current: true },
+        ]);
+
+        const res = await request(app.getHttpServer())
+          .put(`/api/v1/projects/${testProjectId}/methodology`)
+          .set('Cookie', pu09AuthCookie)
+          .send(samplePayload);
+
+        expect(res.status).toBe(200);
+        expect(res.body.data).toMatchObject({
+          wasIdempotent: false,
+          methodology_type: 'CASCADA',
+          active_template_id: samplePayload.templateId,
+          snapshot: { snapshotVersion: 3, templateId: samplePayload.templateId, isCurrent: true },
+        });
+        const after = (await readSnapshots()).rows;
+        expect(after).toEqual([
+          before[0],
+          { ...before[1], is_current: false },
+          {
+            id: res.body.data.snapshot.id,
+            snapshot_version: 3,
+            template_id: samplePayload.templateId,
+            deterministic_hash: res.body.data.snapshot.deterministicHash,
+            is_current: true,
+          },
+        ]);
+      });
+
+      it('PROYECTO INEXISTENTE: debe devolver 404 NotFound si el proyecto no existe', async () => {
+        const res = await request(app.getHttpServer())
+          .get('/api/v1/projects/00000000-0000-0000-0000-000000000000/methodology')
+          .set('Cookie', pu09AuthCookie);
+
+        expect(res.status).toBe(404);
+      });
+    });
+
+    describe('Cierre R4B-C', () => {
+      const projectUrl = `/api/v1/projects/${testProjectId}`;
+      const methodology = `${projectUrl}/methodology`;
+
+      it('MIMCP-03: el rol metodológico asignado al equipo no concede permisos SCM a la cuenta', async () => {
+        const active = await request(app.getHttpServer()).get(methodology).set('Cookie', pu09AuthCookie);
+        expect(active.status).toBe(200);
+        const planRole = active.body.data.snapshot.rolesSnapshot.find(
+          (role: { roleIdentifier: string }) => role.roleIdentifier === 'PROJECT_MANAGER',
+        );
+        expect(planRole).toMatchObject({ suggestedScmProfile: 'PU-09', raciDefault: 'ACCOUNTABLE' });
+
+        const accountAuthorization = async () => (await appPool.query(
+          `SELECT u.can_create_projects, ARRAY(
+             SELECT role_id FROM traceflow.user_role_assignment
+             WHERE user_id = u.id AND status = 'ACTIVE' ORDER BY role_id
+           ) AS role_ids FROM traceflow.app_user u WHERE u.id = $1`,
+          [userPu01Stakeholder.id],
+        )).rows[0];
+        const before = await accountAuthorization();
+        expect(before.can_create_projects).toBe(false);
+        expect(before.role_ids).not.toContain(9);
+
+        const team = await request(app.getHttpServer()).post(`${projectUrl}/team-members`)
+          .set('Cookie', pu09AuthCookie)
+          .send({
+            userId: userPu01Stakeholder.id,
+            roleIdOrCode: planRole.suggestedScmProfile,
+            functionalTitle: planRole.roleName,
+            isLead: true,
+          });
+        expect(team.status).toBe(201);
+        expect(team.body.data).toMatchObject({
+          project_id: testProjectId,
+          user_id: userPu01Stakeholder.id,
+          role_id: 9,
+          functional_title: planRole.roleName,
+          is_lead: true,
+          status: 'ACTIVE',
+        });
+        expect(await accountAuthorization()).toEqual(before);
+
+        const profile = await request(app.getHttpServer()).get('/api/v1/auth/me')
+          .set('Cookie', pu01StakeholderCookie);
+        expect(profile.status).toBe(200);
+        expect(profile.body.user.activeRoleId).toBe('PU-01');
+        expect(profile.body.user.allowedRoleIds).not.toContain('PU-09');
+
+        const roleLogin = await request(app.getHttpServer()).post('/api/v1/auth/login').send({
+          email: userPu01Stakeholder.email, password: testPassword, requestedRoleId: 'PU-09',
+        });
+        expect(roleLogin.status).toBe(400);
+        expect(roleLogin.body.message).toMatch(/SoD.*no está asignado a la cuenta/);
+
+        const denied = await request(app.getHttpServer()).put(methodology)
+          .set('Cookie', pu01StakeholderCookie).send({ methodologyType: 'SCRUM' });
+        expect(denied.status).toBe(403);
+        expect(denied.body.message).toMatch(/rol 'PU-01' no cuenta con permisos/);
+      });
+
+      it('MIMCP-17: rechaza preview externo y revoca el acceso al suspender la membresía del responsable', async () => {
+        const payload = { methodologyType: 'SCRUM' };
+        const preview = (cookie: string) => request(app.getHttpServer()).post(`${methodology}/preview`)
+          .set('Cookie', cookie).send(payload);
+        const expectMembershipDenied = (res: { status: number; body: { message: string } }) => {
+          expect(res.status).toBe(403);
+          expect(res.body.message).toMatch(/DA-06.*no es miembro activo de la organización propietaria/);
+        };
+
+        expect((await preview(pu09AuthCookie)).status).toBe(201);
+        expectMembershipDenied(await preview(pu09ForeignCookie));
+
+        const projectState = async () => (await appPool.query(
+          `SELECT m.current_snapshot_id, m.active_template_id,
+             (SELECT count(*)::int FROM traceflow.project_methodology_snapshot WHERE project_id = m.project_id) AS versions
+           FROM traceflow.project_methodology m WHERE m.project_id = $1`,
+          [testProjectId],
+        )).rows[0];
+        const before = await projectState();
+        expect(before.versions).toBeGreaterThan(0);
+        const setStatus = (status: 'ACTIVE' | 'SUSPENDED') => adminPool.query(
+          'UPDATE traceflow.organization_member SET status = $1 WHERE organization_id = $2 AND user_id = $3',
+          [status, orgExodoId, userPu09Authorized.id],
+        );
+
+        try {
+          expect((await setStatus('SUSPENDED')).rowCount).toBe(1);
+          const profile = await request(app.getHttpServer()).get('/api/v1/auth/me')
+            .set('Cookie', pu09AuthCookie);
+          expect(profile.status).toBe(200);
+          expect(profile.body.user.activeRoleId).toBe('PU-09');
+
+          expectMembershipDenied(await preview(pu09AuthCookie));
+          for (const suffix of ['', '/history', '/snapshots/1']) {
+            expectMembershipDenied(await request(app.getHttpServer()).get(`${methodology}${suffix}`)
+              .set('Cookie', pu09AuthCookie));
+          }
+          expectMembershipDenied(await request(app.getHttpServer()).put(methodology)
+            .set('Cookie', pu09AuthCookie).send(payload));
+          expectMembershipDenied(await request(app.getHttpServer()).put(`${projectUrl}/setup/step-3`)
+            .set('Cookie', pu09AuthCookie).send({ methodology: payload }));
+          expect(await projectState()).toEqual(before);
+        } finally {
+          await setStatus('ACTIVE');
+        }
+        expect((await preview(pu09AuthCookie)).status).toBe(201);
+      });
+    });
+
+    describe('Cierre R4A-R', () => {
+      const step = (id: string, cookie: string, payload: object) => request(app.getHttpServer())
+        .put(`/api/v1/projects/${id}/setup/step-3`).set('Cookie', cookie).send(payload);
+
+      it('rechaza a PU-08 y PU-02 en MIMCP aunque tengan responsabilidad y membresía administrativa', async () => {
+        const id = userPu01Stakeholder.id;
+        await adminPool.query(
+          'INSERT INTO traceflow.user_role_assignment (user_id, role_id, is_primary) VALUES ($1, 2, false), ($1, 8, false)', [id],
+        );
+        await adminPool.query("UPDATE traceflow.organization_member SET role_in_org='ADMIN' WHERE organization_id=$1 AND user_id=$2", [orgExodoId, id]);
+        await adminPool.query('UPDATE traceflow.project SET manager_id=$1 WHERE id=$2', [id, testProjectId]);
+        try {
+          for (const role of ['PU-08', 'PU-02', 'PU-01']) {
+            const login = await request(app.getHttpServer()).post('/api/v1/auth/login').send({
+              email: userPu01Stakeholder.email, password: testPassword, requestedRoleId: role,
+            });
+            expect(login.status).toBe(200);
+            const cookie = login.headers['set-cookie']?.[0] || '';
+            const put = await request(app.getHttpServer()).put(`/api/v1/projects/${testProjectId}/methodology`)
+              .set('Cookie', cookie).send({ methodologyType: 'SCRUM' });
+            expect(put.status).toBe(403);
+            expect((await step(testProjectId, cookie, { methodology: { methodologyType: 'SCRUM' } })).status).toBe(403);
+            const preview = await request(app.getHttpServer()).post(`/api/v1/projects/${testProjectId}/methodology/preview`)
+              .set('Cookie', cookie).send({ methodologyType: 'SCRUM' });
+            expect(preview.status).toBe(403);
+            if (role === 'PU-08') {
+              const read = await request(app.getHttpServer()).get(`/api/v1/projects/${testProjectId}/methodology/history`)
+                .set('Cookie', cookie);
+              expect(read.status).toBe(403);
+            }
+          }
+        } finally {
+          await adminPool.query('UPDATE traceflow.project SET manager_id=$1 WHERE id=$2', [userPu09Authorized.id, testProjectId]);
+          await adminPool.query("UPDATE traceflow.organization_member SET role_in_org='MEMBER' WHERE organization_id=$1 AND user_id=$2", [orgExodoId, id]);
+        }
+      });
+
+      it('separa alta y mantenimiento, y el paso histórico versiona en la misma transacción', async () => {
+        const emptyProject = 'b1000001-0000-0000-0000-000000000097';
+        await adminPool.query(
+          `INSERT INTO traceflow.project (id, code, name, client_name, project_key, organization_id, status, created_by, manager_id)
+           VALUES ($1,'PRJ-MIMCP-97','Proyecto sin metodología','Cliente sintético','PMIMCPZ',$2,'BORRADOR',$3,$4)`,
+          [emptyProject, orgExodoId, userPu09Authorized.id, userPu09Revoked.id],
+        );
+        const legacy = { methodology: { methodologyType: 'CASCADA' } };
+        expect((await step(emptyProject, pu09RevokedCookie, legacy)).status).toBe(403);
+        expect((await step(concurrentProjectId, pu09RevokedCookie, legacy)).status).toBe(403);
+        expect((await step(concurrentProjectId, pu09ForeignCookie, legacy)).status).toBe(403);
+        for (const suffix of ['', '/history', '/snapshots/1']) {
+          const read = await request(app.getHttpServer()).get(`/api/v1/projects/${concurrentProjectId}/methodology${suffix}`)
+            .set('Cookie', pu09ForeignCookie);
+          expect(read.status).toBe(403);
+        }
+
+        await adminPool.query('UPDATE traceflow.project SET manager_id=$1 WHERE id=$2', [userPu09Revoked.id, concurrentProjectId]);
+        const before = await appPool.query('SELECT count(*)::int AS n FROM traceflow.project_methodology_snapshot WHERE project_id=$1', [concurrentProjectId]);
+        const invalid = await step(concurrentProjectId, pu09RevokedCookie, {
+          ...legacy, phases: [{ phaseCode: 'FAIL', name: 'Inválida', sequenceOrder: 1, startDate: '2026-06-01', endDate: '2026-05-01' }],
+        });
+        expect(invalid.status).toBe(400);
+        expect((await appPool.query('SELECT count(*)::int AS n FROM traceflow.project_methodology_snapshot WHERE project_id=$1', [concurrentProjectId])).rows).toEqual(before.rows);
+        const result = await step(concurrentProjectId, pu09RevokedCookie, legacy);
+        expect(result.status).toBe(200);
+        expect(result.body.data.methodology).toMatchObject({
+          methodology_type: 'CASCADA', active_template_id: 'tpl-waterfall-v1',
+          snapshot: { snapshotVersion: 2, isCurrent: true },
+        });
+        expect(result.body.data.setup.wizard_step).toBe(4);
+        await adminPool.query('UPDATE traceflow.project SET manager_id=$1 WHERE id=$2', [userPu09Authorized.id, concurrentProjectId]);
+      });
+
+      it('rechaza selectores contradictorios y respeta la versión solicitada en catálogo', async () => {
+        const put = await request(app.getHttpServer()).put(`/api/v1/projects/${testProjectId}/methodology`)
+          .set('Cookie', pu09AuthCookie).send({ methodologyType: 'CASCADA', templateCode: 'SCRUM' });
+        expect(put.status).toBe(400);
+        const preview = await request(app.getHttpServer()).post(`/api/v1/projects/${testProjectId}/methodology/preview`)
+          .set('Cookie', pu09AuthCookie).send({ methodologyType: 'HIBRIDA', templateCode: 'DEVSECOPS' });
+        expect(preview.status).toBe(201);
+        expect(preview.body.data.metadata.templateId).toBe('tpl-devsecops-continuous-v1');
+        const missing = await request(app.getHttpServer()).get('/api/v1/methodologies/SCRUM?version=9.9.9')
+          .set('Cookie', pu09AuthCookie);
+        expect(missing.status).toBe(404);
+        const available = await request(app.getHttpServer()).get('/api/v1/methodologies/tpl-scrum-standard-v1?version=1.0.0')
+          .set('Cookie', pu09AuthCookie);
+        expect(available.status).toBe(200);
+        expect(available.body.data.version).toBe('1.0.0');
+      });
+
+      it('rechaza punteros cruzados, plantillas discordantes y snapshots históricos', async () => {
+        const snapshots = await appPool.query(
+          `SELECT id, project_id, snapshot_version, template_id, is_current
+           FROM traceflow.project_methodology_snapshot WHERE project_id IN ($1,$2)`,
+          [testProjectId, concurrentProjectId],
+        );
+        const foreign = snapshots.rows.find((s) => s.project_id === concurrentProjectId && s.is_current);
+        const previous = snapshots.rows.find((s) => s.project_id === testProjectId && s.snapshot_version === 2);
+        const current = snapshots.rows.find((s) => s.project_id === testProjectId && s.is_current);
+        const update = `UPDATE traceflow.project_methodology
+          SET current_snapshot_id=$1, active_template_id=$2, methodology_type=$3 WHERE project_id=$4`;
+        for (const [snapshot, template, type] of [
+          [foreign.id, foreign.template_id, 'CASCADA'],
+          [previous.id, previous.template_id, 'SCRUM'],
+          [current.id, previous.template_id, 'SCRUM'],
+        ]) {
+          await expect(appPool.query(update, [snapshot, template, type, testProjectId]))
+            .rejects.toMatchObject({ code: '23503' });
+        }
+        await expect(appPool.query(update, [null, null, 'CASCADA', testProjectId]))
+          .rejects.toMatchObject({ code: '23514' });
+        await expect(appPool.query(update, [current.id, current.template_id, 'SCRUM', testProjectId]))
+          .rejects.toMatchObject({ code: '23503', constraint: 'fk_mimcp_template_mapping' });
+      });
+
+      it('protege todo el contenido al retirar vigencia y verifica el rollback incremental', async () => {
+        await expect(appPool.query(
+          `UPDATE traceflow.project_methodology_snapshot SET is_current=false, created_at=created_at - interval '1 day'
+           WHERE project_id=$1 AND is_current`, [testProjectId],
+        )).rejects.toThrow(/MIMCP_SNAPSHOT_IMMUTABLE/);
+        await expect(appPool.query(
+          "UPDATE traceflow.methodology_template SET created_at=created_at - interval '1 day' WHERE code='SCRUM'",
+        )).rejects.toThrow(/MIMCP_INTEGRITY_ERROR/);
+
+        const runMigration = (file: string) => adminPool.query(fs.readFileSync(path.resolve('../supabase/migrations', file), 'utf8'));
+        const migration = '202611270003_mimcp_reference_integrity';
+        const constraints = () => adminPool.query(
+          "SELECT count(*)::int AS n FROM pg_constraint WHERE conname IN ('fk_mimcp_current_snapshot','fk_mimcp_template_mapping')",
+        );
+        await runMigration(migration + '_rollback.sql');
+        expect((await constraints()).rows[0].n).toBe(0);
+        await runMigration(migration + '.sql');
+        await runMigration(migration + '.sql');
+        expect((await constraints()).rows[0].n).toBe(2);
+      });
+    });
+  }
+);

@@ -105,7 +105,7 @@ async function runMi04Suite() {
 
   const pool = new Pool({
     host: '127.0.0.1',
-    port: 5432,
+    port: parseInt(process.env.TEST_DB_PORT || '5432', 10),
     user: 'postgres',
     password: adminPassword,
     database: 'traceflow_mvp_dev',

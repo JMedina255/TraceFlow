@@ -27,7 +27,7 @@ import crypto from 'node:crypto';
 import pg from 'pg';
 import { ForbiddenException, ConflictException, BadRequestException, NotFoundException } from '@nestjs/common';
 
-import { resetAndMigrateRealPostgres } from './helpers/real-db-helper.js';
+import { certMigrationSql, resetAndMigrateRealPostgres } from './helpers/real-db-helper.js';
 import { DatabaseService } from '../src/database/database.service.js';
 import { OrganizationsRepository } from '../src/modules/organizations/organizations.repository.js';
 import { OrganizationsService } from '../src/modules/organizations/organizations.service.js';
@@ -112,12 +112,10 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H02-V)'
     process.env.NODE_ENV = 'test';
     process.env.DATABASE_MODE = 'postgres';
     process.env.DATABASE_SSL = 'false';
-    const appPwd = process.env.TEST_DB_APP_PASSWORD || 'TestAppPassword123!';
-    process.env.TEST_DATABASE_URL = `postgresql://traceflow_app:${encodeURIComponent(appPwd)}@127.0.0.1:5432/traceflow_cert`;
 
     // 2. Ejecutar reinicio y migraciones reales completas en orden con autorización explícita (H02)
     const setupResult = await resetAndMigrateRealPostgres({
-      allowDestructiveReset: process.env.ALLOW_DESTRUCTIVE_DATABASE_RESET === 'true',
+
       targetMigration: 'H02',
     });
     adminPool = setupResult.adminPool;
@@ -273,7 +271,7 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H02-V)'
         path.resolve(process.cwd(), '../supabase/migrations/202611260009_mvp_roles_pu08_pu09_and_admin.sql'),
         'utf8'
       );
-      await adminPool.query(migMvpH01);
+      await adminPool.query(certMigrationSql(migMvpH01));
     });
 
     it('V-07: OrganizationsService debe crear una nueva organización incorporando al creador como OWNER y registrando auditoría real', async () => {
@@ -610,7 +608,7 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H02-V)'
       // Intentar ejecutar el rollback cuando existen proyectos u organizaciones creadas (PRJ-SUR-01, ORG-BANCOSUR)
       let rollbackBlocked = false;
       try {
-        await adminPool.query(rollbackSql);
+        await adminPool.query(certMigrationSql(rollbackSql));
       } catch (err: any) {
         rollbackBlocked = true;
         expect(err.message).toContain('BLOQUEO DE SEGURIDAD');
@@ -633,7 +631,7 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H02-V)'
 
       let rollbackBlocked = false;
       try {
-        await adminPool.query(rollbackSql);
+        await adminPool.query(certMigrationSql(rollbackSql));
       } catch (err: any) {
         rollbackBlocked = true;
         expect(err.message).toContain('BLOQUEO DE SEGURIDAD');
@@ -657,14 +655,14 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H02-V)'
 
       // 1. Reestablecer el estado exacto post-migración H02 (con las 4 migraciones aplicadas y seeds intactos)
       const setupResult = await resetAndMigrateRealPostgres({
-        allowDestructiveReset: process.env.ALLOW_DESTRUCTIVE_DATABASE_RESET === 'true',
+
         targetMigration: 'H02',
       });
       adminPool = setupResult.adminPool;
       appPool = setupResult.appPool;
 
       // 2. Ejecutar el script exacto de rollback en la base PostgreSQL real
-      await adminPool.query(rollbackSql);
+      await adminPool.query(certMigrationSql(rollbackSql));
 
       // 3. Verificar que las tablas organizacionales fueron removidas
       const orgTableRes = await adminPool.query("SELECT to_regclass('traceflow.organization') as tbl;");

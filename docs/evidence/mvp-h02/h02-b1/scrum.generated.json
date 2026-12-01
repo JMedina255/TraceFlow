@@ -1,0 +1,843 @@
+{
+  "metadata": {
+    "generatedAt": "2026-11-27T10:41:25.310Z",
+    "generatorVersion": "1.0.0",
+    "deterministicHash": "cd7a9deb82f7069a8b97ce133df5ec2e4593fc4b8676e8c0164b014d910ec08a",
+    "projectCode": "PRJ-EVD-SCRUM",
+    "projectName": "Proyecto Demostrativo SCRUM",
+    "templateId": "tpl-scrum-standard-v1",
+    "templateCode": "SCRUM",
+    "templateVersion": "1.0.0",
+    "methodologyCategory": "AGIL",
+    "planningModel": "TIMEBOXED_SPRINTS",
+    "historicalMapping": "SCRUM"
+  },
+  "parameters": {
+    "startDate": "2026-12-01",
+    "endDate": "2027-02-22",
+    "totalDurationDays": 84,
+    "sprintDurationWeeks": 2,
+    "totalCyclesEstimated": 6,
+    "teamSize": 3,
+    "requiresFormalCCB": false
+  },
+  "wbs": [
+    {
+      "id": "PRJ-EVD-SCRUM-WBS-1",
+      "code": "WBS-1",
+      "name": "Proyecto Demostrativo SCRUM (PRJ-EVD-SCRUM)",
+      "level": 1,
+      "type": "PROJECT",
+      "startDate": "2026-12-01",
+      "endDate": "2027-02-22",
+      "durationDays": 84
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-WBS-1.1",
+      "code": "WBS-1.1",
+      "name": "Sprint 0: Inception y Arquitectura Base",
+      "level": 2,
+      "type": "PHASE",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-14",
+      "durationDays": 14,
+      "parentCode": "WBS-1"
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-WBS-1.1.1",
+      "code": "WBS-1.1.1",
+      "name": "Product Backlog Inicial Priorizado",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-14",
+      "durationDays": 14,
+      "parentCode": "WBS-1.1"
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-WBS-1.1.2",
+      "code": "WBS-1.1.2",
+      "name": "Acuerdo de Trabajo y Definición de Hecho (DoD)",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-14",
+      "durationDays": 14,
+      "parentCode": "WBS-1.1"
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-WBS-1.1.M1",
+      "code": "WBS-1.1.M1",
+      "name": "Hito: Definición de Hecho (DoD) y Backlog Inicial Aprobado",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2026-12-14",
+      "endDate": "2026-12-14",
+      "durationDays": 1,
+      "parentCode": "WBS-1.1",
+      "isMilestoneGate": true
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-WBS-1.2",
+      "code": "WBS-1.2",
+      "name": "Sprints de Desarrollo e Incremento Continuo",
+      "level": 2,
+      "type": "PHASE",
+      "startDate": "2026-12-15",
+      "endDate": "2027-02-08",
+      "durationDays": 56,
+      "parentCode": "WBS-1"
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-WBS-1.2.1",
+      "code": "WBS-1.2.1",
+      "name": "Incremento Funcional de Software",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-15",
+      "endDate": "2027-01-12",
+      "durationDays": 29,
+      "parentCode": "WBS-1.2"
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-WBS-1.2.2",
+      "code": "WBS-1.2.2",
+      "name": "Batería de Pruebas Automatizadas de Regresión",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-15",
+      "endDate": "2027-02-08",
+      "durationDays": 56,
+      "parentCode": "WBS-1.2"
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-WBS-1.2.M1",
+      "code": "WBS-1.2.M1",
+      "name": "Hito: Revisión Intermedia de Producto (Mid-Release)",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2027-01-12",
+      "endDate": "2027-01-12",
+      "durationDays": 1,
+      "parentCode": "WBS-1.2",
+      "isMilestoneGate": false
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-WBS-1.2.M2",
+      "code": "WBS-1.2.M2",
+      "name": "Hito: Conclusión de Sprints de Desarrollo",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2027-02-08",
+      "endDate": "2027-02-08",
+      "durationDays": 1,
+      "parentCode": "WBS-1.2",
+      "isMilestoneGate": true
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-WBS-1.3",
+      "code": "WBS-1.3",
+      "name": "Hardening, Auditoría SCM y Cierre de Release",
+      "level": 2,
+      "type": "PHASE",
+      "startDate": "2027-02-09",
+      "endDate": "2027-02-22",
+      "durationDays": 14,
+      "parentCode": "WBS-1"
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-WBS-1.3.1",
+      "code": "WBS-1.3.1",
+      "name": "Notas de la Versión (Release Notes)",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2027-02-09",
+      "endDate": "2027-02-22",
+      "durationDays": 14,
+      "parentCode": "WBS-1.3"
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-WBS-1.3.2",
+      "code": "WBS-1.3.2",
+      "name": "Informe de Retrospectiva y Métricas Ágiles",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2027-02-09",
+      "endDate": "2027-02-22",
+      "durationDays": 14,
+      "parentCode": "WBS-1.3"
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-WBS-1.3.M1",
+      "code": "WBS-1.3.M1",
+      "name": "Hito: Publicación Oficial de la Versión (Release Tag)",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2027-02-22",
+      "endDate": "2027-02-22",
+      "durationDays": 1,
+      "parentCode": "WBS-1.3",
+      "isMilestoneGate": true
+    }
+  ],
+  "phases": [
+    {
+      "id": "PRJ-EVD-SCRUM-FASE-S0-INC",
+      "phaseCode": "FASE-S0-INC",
+      "phaseName": "Sprint 0: Inception y Arquitectura Base",
+      "description": "Alineamiento inicial del equipo, creación del backlog prioritario, DoD y entorno CI/CD.",
+      "relativeOrder": 1,
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-14",
+      "durationDays": 14,
+      "durationPercentage": 15,
+      "isConcurrent": false,
+      "dependencies": [],
+      "milestones": [
+        {
+          "id": "PRJ-EVD-SCRUM-M-DOD-READY",
+          "milestoneCode": "M-DOD-READY",
+          "milestoneName": "Definición de Hecho (DoD) y Backlog Inicial Aprobado",
+          "description": "Hito de inicio formal: criterios de aceptación y entorno de desarrollo listos.",
+          "phaseCode": "FASE-S0-INC",
+          "targetDate": "2026-12-14",
+          "isFormalGate": true,
+          "requiredDeliverables": [
+            "DEL-PROD-BACKLOG",
+            "DEL-DOD-DOC"
+          ],
+          "dependencies": []
+        }
+      ],
+      "deliverables": [
+        {
+          "id": "PRJ-EVD-SCRUM-DEL-PROD-BACKLOG",
+          "deliverableCode": "DEL-PROD-BACKLOG",
+          "deliverableName": "Product Backlog Inicial Priorizado",
+          "description": "Historias de usuario con criterios de aceptación e historias épicas.",
+          "phaseCode": "FASE-S0-INC",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/scrum/PRODUCT_BACKLOG.md",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2026-12-14",
+          "responsibleRole": "PRODUCT_OWNER",
+          "raci": {
+            "accountable": "PRODUCT_OWNER",
+            "responsible": [
+              "PRODUCT_OWNER"
+            ],
+            "consulted": [
+              "TECH_LEAD"
+            ],
+            "informed": []
+          }
+        },
+        {
+          "id": "PRJ-EVD-SCRUM-DEL-DOD-DOC",
+          "deliverableCode": "DEL-DOD-DOC",
+          "deliverableName": "Acuerdo de Trabajo y Definición de Hecho (DoD)",
+          "description": "Estándares de calidad y requisitos para considerar una historia completada.",
+          "phaseCode": "FASE-S0-INC",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/scrum/DEFINITION_OF_DONE.md",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2026-12-14",
+          "responsibleRole": "PRODUCT_OWNER",
+          "raci": {
+            "accountable": "PRODUCT_OWNER",
+            "responsible": [
+              "PRODUCT_OWNER"
+            ],
+            "consulted": [
+              "TECH_LEAD"
+            ],
+            "informed": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-FASE-DEV-SPR",
+      "phaseCode": "FASE-DEV-SPR",
+      "phaseName": "Sprints de Desarrollo e Incremento Continuo",
+      "description": "Ciclos iterativos de 2 semanas donde se construyen y prueban incrementos de producto potencialmente desplegables.",
+      "relativeOrder": 2,
+      "startDate": "2026-12-15",
+      "endDate": "2027-02-08",
+      "durationDays": 56,
+      "durationPercentage": 70,
+      "isConcurrent": false,
+      "dependencies": [
+        "FASE-S0-INC"
+      ],
+      "milestones": [
+        {
+          "id": "PRJ-EVD-SCRUM-M-MID-RELEASE",
+          "milestoneCode": "M-MID-RELEASE",
+          "milestoneName": "Revisión Intermedia de Producto (Mid-Release)",
+          "description": "Evaluación funcional del MVP ante los stakeholders al completar la mitad de los sprints.",
+          "phaseCode": "FASE-DEV-SPR",
+          "targetDate": "2027-01-12",
+          "isFormalGate": false,
+          "requiredDeliverables": [
+            "DEL-SPRINT-INCR"
+          ],
+          "dependencies": []
+        },
+        {
+          "id": "PRJ-EVD-SCRUM-M-SPRINTS-DONE",
+          "milestoneCode": "M-SPRINTS-DONE",
+          "milestoneName": "Conclusión de Sprints de Desarrollo",
+          "description": "Todas las historias del alcance planificado construidas y probadas.",
+          "phaseCode": "FASE-DEV-SPR",
+          "targetDate": "2027-02-08",
+          "isFormalGate": true,
+          "requiredDeliverables": [
+            "DEL-SPRINT-INCR",
+            "DEL-SPRINT-TESTS"
+          ],
+          "dependencies": []
+        }
+      ],
+      "deliverables": [
+        {
+          "id": "PRJ-EVD-SCRUM-DEL-SPRINT-INCR",
+          "deliverableCode": "DEL-SPRINT-INCR",
+          "deliverableName": "Incremento Funcional de Software",
+          "description": "Código ejecutable verificado y desplegado en ambiente de pruebas.",
+          "phaseCode": "FASE-DEV-SPR",
+          "candidateEcsType": "CODIGO_FUENTE",
+          "suggestedPath": "src/",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-01-12",
+          "responsibleRole": "DEVELOPER",
+          "raci": {
+            "accountable": "PRODUCT_OWNER",
+            "responsible": [
+              "DEVELOPER"
+            ],
+            "consulted": [
+              "TECH_LEAD"
+            ],
+            "informed": []
+          }
+        },
+        {
+          "id": "PRJ-EVD-SCRUM-DEL-SPRINT-TESTS",
+          "deliverableCode": "DEL-SPRINT-TESTS",
+          "deliverableName": "Batería de Pruebas Automatizadas de Regresión",
+          "description": "Pruebas E2E y de integración asociadas al incremento.",
+          "phaseCode": "FASE-DEV-SPR",
+          "candidateEcsType": "CODIGO_FUENTE",
+          "suggestedPath": "test/",
+          "isBaselineItem": false,
+          "estimatedDueDate": "2027-02-08",
+          "responsibleRole": "DEVELOPER",
+          "raci": {
+            "accountable": "PRODUCT_OWNER",
+            "responsible": [
+              "DEVELOPER"
+            ],
+            "consulted": [
+              "TECH_LEAD"
+            ],
+            "informed": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-FASE-REL-HAR",
+      "phaseCode": "FASE-REL-HAR",
+      "phaseName": "Hardening, Auditoría SCM y Cierre de Release",
+      "description": "Estabilización final de la versión, verificación de seguridad, auditoría de configuración y despliegue a producción.",
+      "relativeOrder": 3,
+      "startDate": "2027-02-09",
+      "endDate": "2027-02-22",
+      "durationDays": 14,
+      "durationPercentage": 15,
+      "isConcurrent": false,
+      "dependencies": [
+        "FASE-DEV-SPR"
+      ],
+      "milestones": [
+        {
+          "id": "PRJ-EVD-SCRUM-M-RELEASE-TAG",
+          "milestoneCode": "M-RELEASE-TAG",
+          "milestoneName": "Publicación Oficial de la Versión (Release Tag)",
+          "description": "Línea base etiquetada y paquete desplegable transferido a producción.",
+          "phaseCode": "FASE-REL-HAR",
+          "targetDate": "2027-02-22",
+          "isFormalGate": true,
+          "requiredDeliverables": [
+            "DEL-REL-NOTES",
+            "DEL-RETRO-REPORT"
+          ],
+          "dependencies": []
+        }
+      ],
+      "deliverables": [
+        {
+          "id": "PRJ-EVD-SCRUM-DEL-REL-NOTES",
+          "deliverableCode": "DEL-REL-NOTES",
+          "deliverableName": "Notas de la Versión (Release Notes)",
+          "description": "Resumen de características, correcciones y cambios respecto a la versión previa.",
+          "phaseCode": "FASE-REL-HAR",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/releases/RELEASE_NOTES.md",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-02-22",
+          "responsibleRole": "SCRUM_MASTER",
+          "raci": {
+            "accountable": "PRODUCT_OWNER",
+            "responsible": [
+              "SCRUM_MASTER",
+              "DEVELOPER",
+              "QA_AUTOMATION"
+            ],
+            "consulted": [
+              "TECH_LEAD"
+            ],
+            "informed": []
+          }
+        },
+        {
+          "id": "PRJ-EVD-SCRUM-DEL-RETRO-REPORT",
+          "deliverableCode": "DEL-RETRO-REPORT",
+          "deliverableName": "Informe de Retrospectiva y Métricas Ágiles",
+          "description": "Velocidad del equipo, lead time y oportunidades de mejora continua.",
+          "phaseCode": "FASE-REL-HAR",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/scrum/RETROSPECTIVA_FINAL.md",
+          "isBaselineItem": false,
+          "estimatedDueDate": "2027-02-22",
+          "responsibleRole": "SCRUM_MASTER",
+          "raci": {
+            "accountable": "PRODUCT_OWNER",
+            "responsible": [
+              "SCRUM_MASTER",
+              "DEVELOPER",
+              "QA_AUTOMATION"
+            ],
+            "consulted": [
+              "TECH_LEAD"
+            ],
+            "informed": []
+          }
+        }
+      ]
+    }
+  ],
+  "cycles": [
+    {
+      "id": "PRJ-EVD-SCRUM-SPRINT-00",
+      "cycleCode": "SPRINT-00",
+      "name": "Sprint 0: Inception y Backlog Inicial",
+      "cycleNumber": 0,
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-14",
+      "durationDays": 14,
+      "associatedPhaseCode": "FASE-S0-INC",
+      "dependencies": []
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-SPRINT-01",
+      "cycleCode": "SPRINT-01",
+      "name": "Sprint 1: Iteración de Desarrollo",
+      "cycleNumber": 1,
+      "startDate": "2026-12-15",
+      "endDate": "2026-12-28",
+      "durationDays": 14,
+      "associatedPhaseCode": "FASE-DEV-SPR",
+      "dependencies": [
+        "SPRINT-00"
+      ]
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-SPRINT-02",
+      "cycleCode": "SPRINT-02",
+      "name": "Sprint 2: Iteración de Desarrollo",
+      "cycleNumber": 2,
+      "startDate": "2026-12-29",
+      "endDate": "2027-01-11",
+      "durationDays": 14,
+      "associatedPhaseCode": "FASE-DEV-SPR",
+      "dependencies": [
+        "SPRINT-01"
+      ]
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-SPRINT-03",
+      "cycleCode": "SPRINT-03",
+      "name": "Sprint 3: Iteración de Desarrollo",
+      "cycleNumber": 3,
+      "startDate": "2027-01-12",
+      "endDate": "2027-01-25",
+      "durationDays": 14,
+      "associatedPhaseCode": "FASE-DEV-SPR",
+      "dependencies": [
+        "SPRINT-02"
+      ]
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-SPRINT-04",
+      "cycleCode": "SPRINT-04",
+      "name": "Sprint 4: Iteración de Desarrollo",
+      "cycleNumber": 4,
+      "startDate": "2027-01-26",
+      "endDate": "2027-02-08",
+      "durationDays": 14,
+      "associatedPhaseCode": "FASE-DEV-SPR",
+      "dependencies": [
+        "SPRINT-03"
+      ]
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-SPRINT-05",
+      "cycleCode": "SPRINT-05",
+      "name": "Sprint 5: Hardening, Cierre y Release",
+      "cycleNumber": 5,
+      "startDate": "2027-02-09",
+      "endDate": "2027-02-22",
+      "durationDays": 14,
+      "associatedPhaseCode": "FASE-REL-HAR",
+      "dependencies": [
+        "SPRINT-04"
+      ]
+    }
+  ],
+  "milestones": [
+    {
+      "id": "PRJ-EVD-SCRUM-M-DOD-READY",
+      "milestoneCode": "M-DOD-READY",
+      "milestoneName": "Definición de Hecho (DoD) y Backlog Inicial Aprobado",
+      "description": "Hito de inicio formal: criterios de aceptación y entorno de desarrollo listos.",
+      "phaseCode": "FASE-S0-INC",
+      "targetDate": "2026-12-14",
+      "isFormalGate": true,
+      "requiredDeliverables": [
+        "DEL-PROD-BACKLOG",
+        "DEL-DOD-DOC"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-M-MID-RELEASE",
+      "milestoneCode": "M-MID-RELEASE",
+      "milestoneName": "Revisión Intermedia de Producto (Mid-Release)",
+      "description": "Evaluación funcional del MVP ante los stakeholders al completar la mitad de los sprints.",
+      "phaseCode": "FASE-DEV-SPR",
+      "targetDate": "2027-01-12",
+      "isFormalGate": false,
+      "requiredDeliverables": [
+        "DEL-SPRINT-INCR"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-M-SPRINTS-DONE",
+      "milestoneCode": "M-SPRINTS-DONE",
+      "milestoneName": "Conclusión de Sprints de Desarrollo",
+      "description": "Todas las historias del alcance planificado construidas y probadas.",
+      "phaseCode": "FASE-DEV-SPR",
+      "targetDate": "2027-02-08",
+      "isFormalGate": true,
+      "requiredDeliverables": [
+        "DEL-SPRINT-INCR",
+        "DEL-SPRINT-TESTS"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-M-RELEASE-TAG",
+      "milestoneCode": "M-RELEASE-TAG",
+      "milestoneName": "Publicación Oficial de la Versión (Release Tag)",
+      "description": "Línea base etiquetada y paquete desplegable transferido a producción.",
+      "phaseCode": "FASE-REL-HAR",
+      "targetDate": "2027-02-22",
+      "isFormalGate": true,
+      "requiredDeliverables": [
+        "DEL-REL-NOTES",
+        "DEL-RETRO-REPORT"
+      ],
+      "dependencies": []
+    }
+  ],
+  "deliverables": [
+    {
+      "id": "PRJ-EVD-SCRUM-DEL-PROD-BACKLOG",
+      "deliverableCode": "DEL-PROD-BACKLOG",
+      "deliverableName": "Product Backlog Inicial Priorizado",
+      "description": "Historias de usuario con criterios de aceptación e historias épicas.",
+      "phaseCode": "FASE-S0-INC",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/scrum/PRODUCT_BACKLOG.md",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2026-12-14",
+      "responsibleRole": "PRODUCT_OWNER",
+      "raci": {
+        "accountable": "PRODUCT_OWNER",
+        "responsible": [
+          "PRODUCT_OWNER"
+        ],
+        "consulted": [
+          "TECH_LEAD"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-DEL-DOD-DOC",
+      "deliverableCode": "DEL-DOD-DOC",
+      "deliverableName": "Acuerdo de Trabajo y Definición de Hecho (DoD)",
+      "description": "Estándares de calidad y requisitos para considerar una historia completada.",
+      "phaseCode": "FASE-S0-INC",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/scrum/DEFINITION_OF_DONE.md",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2026-12-14",
+      "responsibleRole": "PRODUCT_OWNER",
+      "raci": {
+        "accountable": "PRODUCT_OWNER",
+        "responsible": [
+          "PRODUCT_OWNER"
+        ],
+        "consulted": [
+          "TECH_LEAD"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-DEL-SPRINT-INCR",
+      "deliverableCode": "DEL-SPRINT-INCR",
+      "deliverableName": "Incremento Funcional de Software",
+      "description": "Código ejecutable verificado y desplegado en ambiente de pruebas.",
+      "phaseCode": "FASE-DEV-SPR",
+      "candidateEcsType": "CODIGO_FUENTE",
+      "suggestedPath": "src/",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-01-12",
+      "responsibleRole": "DEVELOPER",
+      "raci": {
+        "accountable": "PRODUCT_OWNER",
+        "responsible": [
+          "DEVELOPER"
+        ],
+        "consulted": [
+          "TECH_LEAD"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-DEL-SPRINT-TESTS",
+      "deliverableCode": "DEL-SPRINT-TESTS",
+      "deliverableName": "Batería de Pruebas Automatizadas de Regresión",
+      "description": "Pruebas E2E y de integración asociadas al incremento.",
+      "phaseCode": "FASE-DEV-SPR",
+      "candidateEcsType": "CODIGO_FUENTE",
+      "suggestedPath": "test/",
+      "isBaselineItem": false,
+      "estimatedDueDate": "2027-02-08",
+      "responsibleRole": "DEVELOPER",
+      "raci": {
+        "accountable": "PRODUCT_OWNER",
+        "responsible": [
+          "DEVELOPER"
+        ],
+        "consulted": [
+          "TECH_LEAD"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-DEL-REL-NOTES",
+      "deliverableCode": "DEL-REL-NOTES",
+      "deliverableName": "Notas de la Versión (Release Notes)",
+      "description": "Resumen de características, correcciones y cambios respecto a la versión previa.",
+      "phaseCode": "FASE-REL-HAR",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/releases/RELEASE_NOTES.md",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-02-22",
+      "responsibleRole": "SCRUM_MASTER",
+      "raci": {
+        "accountable": "PRODUCT_OWNER",
+        "responsible": [
+          "SCRUM_MASTER",
+          "DEVELOPER",
+          "QA_AUTOMATION"
+        ],
+        "consulted": [
+          "TECH_LEAD"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-DEL-RETRO-REPORT",
+      "deliverableCode": "DEL-RETRO-REPORT",
+      "deliverableName": "Informe de Retrospectiva y Métricas Ágiles",
+      "description": "Velocidad del equipo, lead time y oportunidades de mejora continua.",
+      "phaseCode": "FASE-REL-HAR",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/scrum/RETROSPECTIVA_FINAL.md",
+      "isBaselineItem": false,
+      "estimatedDueDate": "2027-02-22",
+      "responsibleRole": "SCRUM_MASTER",
+      "raci": {
+        "accountable": "PRODUCT_OWNER",
+        "responsible": [
+          "SCRUM_MASTER",
+          "DEVELOPER",
+          "QA_AUTOMATION"
+        ],
+        "consulted": [
+          "TECH_LEAD"
+        ],
+        "informed": []
+      }
+    }
+  ],
+  "suggestedEcs": [
+    {
+      "id": "PRJ-EVD-SCRUM-ECS-APP-CORE",
+      "ecsCode": "PRJ-EVD-SCRUM-ECS-APP-CORE",
+      "name": "Código Aplicativo del Producto",
+      "type": "CODIGO_FUENTE",
+      "defaultPath": "src/",
+      "description": "Módulos y componentes del software.",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-ECS-BACKLOG",
+      "ecsCode": "PRJ-EVD-SCRUM-ECS-BACKLOG",
+      "name": "Especificación y Backlog de Producto",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/scrum/PRODUCT_BACKLOG.md",
+      "description": "Registro de alcance e historias de usuario.",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-ECS-DEL-DOD-DOC",
+      "ecsCode": "PRJ-EVD-SCRUM-ECS-DEL-DOD-DOC",
+      "name": "Acuerdo de Trabajo y Definición de Hecho (DoD)",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/scrum/DEFINITION_OF_DONE.md",
+      "description": "Estándares de calidad y requisitos para considerar una historia completada.",
+      "originDeliverableCode": "DEL-DOD-DOC",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-ECS-DEL-SPRINT-TESTS",
+      "ecsCode": "PRJ-EVD-SCRUM-ECS-DEL-SPRINT-TESTS",
+      "name": "Batería de Pruebas Automatizadas de Regresión",
+      "type": "CODIGO_FUENTE",
+      "defaultPath": "test/",
+      "description": "Pruebas E2E y de integración asociadas al incremento.",
+      "originDeliverableCode": "DEL-SPRINT-TESTS",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-ECS-DEL-REL-NOTES",
+      "ecsCode": "PRJ-EVD-SCRUM-ECS-DEL-REL-NOTES",
+      "name": "Notas de la Versión (Release Notes)",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/releases/RELEASE_NOTES.md",
+      "description": "Resumen de características, correcciones y cambios respecto a la versión previa.",
+      "originDeliverableCode": "DEL-REL-NOTES",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-SCRUM-ECS-DEL-RETRO-REPORT",
+      "ecsCode": "PRJ-EVD-SCRUM-ECS-DEL-RETRO-REPORT",
+      "name": "Informe de Retrospectiva y Métricas Ágiles",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/scrum/RETROSPECTIVA_FINAL.md",
+      "description": "Velocidad del equipo, lead time y oportunidades de mejora continua.",
+      "originDeliverableCode": "DEL-RETRO-REPORT",
+      "initialStatus": "PROPOSED"
+    }
+  ],
+  "roles": [
+    {
+      "roleIdentifier": "PRODUCT_OWNER",
+      "roleName": "Product Owner (Dueño del Producto)",
+      "description": "Maximiza el valor del producto, gestiona y prioriza el Product Backlog y define criterios de aceptación.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-01",
+      "canBeShared": false,
+      "raciDefault": "ACCOUNTABLE"
+    },
+    {
+      "roleIdentifier": "SCRUM_MASTER",
+      "roleName": "Scrum Master / Facilitador",
+      "description": "Garantiza la adopción de Scrum, remueve impedimentos y vela por la cadencia de los eventos.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-09",
+      "canBeShared": false,
+      "raciDefault": "RESPONSIBLE"
+    },
+    {
+      "roleIdentifier": "TECH_LEAD",
+      "roleName": "Líder Técnico / Arquitecto Ágil",
+      "description": "Supervisa la arquitectura evolutiva, estándares de código y revisión técnica de Pull Requests.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-03",
+      "canBeShared": false,
+      "raciDefault": "CONSULTED"
+    },
+    {
+      "roleIdentifier": "DEVELOPER",
+      "roleName": "Desarrollador de Software",
+      "description": "Construye los incrementos de software terminados según la Definición de Hecho (DoD).",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-06",
+      "canBeShared": true,
+      "raciDefault": "RESPONSIBLE"
+    },
+    {
+      "roleIdentifier": "QA_AUTOMATION",
+      "roleName": "Especialista en Automatización QA",
+      "description": "Diseña pruebas automatizadas de regresión y verifica la conformidad en cada Sprint.",
+      "isMandatory": false,
+      "suggestedScmProfile": "PU-07",
+      "canBeShared": true,
+      "raciDefault": "RESPONSIBLE"
+    }
+  ],
+  "scmGovernance": {
+    "branchingStrategy": "GITHUB_FLOW",
+    "suggestedBranches": [
+      "main",
+      "feature/*"
+    ],
+    "requiresFormalCCB": false,
+    "baselineRules": [
+      {
+        "baselineAtMilestone": true,
+        "autoTagPattern": "v{major}.{minor}.{patch}-sprint{cycle}",
+        "strictLocking": false,
+        "requiresQaPassForRelease": true
+      }
+    ],
+    "suggestedDirectoryStructure": [
+      "docs/scrum/",
+      "docs/releases/",
+      "backend/src/",
+      "prototype/src/",
+      "test/"
+    ]
+  },
+  "summary": {
+    "totalDays": 84,
+    "totalPhases": 3,
+    "totalMilestones": 4,
+    "totalDeliverables": 6,
+    "totalEcs": 6,
+    "totalCycles": 6,
+    "formalGatesCount": 3
+  }
+}

@@ -30,7 +30,7 @@ export class HealthController {
       details: {
         connected: isDbConnected,
         latencyMs: isDbConnected ? latencyMs : null,
-        engine: isDbConnected ? 'PostgreSQL (Supabase)' : 'Local Resilient Adapter',
+        engine: isDbConnected ? 'PostgreSQL' : 'Local Resilient Adapter',
       },
     };
   }

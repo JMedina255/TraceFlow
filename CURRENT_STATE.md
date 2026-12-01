@@ -1,0 +1,90 @@
+# TraceFlow SCM — Estado de H02-B1.5-R4C
+
+- Fecha: 2026-11-27
+- Modo: CERT
+- Rama: `feat/mvp-integral-traceflow`
+
+## Certificación consolidada
+
+- MIMCP 23/23, incluidas MIMCP-03 (sin elevación por asignación metodológica) y MIMCP-17 (DA-06 ante membresía suspendida o acceso externo).
+- Resultados acreditados: backend no físico 299/299, PostgreSQL 160/160, HTTP posterior 31/31, frontend 9/9 suites y 97 escenarios. Lint, build y ciclo DDL aprobados.
+
+## Desarrollo
+
+- Destino verificado: PostgreSQL 17.12, `127.0.0.1:5433/traceflow_mvp_dev`. Respaldo privado de 217077 bytes, restaurado y contrastado con 34 tablas, ACL y secuencias. SHA-256: `df3db7ba4424048cd5bc4b19a28a3d7c71b0973f3f7fc8e463ad3a61e9fb7fe5`. El [HANDOFF](docs/evidence/mvp-h01/HANDOFF.md#27-mvp-h02-b15--cierre-y-migración-controlada-a-desarrollo-2026-11-27) contiene el archivo y procedimiento de recuperación.
+- Migraciones 202611270001→202611270003 confirmadas en una transacción. Cinco plantillas activas, segunda siembra 0 nuevas y 5 preservadas. Cero snapshots y cero referencias asignadas a proyectos históricos.
+- Usuarios 20→20, proyectos 5→5, RFC 0→0, ECS 6→6 y versiones de ECS 0→0. Datos históricos y ACL íntegros. Auditoría 155→157 exclusivamente por login y logout de la verificación, con una sesión nueva ya revocada y cadena íntegra.
+- HTTP en backend temporal de loopback: health, login, perfil, catálogo, detalle y logout 200. Catálogo anónimo y sesión cerrada 401. Instancia temporal finalizada. Sin listener de desarrollo observado en 3001 ni frontend activo en 5173. La verificación frontend se apoya en las suites y el build acreditados.
+
+**APTO PARA H02-B2.** Su inicio requiere una instrucción explícita.
+
+## SESSION-02 — Cierre de jornada en modo ECO (2026-11-27)
+
+- HEAD certificado: `1bc2ace7`. Rama adelantada siete commits respecto a su upstream local.
+- Pendientes de publicación, de más antiguo a más reciente: `7be786a`, `268ed93`, `045078b`, `1a725f2`, `2f5da81`, `d28b4e4`, `1bc2ace`.
+- Los cinco JSON de evidencia difieren únicamente en `metadata.generatedAt`. Se conservaron los cambios locales.
+- La inspección de procesos y la consulta de solo lectura a PostgreSQL 17 no detectaron procesos temporales, sesiones de certificación o desarrollo, bases de restauración, roles efímeros ni bloqueos de certificación o migración.
+- Respaldo privado de 217077 bytes en `..\backup-r4c-20261127105038840-2f45fa\traceflow_mvp_dev.dump`, relativo a la raíz del repositorio. Su SHA-256 coincide con el registro de la restauración verificada.
+- Siguiente incremento registrado: **ECO-02**, pendiente de instrucción. Las configuraciones locales y los respaldos se preservaron.
+
+### Recuperación (referencia para una sesión futura)
+
+Ejecutar solo con autorización en PostgreSQL 17 local. La restauración apunta a una base nueva. Comparar los datos, ACL y auditoría con `verificacion.json` antes de considerar cualquier sustitución.
+
+~~~powershell
+$archive = 'C:\Users\Admin\Desktop\Proyectos\TraceFlowSCM\backup-r4c-20261127105038840-2f45fa\traceflow_mvp_dev.dump'
+if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne 'df3db7ba4424048cd5bc4b19a28a3d7c71b0973f3f7fc8e463ad3a61e9fb7fe5') {
+    throw 'Respaldo incorrecto'
+}
+$pgBin = 'C:\Program Files\PostgreSQL\17\bin'
+$recoveryDb = 'traceflow_recovery_r4c_' + [Guid]::NewGuid().ToString('N').Substring(0,12)
+$pgArgs = @('-h','127.0.0.1','-p','5433','-U','postgres','-W')
+$env:PGHOSTADDR = '127.0.0.1'
+$env:PGSSLMODE = 'disable'
+$guard = @'
+DO $$ BEGIN
+  IF inet_server_addr() <> inet '127.0.0.1' OR inet_server_port() <> 5433
+     OR current_database() <> 'postgres' OR current_setting('server_version_num')::integer / 10000 <> 17
+  THEN RAISE EXCEPTION 'Destino no autorizado'; END IF;
+END $$;
+'@
+& (Join-Path $pgBin 'psql.exe') -X @pgArgs -d postgres -v ON_ERROR_STOP=1 -c $guard -c "CREATE DATABASE $recoveryDb TEMPLATE template0"
+if ($LASTEXITCODE) { throw 'No se creó la base de recuperación' }
+& (Join-Path $pgBin 'pg_restore.exe') @pgArgs -d $recoveryDb --single-transaction --exit-on-error $archive
+if ($LASTEXITCODE) { throw 'Restauración fallida' }
+~~~
+
+## SEC-01 — Saneamiento local en modo CERT (2026-11-27)
+
+- Base remota verificada: `c76120a`. HEAD saneado: `5105299`. Se reconstruyeron los ocho commits conservando orden, autoría, fechas y mensajes.
+- Respaldo con ACL privada en `..\backup-sec01-20261127-061002-e1299071\`. Bundle completo y parche de los cinco JSON verificados con SHA-256. Las huellas de los JSON se conservaron byte a byte.
+- El escaneo del historial saliente cubrió blobs de texto e imágenes (OCR de 17 capturas). Se retiraron los valores activos de HANDOFF y del arnés H02-A. Los literales de fixtures sintéticos se conservaron. `.gitignore` protege configuraciones y respaldos.
+
+| Original | Saneado |
+|---|---|
+| `7be786a` | `f4d5b8d` |
+| `268ed93` | `0a1d70c` |
+| `045078b` | `e6619df` |
+| `1a725f2` | `7bdfc0c` |
+| `2f5da81` | `694dabb` |
+| `d28b4e4` | `244640e` |
+| `1bc2ace` | `b3e0599` |
+| `6f9f79f` | `5105299` |
+
+### Rotación y validación focalizada
+
+- DEMO-01: coordinar con el responsable la sustitución de la contraseña compartida por credenciales individuales y la revocación de las sesiones demo.
+- PostgreSQL 17 local: coordinar la rotación de `traceflow_app` y la actualización de `DATABASE_URL`, `TEST_DATABASE_URL` y `TEST_DB_APP_PASSWORD` donde correspondan. Requiere autorización específica para PostgreSQL. Los runners actuales de CERT usan roles efímeros.
+- Sintaxis y configuración del arnés verificadas de forma local, incluyendo la falta de variables. Tras la rotación, comprobar conexión y login/catálogo MIMCP con las credenciales nuevas en una ventana autorizada. La equivalencia del resto del árbol preserva las certificaciones de las 160 pruebas y de DDL.
+- **NO APTO PARA PUBLICACIÓN** hasta confirmar la rotación y las verificaciones focalizadas. La correspondencia queda registrada como cambio documental local.
+
+## SEC-02 — Rotación de credenciales en modo CERT (2026-12-01)
+
+- PostgreSQL 17.12 local en `127.0.0.1:5433`, base `traceflow_mvp_dev`. Respaldo previo privado, de 247525 bytes y 36 tablas, verificado mediante lectura completa. SHA-256 `b819d99b94ff5343dd7a68a4df3c587e72b3faff19cbb1866d8e31022ed2364a`.
+- Rotación transaccional de las nueve cuentas DEMO-01 y `traceflow_app`, con 41 sesiones previas revocadas. El contraste de las 36 tablas y las ACL verificó la preservación de usuarios, roles, permisos, asignaciones y registros históricos fuera de los cambios autorizados. La auditoría conservó su encadenamiento.
+- Configuraciones privadas actualizadas con acceso exclusivo del titular. `TRACEFLOW_DEMO_CREDENTIALS_FILE` apunta al archivo externo de custodia. H02-A usa credenciales individuales de PU-01 y PU-09. CERT obtiene su rol efímero a partir del destino aislado `traceflow_cert`.
+- PostgreSQL rechazó la credencial anterior con `28P01` y aceptó la nueva. La API rechazó los nueve logins anteriores con `401` y aceptó los nueve nuevos con `200`. Health confirmó PostgreSQL conectado. Catálogo y detalle MIMCP respondieron `200` con sesión y el catálogo anónimo respondió `401`. Cinco plantillas contrastadas con PostgreSQL. Nueve sesiones de verificación cerradas, con cero sesiones DEMO-01 sin revocar.
+- Build y lint aprobados. H02-A aceptó la configuración local y rechazó un destino remoto. Las 16 pruebas de salvaguarda CERT y el modo de recuperación pasaron. La invocación inicial del arnés inició accidentalmente las pruebas físicas y se interrumpió. Se retiró su rol efímero y se comprobó que CERT quedó sin roles de ejecución, bloqueos ni sesiones.
+- Escaneo saliente desde `c76120a` sobre texto, mensajes de commit e imágenes mediante OCR, sin hallazgos de credenciales publicables en el rango.
+
+**APTO PARA PUBLICACIÓN en el alcance de SEC-02.**

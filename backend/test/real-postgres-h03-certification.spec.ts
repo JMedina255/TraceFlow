@@ -22,7 +22,7 @@ import * as path from 'node:path';
 import pg from 'pg';
 import { ConflictException, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
 
-import { resetAndMigrateRealPostgres } from './helpers/real-db-helper.js';
+import { certMigrationSql, resetAndMigrateRealPostgres } from './helpers/real-db-helper.js';
 import { DatabaseService } from '../src/database/database.service.js';
 import { OrganizationsRepository } from '../src/modules/organizations/organizations.repository.js';
 import { OrganizationsService } from '../src/modules/organizations/organizations.service.js';
@@ -120,12 +120,10 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H03)', 
     process.env.NODE_ENV = 'test';
     process.env.DATABASE_MODE = 'postgres';
     process.env.DATABASE_SSL = 'false';
-    const appPwd = process.env.TEST_DB_APP_PASSWORD || 'TestAppPassword123!';
-    process.env.TEST_DATABASE_URL = `postgresql://traceflow_app:${encodeURIComponent(appPwd)}@127.0.0.1:5432/traceflow_cert`;
 
     // 2. Reiniciar y migrar base de datos real con las 5 migraciones oficiales (hasta H03)
     const setupResult = await resetAndMigrateRealPostgres({
-      allowDestructiveReset: process.env.ALLOW_DESTRUCTIVE_DATABASE_RESET === 'true',
+
       targetMigration: 'H03',
     });
     adminPool = setupResult.adminPool;
@@ -401,7 +399,7 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H03)', 
         path.resolve(process.cwd(), '../supabase/migrations/202611260009_mvp_roles_pu08_pu09_and_admin.sql'),
         'utf8'
       );
-      await adminPool.query(migMvpH01);
+      await adminPool.query(certMigrationSql(migMvpH01));
 
       // Crear una organización y un proyecto BORRADOR nuevo para pruebas de flujo
       const org = await orgsService.createOrganization(
@@ -834,7 +832,7 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H03)', 
       const client = await adminPool.connect();
       try {
         await client.query("SET traceflow.allow_force_mvp_h01_rollback = 'true';");
-        await client.query(rbMvpH01);
+        await client.query(certMigrationSql(rbMvpH01));
       } finally {
         client.release();
       }
@@ -848,7 +846,7 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H03)', 
 
     it('H03-V15-A: Salvaguarda de integridad en PostgreSQL Real: intento de rollback cuando existen datos operativos de planificación es abortado con excepción (H03-R05)', async () => {
       // 1. El intento de rollback directo sin flag deliberado debe fallar con error de seguridad
-      await expect(adminPool.query(rollbackSql)).rejects.toThrow(/BLOQUEO DE SEGURIDAD \(INIT-H03\)/);
+      await expect(adminPool.query(certMigrationSql(rollbackSql))).rejects.toThrow(/BLOQUEO DE SEGURIDAD \(INIT-H03\)/);
 
       // 2. Verificar que las 6 tablas continúan existiendo e intactas
       const h03Tables = [
@@ -870,7 +868,7 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H03)', 
       const client = await adminPool.connect();
       try {
         await client.query("SET traceflow.allow_force_h03_rollback = 'true';");
-        await client.query(rollbackSql);
+        await client.query(certMigrationSql(rollbackSql));
       } finally {
         client.release();
       }

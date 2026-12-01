@@ -57,8 +57,9 @@ export const ACTION_PERMISSIONS: Record<SystemAction, CanonicalRoleId[]> = {
  */
 export const ROUTE_PERMISSIONS: Record<string, CanonicalRoleId[]> = {
   '/dashboard': ['PU-01', 'PU-02', 'PU-03', 'PU-04', 'PU-05', 'PU-06', 'PU-07', 'PU-08', 'PU-09'],
-  '/projects': ['PU-02', 'PU-03', 'PU-04', 'PU-05', 'PU-09'],
-  '/projects/:projectId': ['PU-02', 'PU-03', 'PU-04', 'PU-05', 'PU-09'],
+  '/projects': ['PU-02', 'PU-03', 'PU-04', 'PU-05', 'PU-08', 'PU-09'],
+  '/projects/new': ['PU-09'], // Exclusivo Jefe de Proyecto autorizado (CU-02 / MVP-H02)
+  '/projects/:projectId': ['PU-02', 'PU-03', 'PU-04', 'PU-05', 'PU-08', 'PU-09'],
   '/rfcs': ['PU-01', 'PU-02', 'PU-03', 'PU-04', 'PU-05', 'PU-06', 'PU-07', 'PU-09'],
   '/rfcs/new': ['PU-01'], // Exclusivo Solicitante (CU-04)
   '/rfcs/:rfcId': ['PU-01', 'PU-02', 'PU-03', 'PU-04', 'PU-05', 'PU-06', 'PU-07', 'PU-09'],

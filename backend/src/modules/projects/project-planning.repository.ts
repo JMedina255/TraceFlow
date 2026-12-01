@@ -267,7 +267,7 @@ export class ProjectPlanningRepository {
   // ==========================================================================
   // EQUIPO Y ROLES DE PROYECTO (project_team_role)
   // ==========================================================================
-  async findTeamRolesByProjectId(projectId: string): Promise<ProjectTeamRoleEntity[]> {
+  async findTeamRolesByProjectId(projectId: string, client?: pg.PoolClient): Promise<ProjectTeamRoleEntity[]> {
     if (this.db.getDatabaseMode() === 'postgres') {
       const sql = `
         SELECT ptr.*,
@@ -279,7 +279,9 @@ export class ProjectPlanningRepository {
         WHERE ptr.project_id = $1
         ORDER BY ptr.assigned_at ASC;
       `;
-      const res = await this.db.query<ProjectTeamRoleEntity>(sql, [projectId]);
+      const res = client
+        ? await client.query<ProjectTeamRoleEntity>(sql, [projectId])
+        : await this.db.query<ProjectTeamRoleEntity>(sql, [projectId]);
       return res.rows;
     }
     return this.mockTeamRoles.filter((tr) => tr.project_id === projectId);
@@ -424,10 +426,15 @@ export class ProjectPlanningRepository {
   // ==========================================================================
   // METODOLOGÍA (project_methodology)
   // ==========================================================================
-  async findMethodologyByProjectId(projectId: string): Promise<ProjectMethodologyEntity | null> {
+  async findMethodologyByProjectId(
+    projectId: string,
+    client?: pg.PoolClient,
+  ): Promise<ProjectMethodologyEntity | null> {
     if (this.db.getDatabaseMode() === 'postgres') {
       const sql = 'SELECT * FROM traceflow.project_methodology WHERE project_id = $1;';
-      const res = await this.db.query<ProjectMethodologyEntity>(sql, [projectId]);
+      const res = client
+        ? await client.query<ProjectMethodologyEntity>(sql, [projectId])
+        : await this.db.query<ProjectMethodologyEntity>(sql, [projectId]);
       return res.rows[0] || null;
     }
     return this.mockMethodologies.find((m) => m.project_id === projectId) || null;

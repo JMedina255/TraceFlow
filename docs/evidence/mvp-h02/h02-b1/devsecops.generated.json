@@ -1,0 +1,750 @@
+{
+  "metadata": {
+    "generatedAt": "2026-11-27T10:41:25.315Z",
+    "generatorVersion": "1.0.0",
+    "deterministicHash": "89e8d3ed8fc19a3651124859ad5f43af6b4d9b1fdec3f988aa00f3c4d32d0337",
+    "projectCode": "PRJ-EVD-DEVSECOPS",
+    "projectName": "Proyecto Demostrativo DEVSECOPS",
+    "templateId": "tpl-devsecops-continuous-v1",
+    "templateCode": "DEVSECOPS",
+    "templateVersion": "1.0.0",
+    "methodologyCategory": "MODERNA",
+    "planningModel": "CONTINUOUS_FLOW",
+    "historicalMapping": "HIBRIDA"
+  },
+  "parameters": {
+    "startDate": "2026-12-01",
+    "endDate": "2027-03-10",
+    "totalDurationDays": 100,
+    "teamSize": 3,
+    "requiresFormalCCB": true
+  },
+  "wbs": [
+    {
+      "id": "PRJ-EVD-DEVSECOPS-WBS-1",
+      "code": "WBS-1",
+      "name": "Proyecto Demostrativo DEVSECOPS (PRJ-EVD-DEVSECOPS)",
+      "level": 1,
+      "type": "PROJECT",
+      "startDate": "2026-12-01",
+      "endDate": "2027-03-10",
+      "durationDays": 100
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-WBS-1.1",
+      "code": "WBS-1.1",
+      "name": "Modelado de Amenazas y Pipeline Base de Seguridad",
+      "level": 2,
+      "type": "PHASE",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-25",
+      "durationDays": 25,
+      "parentCode": "WBS-1"
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-WBS-1.1.1",
+      "code": "WBS-1.1.1",
+      "name": "Documento de Modelado de Amenazas (Threat Model)",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-25",
+      "durationDays": 25,
+      "parentCode": "WBS-1.1"
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-WBS-1.1.2",
+      "code": "WBS-1.1.2",
+      "name": "Configuración del Pipeline de Seguridad CI/CD",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-25",
+      "durationDays": 25,
+      "parentCode": "WBS-1.1"
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-WBS-1.1.M1",
+      "code": "WBS-1.1.M1",
+      "name": "Hito: Pipeline CI/CD con Puertas de Seguridad Habilitadas",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2026-12-25",
+      "endDate": "2026-12-25",
+      "durationDays": 1,
+      "parentCode": "WBS-1.1",
+      "isMilestoneGate": true
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-WBS-1.2",
+      "code": "WBS-1.2",
+      "name": "Construcción con Seguridad Continua e Inspección Automatizada",
+      "level": 2,
+      "type": "PHASE",
+      "startDate": "2026-12-26",
+      "endDate": "2027-03-10",
+      "durationDays": 75,
+      "parentCode": "WBS-1"
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-WBS-1.2.1",
+      "code": "WBS-1.2.1",
+      "name": "Código Fuente Auditado del Sistema",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-26",
+      "endDate": "2027-03-10",
+      "durationDays": 75,
+      "parentCode": "WBS-1.2"
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-WBS-1.2.2",
+      "code": "WBS-1.2.2",
+      "name": "Reporte de Análisis Estático de Seguridad (SAST)",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-26",
+      "endDate": "2027-03-10",
+      "durationDays": 75,
+      "parentCode": "WBS-1.2"
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-WBS-1.2.M1",
+      "code": "WBS-1.2.M1",
+      "name": "Hito: Aprobación de Puertas de Calidad (Quality Gate Zero-Vulnerability)",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2027-03-10",
+      "endDate": "2027-03-10",
+      "durationDays": 1,
+      "parentCode": "WBS-1.2",
+      "isMilestoneGate": true
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-WBS-1.3",
+      "code": "WBS-1.3",
+      "name": "Entrega Continua, SBOM y Gobernanza en Producción",
+      "level": 2,
+      "type": "PHASE",
+      "startDate": "2026-12-26",
+      "endDate": "2027-03-10",
+      "durationDays": 75,
+      "parentCode": "WBS-1"
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-WBS-1.3.1",
+      "code": "WBS-1.3.1",
+      "name": "Inventario de Componentes de Software (SBOM - CycloneDX)",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-26",
+      "endDate": "2027-03-10",
+      "durationDays": 75,
+      "parentCode": "WBS-1.3"
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-WBS-1.3.2",
+      "code": "WBS-1.3.2",
+      "name": "Certificado de Conformidad y Seguridad DevSecOps",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-26",
+      "endDate": "2027-03-10",
+      "durationDays": 75,
+      "parentCode": "WBS-1.3"
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-WBS-1.3.M1",
+      "code": "WBS-1.3.M1",
+      "name": "Hito: Certificación de Seguridad y Publicación a Producción",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2027-03-10",
+      "endDate": "2027-03-10",
+      "durationDays": 1,
+      "parentCode": "WBS-1.3",
+      "isMilestoneGate": true
+    }
+  ],
+  "phases": [
+    {
+      "id": "PRJ-EVD-DEVSECOPS-FASE-SEC-MOD",
+      "phaseCode": "FASE-SEC-MOD",
+      "phaseName": "Modelado de Amenazas y Pipeline Base de Seguridad",
+      "description": "Identificación de vectores de ataque, definición del modelo STRIDE y configuración de herramientas SAST/SCA.",
+      "relativeOrder": 1,
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-25",
+      "durationDays": 25,
+      "durationPercentage": 25,
+      "isConcurrent": false,
+      "dependencies": [],
+      "milestones": [
+        {
+          "id": "PRJ-EVD-DEVSECOPS-M-PIPELINE-READY",
+          "milestoneCode": "M-PIPELINE-READY",
+          "milestoneName": "Pipeline CI/CD con Puertas de Seguridad Habilitadas",
+          "description": "Infraestructura de build lista con escaneo automatizado en cada Pull Request.",
+          "phaseCode": "FASE-SEC-MOD",
+          "targetDate": "2026-12-25",
+          "isFormalGate": true,
+          "requiredDeliverables": [
+            "DEL-THREAT-MODEL",
+            "DEL-PIPELINE-CFG"
+          ],
+          "dependencies": []
+        }
+      ],
+      "deliverables": [
+        {
+          "id": "PRJ-EVD-DEVSECOPS-DEL-THREAT-MODEL",
+          "deliverableCode": "DEL-THREAT-MODEL",
+          "deliverableName": "Documento de Modelado de Amenazas (Threat Model)",
+          "description": "Análisis de vectores de ataque, superficies expuestas y controles mitigantes.",
+          "phaseCode": "FASE-SEC-MOD",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/seguridad/THREAT_MODEL.md",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2026-12-25",
+          "responsibleRole": "COMPLIANCE_ANALYST",
+          "raci": {
+            "accountable": "DEVSECOPS_LEAD",
+            "responsible": [
+              "COMPLIANCE_ANALYST"
+            ],
+            "consulted": [
+              "SECURITY_CHAMPION",
+              "COMPLIANCE_ANALYST"
+            ],
+            "informed": []
+          }
+        },
+        {
+          "id": "PRJ-EVD-DEVSECOPS-DEL-PIPELINE-CFG",
+          "deliverableCode": "DEL-PIPELINE-CFG",
+          "deliverableName": "Configuración del Pipeline de Seguridad CI/CD",
+          "description": "Workflows de GitHub Actions / GitLab CI con pasos de SAST, SCA y linting estricto.",
+          "phaseCode": "FASE-SEC-MOD",
+          "candidateEcsType": "CONFIGURACION_INFRA",
+          "suggestedPath": ".github/workflows/devsecops-pipeline.yml",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2026-12-25",
+          "responsibleRole": "PLATFORM_ENGINEER",
+          "raci": {
+            "accountable": "DEVSECOPS_LEAD",
+            "responsible": [
+              "PLATFORM_ENGINEER",
+              "SECURE_DEVELOPER"
+            ],
+            "consulted": [
+              "SECURITY_CHAMPION",
+              "COMPLIANCE_ANALYST"
+            ],
+            "informed": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-FASE-SEC-AUT",
+      "phaseCode": "FASE-SEC-AUT",
+      "phaseName": "Construcción con Seguridad Continua e Inspección Automatizada",
+      "description": "Desarrollo de módulos con verificación continua en cada commit: SAST, cobertura de pruebas y análisis de dependencias.",
+      "relativeOrder": 2,
+      "startDate": "2026-12-26",
+      "endDate": "2027-03-10",
+      "durationDays": 75,
+      "durationPercentage": 50,
+      "isConcurrent": true,
+      "dependencies": [
+        "FASE-SEC-MOD"
+      ],
+      "milestones": [
+        {
+          "id": "PRJ-EVD-DEVSECOPS-M-QUALITY-GATE-PASS",
+          "milestoneCode": "M-QUALITY-GATE-PASS",
+          "milestoneName": "Aprobación de Puertas de Calidad (Quality Gate Zero-Vulnerability)",
+          "description": "Código libre de vulnerabilidades críticas y altas con cobertura >80%.",
+          "phaseCode": "FASE-SEC-AUT",
+          "targetDate": "2027-03-10",
+          "isFormalGate": true,
+          "requiredDeliverables": [
+            "DEL-SEC-SRC",
+            "DEL-SAST-REPORT"
+          ],
+          "dependencies": []
+        }
+      ],
+      "deliverables": [
+        {
+          "id": "PRJ-EVD-DEVSECOPS-DEL-SEC-SRC",
+          "deliverableCode": "DEL-SEC-SRC",
+          "deliverableName": "Código Fuente Auditado del Sistema",
+          "description": "Componentes backend, frontend y contratos API seguros.",
+          "phaseCode": "FASE-SEC-AUT",
+          "candidateEcsType": "CODIGO_FUENTE",
+          "suggestedPath": "src/",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-03-10",
+          "responsibleRole": "PLATFORM_ENGINEER",
+          "raci": {
+            "accountable": "DEVSECOPS_LEAD",
+            "responsible": [
+              "PLATFORM_ENGINEER",
+              "SECURE_DEVELOPER"
+            ],
+            "consulted": [
+              "SECURITY_CHAMPION",
+              "COMPLIANCE_ANALYST"
+            ],
+            "informed": []
+          }
+        },
+        {
+          "id": "PRJ-EVD-DEVSECOPS-DEL-SAST-REPORT",
+          "deliverableCode": "DEL-SAST-REPORT",
+          "deliverableName": "Reporte de Análisis Estático de Seguridad (SAST)",
+          "description": "Evidencia automatizada de escaneo de código y análisis de dependencias.",
+          "phaseCode": "FASE-SEC-AUT",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/seguridad/REPORTE_SAST.md",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-03-10",
+          "responsibleRole": "COMPLIANCE_ANALYST",
+          "raci": {
+            "accountable": "DEVSECOPS_LEAD",
+            "responsible": [
+              "COMPLIANCE_ANALYST"
+            ],
+            "consulted": [
+              "SECURITY_CHAMPION",
+              "COMPLIANCE_ANALYST"
+            ],
+            "informed": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-FASE-SEC-OPS",
+      "phaseCode": "FASE-SEC-OPS",
+      "phaseName": "Entrega Continua, SBOM y Gobernanza en Producción",
+      "description": "Generación del Software Bill of Materials (SBOM), despliegue automatizado y monitoreo de seguridad en ejecución.",
+      "relativeOrder": 3,
+      "startDate": "2026-12-26",
+      "endDate": "2027-03-10",
+      "durationDays": 75,
+      "durationPercentage": 25,
+      "isConcurrent": true,
+      "dependencies": [
+        "FASE-SEC-MOD"
+      ],
+      "milestones": [
+        {
+          "id": "PRJ-EVD-DEVSECOPS-M-SEC-RELEASE-SIGN",
+          "milestoneCode": "M-SEC-RELEASE-SIGN",
+          "milestoneName": "Certificación de Seguridad y Publicación a Producción",
+          "description": "Firma de artefactos criptográficos y verificación del inventario SBOM.",
+          "phaseCode": "FASE-SEC-OPS",
+          "targetDate": "2027-03-10",
+          "isFormalGate": true,
+          "requiredDeliverables": [
+            "DEL-SBOM-SPEC",
+            "DEL-COMPLIANCE-CERT"
+          ],
+          "dependencies": []
+        }
+      ],
+      "deliverables": [
+        {
+          "id": "PRJ-EVD-DEVSECOPS-DEL-SBOM-SPEC",
+          "deliverableCode": "DEL-SBOM-SPEC",
+          "deliverableName": "Inventario de Componentes de Software (SBOM - CycloneDX)",
+          "description": "Listado formal de dependencias directas y transitivas con sus hashes criptográficos.",
+          "phaseCode": "FASE-SEC-OPS",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/seguridad/SBOM_CYCLONEDX.json",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-03-10",
+          "responsibleRole": "COMPLIANCE_ANALYST",
+          "raci": {
+            "accountable": "DEVSECOPS_LEAD",
+            "responsible": [
+              "COMPLIANCE_ANALYST"
+            ],
+            "consulted": [
+              "SECURITY_CHAMPION",
+              "COMPLIANCE_ANALYST"
+            ],
+            "informed": []
+          }
+        },
+        {
+          "id": "PRJ-EVD-DEVSECOPS-DEL-COMPLIANCE-CERT",
+          "deliverableCode": "DEL-COMPLIANCE-CERT",
+          "deliverableName": "Certificado de Conformidad y Seguridad DevSecOps",
+          "description": "Dictamen colegiado que avala el pase a producción con firma del Security Champion.",
+          "phaseCode": "FASE-SEC-OPS",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/seguridad/CERTIFICADO_CONFORMIDAD_SEGURIDAD.md",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-03-10",
+          "responsibleRole": "COMPLIANCE_ANALYST",
+          "raci": {
+            "accountable": "DEVSECOPS_LEAD",
+            "responsible": [
+              "COMPLIANCE_ANALYST"
+            ],
+            "consulted": [
+              "SECURITY_CHAMPION",
+              "COMPLIANCE_ANALYST"
+            ],
+            "informed": []
+          }
+        }
+      ]
+    }
+  ],
+  "milestones": [
+    {
+      "id": "PRJ-EVD-DEVSECOPS-M-PIPELINE-READY",
+      "milestoneCode": "M-PIPELINE-READY",
+      "milestoneName": "Pipeline CI/CD con Puertas de Seguridad Habilitadas",
+      "description": "Infraestructura de build lista con escaneo automatizado en cada Pull Request.",
+      "phaseCode": "FASE-SEC-MOD",
+      "targetDate": "2026-12-25",
+      "isFormalGate": true,
+      "requiredDeliverables": [
+        "DEL-THREAT-MODEL",
+        "DEL-PIPELINE-CFG"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-M-QUALITY-GATE-PASS",
+      "milestoneCode": "M-QUALITY-GATE-PASS",
+      "milestoneName": "Aprobación de Puertas de Calidad (Quality Gate Zero-Vulnerability)",
+      "description": "Código libre de vulnerabilidades críticas y altas con cobertura >80%.",
+      "phaseCode": "FASE-SEC-AUT",
+      "targetDate": "2027-03-10",
+      "isFormalGate": true,
+      "requiredDeliverables": [
+        "DEL-SEC-SRC",
+        "DEL-SAST-REPORT"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-M-SEC-RELEASE-SIGN",
+      "milestoneCode": "M-SEC-RELEASE-SIGN",
+      "milestoneName": "Certificación de Seguridad y Publicación a Producción",
+      "description": "Firma de artefactos criptográficos y verificación del inventario SBOM.",
+      "phaseCode": "FASE-SEC-OPS",
+      "targetDate": "2027-03-10",
+      "isFormalGate": true,
+      "requiredDeliverables": [
+        "DEL-SBOM-SPEC",
+        "DEL-COMPLIANCE-CERT"
+      ],
+      "dependencies": []
+    }
+  ],
+  "deliverables": [
+    {
+      "id": "PRJ-EVD-DEVSECOPS-DEL-THREAT-MODEL",
+      "deliverableCode": "DEL-THREAT-MODEL",
+      "deliverableName": "Documento de Modelado de Amenazas (Threat Model)",
+      "description": "Análisis de vectores de ataque, superficies expuestas y controles mitigantes.",
+      "phaseCode": "FASE-SEC-MOD",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/seguridad/THREAT_MODEL.md",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2026-12-25",
+      "responsibleRole": "COMPLIANCE_ANALYST",
+      "raci": {
+        "accountable": "DEVSECOPS_LEAD",
+        "responsible": [
+          "COMPLIANCE_ANALYST"
+        ],
+        "consulted": [
+          "SECURITY_CHAMPION",
+          "COMPLIANCE_ANALYST"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-DEL-PIPELINE-CFG",
+      "deliverableCode": "DEL-PIPELINE-CFG",
+      "deliverableName": "Configuración del Pipeline de Seguridad CI/CD",
+      "description": "Workflows de GitHub Actions / GitLab CI con pasos de SAST, SCA y linting estricto.",
+      "phaseCode": "FASE-SEC-MOD",
+      "candidateEcsType": "CONFIGURACION_INFRA",
+      "suggestedPath": ".github/workflows/devsecops-pipeline.yml",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2026-12-25",
+      "responsibleRole": "PLATFORM_ENGINEER",
+      "raci": {
+        "accountable": "DEVSECOPS_LEAD",
+        "responsible": [
+          "PLATFORM_ENGINEER",
+          "SECURE_DEVELOPER"
+        ],
+        "consulted": [
+          "SECURITY_CHAMPION",
+          "COMPLIANCE_ANALYST"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-DEL-SEC-SRC",
+      "deliverableCode": "DEL-SEC-SRC",
+      "deliverableName": "Código Fuente Auditado del Sistema",
+      "description": "Componentes backend, frontend y contratos API seguros.",
+      "phaseCode": "FASE-SEC-AUT",
+      "candidateEcsType": "CODIGO_FUENTE",
+      "suggestedPath": "src/",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-03-10",
+      "responsibleRole": "PLATFORM_ENGINEER",
+      "raci": {
+        "accountable": "DEVSECOPS_LEAD",
+        "responsible": [
+          "PLATFORM_ENGINEER",
+          "SECURE_DEVELOPER"
+        ],
+        "consulted": [
+          "SECURITY_CHAMPION",
+          "COMPLIANCE_ANALYST"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-DEL-SAST-REPORT",
+      "deliverableCode": "DEL-SAST-REPORT",
+      "deliverableName": "Reporte de Análisis Estático de Seguridad (SAST)",
+      "description": "Evidencia automatizada de escaneo de código y análisis de dependencias.",
+      "phaseCode": "FASE-SEC-AUT",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/seguridad/REPORTE_SAST.md",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-03-10",
+      "responsibleRole": "COMPLIANCE_ANALYST",
+      "raci": {
+        "accountable": "DEVSECOPS_LEAD",
+        "responsible": [
+          "COMPLIANCE_ANALYST"
+        ],
+        "consulted": [
+          "SECURITY_CHAMPION",
+          "COMPLIANCE_ANALYST"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-DEL-SBOM-SPEC",
+      "deliverableCode": "DEL-SBOM-SPEC",
+      "deliverableName": "Inventario de Componentes de Software (SBOM - CycloneDX)",
+      "description": "Listado formal de dependencias directas y transitivas con sus hashes criptográficos.",
+      "phaseCode": "FASE-SEC-OPS",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/seguridad/SBOM_CYCLONEDX.json",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-03-10",
+      "responsibleRole": "COMPLIANCE_ANALYST",
+      "raci": {
+        "accountable": "DEVSECOPS_LEAD",
+        "responsible": [
+          "COMPLIANCE_ANALYST"
+        ],
+        "consulted": [
+          "SECURITY_CHAMPION",
+          "COMPLIANCE_ANALYST"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-DEL-COMPLIANCE-CERT",
+      "deliverableCode": "DEL-COMPLIANCE-CERT",
+      "deliverableName": "Certificado de Conformidad y Seguridad DevSecOps",
+      "description": "Dictamen colegiado que avala el pase a producción con firma del Security Champion.",
+      "phaseCode": "FASE-SEC-OPS",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/seguridad/CERTIFICADO_CONFORMIDAD_SEGURIDAD.md",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-03-10",
+      "responsibleRole": "COMPLIANCE_ANALYST",
+      "raci": {
+        "accountable": "DEVSECOPS_LEAD",
+        "responsible": [
+          "COMPLIANCE_ANALYST"
+        ],
+        "consulted": [
+          "SECURITY_CHAMPION",
+          "COMPLIANCE_ANALYST"
+        ],
+        "informed": []
+      }
+    }
+  ],
+  "suggestedEcs": [
+    {
+      "id": "PRJ-EVD-DEVSECOPS-ECS-SEC-PIPELINE",
+      "ecsCode": "PRJ-EVD-DEVSECOPS-ECS-SEC-PIPELINE",
+      "name": "Definición de Pipeline Seguro y Reglas CI/CD",
+      "type": "CONFIGURACION_INFRA",
+      "defaultPath": ".github/workflows/",
+      "description": "Automatización de compilación, escaneo y despliegue.",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-ECS-SBOM",
+      "ecsCode": "PRJ-EVD-DEVSECOPS-ECS-SBOM",
+      "name": "Software Bill of Materials (SBOM)",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/seguridad/SBOM_CYCLONEDX.json",
+      "description": "Inventario formal de dependencias para trazabilidad de vulnerabilidades.",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-ECS-SRC-BACKEND",
+      "ecsCode": "PRJ-EVD-DEVSECOPS-ECS-SRC-BACKEND",
+      "name": "Backend Core Seguro",
+      "type": "CODIGO_FUENTE",
+      "defaultPath": "backend/src/",
+      "description": "Módulos de backend conformes con lineamientos de seguridad.",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-ECS-DEL-THREAT-MODEL",
+      "ecsCode": "PRJ-EVD-DEVSECOPS-ECS-DEL-THREAT-MODEL",
+      "name": "Documento de Modelado de Amenazas (Threat Model)",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/seguridad/THREAT_MODEL.md",
+      "description": "Análisis de vectores de ataque, superficies expuestas y controles mitigantes.",
+      "originDeliverableCode": "DEL-THREAT-MODEL",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-ECS-DEL-PIPELINE-CFG",
+      "ecsCode": "PRJ-EVD-DEVSECOPS-ECS-DEL-PIPELINE-CFG",
+      "name": "Configuración del Pipeline de Seguridad CI/CD",
+      "type": "CONFIGURACION_INFRA",
+      "defaultPath": ".github/workflows/devsecops-pipeline.yml",
+      "description": "Workflows de GitHub Actions / GitLab CI con pasos de SAST, SCA y linting estricto.",
+      "originDeliverableCode": "DEL-PIPELINE-CFG",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-ECS-DEL-SEC-SRC",
+      "ecsCode": "PRJ-EVD-DEVSECOPS-ECS-DEL-SEC-SRC",
+      "name": "Código Fuente Auditado del Sistema",
+      "type": "CODIGO_FUENTE",
+      "defaultPath": "src/",
+      "description": "Componentes backend, frontend y contratos API seguros.",
+      "originDeliverableCode": "DEL-SEC-SRC",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-ECS-DEL-SAST-REPORT",
+      "ecsCode": "PRJ-EVD-DEVSECOPS-ECS-DEL-SAST-REPORT",
+      "name": "Reporte de Análisis Estático de Seguridad (SAST)",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/seguridad/REPORTE_SAST.md",
+      "description": "Evidencia automatizada de escaneo de código y análisis de dependencias.",
+      "originDeliverableCode": "DEL-SAST-REPORT",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-DEVSECOPS-ECS-DEL-COMPLIANCE-CERT",
+      "ecsCode": "PRJ-EVD-DEVSECOPS-ECS-DEL-COMPLIANCE-CERT",
+      "name": "Certificado de Conformidad y Seguridad DevSecOps",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/seguridad/CERTIFICADO_CONFORMIDAD_SEGURIDAD.md",
+      "description": "Dictamen colegiado que avala el pase a producción con firma del Security Champion.",
+      "originDeliverableCode": "DEL-COMPLIANCE-CERT",
+      "initialStatus": "PROPOSED"
+    }
+  ],
+  "roles": [
+    {
+      "roleIdentifier": "DEVSECOPS_LEAD",
+      "roleName": "Líder DevSecOps / Gestor",
+      "description": "Lidera la estrategia de automatización, cumplimiento de políticas y gobernanza del proyecto.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-09",
+      "canBeShared": false,
+      "raciDefault": "ACCOUNTABLE"
+    },
+    {
+      "roleIdentifier": "SECURITY_CHAMPION",
+      "roleName": "Security Champion / Arquitecto de Seguridad",
+      "description": "Modela amenazas (STRIDE), define reglas de escaneo y autoriza excepciones de seguridad.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-03",
+      "canBeShared": false,
+      "raciDefault": "RESPONSIBLE"
+    },
+    {
+      "roleIdentifier": "PLATFORM_ENGINEER",
+      "roleName": "Ingeniero de Plataforma y CI/CD",
+      "description": "Construye y mantiene los pipelines, infraestructura como código (IaC) y custodia de artefactos.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-05",
+      "canBeShared": false,
+      "raciDefault": "RESPONSIBLE"
+    },
+    {
+      "roleIdentifier": "SECURE_DEVELOPER",
+      "roleName": "Ingeniero de Software Seguro",
+      "description": "Implementa características de software aplicando prácticas de codificación segura (OWASP Top 10).",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-06",
+      "canBeShared": true,
+      "raciDefault": "RESPONSIBLE"
+    },
+    {
+      "roleIdentifier": "COMPLIANCE_ANALYST",
+      "roleName": "Analista de Cumplimiento y Calidad",
+      "description": "Audita los informes de vulnerabilidades, inventario SBOM y emite el dictamen de cumplimiento.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-07",
+      "canBeShared": true,
+      "raciDefault": "CONSULTED"
+    }
+  ],
+  "scmGovernance": {
+    "branchingStrategy": "TRUNK_BASED",
+    "suggestedBranches": [
+      "main"
+    ],
+    "requiresFormalCCB": true,
+    "baselineRules": [
+      {
+        "baselineAtMilestone": true,
+        "autoTagPattern": "v{major}.{minor}.{patch}-sec",
+        "strictLocking": true,
+        "requiresQaPassForRelease": true
+      }
+    ],
+    "suggestedDirectoryStructure": [
+      "docs/seguridad/",
+      ".github/workflows/",
+      "backend/src/",
+      "prototype/src/",
+      "infra/"
+    ]
+  },
+  "summary": {
+    "totalDays": 100,
+    "totalPhases": 3,
+    "totalMilestones": 3,
+    "totalDeliverables": 6,
+    "totalEcs": 8,
+    "formalGatesCount": 3
+  }
+}

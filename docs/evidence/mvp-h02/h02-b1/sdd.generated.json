@@ -1,0 +1,733 @@
+{
+  "metadata": {
+    "generatedAt": "2026-11-27T10:41:25.317Z",
+    "generatorVersion": "1.0.0",
+    "deterministicHash": "21fb873ebbf700871d6c6b072326dba2e6505f76753f0b837b59720241b1a352",
+    "projectCode": "PRJ-EVD-SDD",
+    "projectName": "Proyecto Demostrativo SDD",
+    "templateId": "tpl-sdd-v1",
+    "templateCode": "SDD",
+    "templateVersion": "1.0.0",
+    "methodologyCategory": "AI_DEVELOPMENT",
+    "planningModel": "SPEC_CYCLE",
+    "historicalMapping": "UPT_ACADEMICA"
+  },
+  "parameters": {
+    "startDate": "2026-12-01",
+    "endDate": "2027-01-29",
+    "totalDurationDays": 60,
+    "teamSize": 2,
+    "requiresFormalCCB": true
+  },
+  "wbs": [
+    {
+      "id": "PRJ-EVD-SDD-WBS-1",
+      "code": "WBS-1",
+      "name": "Proyecto Demostrativo SDD (PRJ-EVD-SDD)",
+      "level": 1,
+      "type": "PROJECT",
+      "startDate": "2026-12-01",
+      "endDate": "2027-01-29",
+      "durationDays": 60
+    },
+    {
+      "id": "PRJ-EVD-SDD-WBS-1.1",
+      "code": "WBS-1.1",
+      "name": "Especificación Formal y Contratos Ejecutables",
+      "level": 2,
+      "type": "PHASE",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-18",
+      "durationDays": 18,
+      "parentCode": "WBS-1"
+    },
+    {
+      "id": "PRJ-EVD-SDD-WBS-1.1.1",
+      "code": "WBS-1.1.1",
+      "name": "Contrato de Interfaz OpenAPI / JSON-Schema",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-18",
+      "durationDays": 18,
+      "parentCode": "WBS-1.1"
+    },
+    {
+      "id": "PRJ-EVD-SDD-WBS-1.1.2",
+      "code": "WBS-1.1.2",
+      "name": "Escenarios de Aceptación Ejecutables (Gherkin/BDD)",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-18",
+      "durationDays": 18,
+      "parentCode": "WBS-1.1"
+    },
+    {
+      "id": "PRJ-EVD-SDD-WBS-1.1.M1",
+      "code": "WBS-1.1.M1",
+      "name": "Hito: Congelamiento de la Especificación Formal (Spec Freeze)",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2026-12-18",
+      "endDate": "2026-12-18",
+      "durationDays": 1,
+      "parentCode": "WBS-1.1",
+      "isMilestoneGate": true
+    },
+    {
+      "id": "PRJ-EVD-SDD-WBS-1.2",
+      "code": "WBS-1.2",
+      "name": "Generación, Implementación y Pruebas de Contrato",
+      "level": 2,
+      "type": "PHASE",
+      "startDate": "2026-12-19",
+      "endDate": "2027-01-14",
+      "durationDays": 27,
+      "parentCode": "WBS-1"
+    },
+    {
+      "id": "PRJ-EVD-SDD-WBS-1.2.1",
+      "code": "WBS-1.2.1",
+      "name": "Código Fuente Derivado de la Especificación",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-19",
+      "endDate": "2027-01-14",
+      "durationDays": 27,
+      "parentCode": "WBS-1.2"
+    },
+    {
+      "id": "PRJ-EVD-SDD-WBS-1.2.2",
+      "code": "WBS-1.2.2",
+      "name": "Batería de Pruebas de Contrato Automatizadas",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2026-12-19",
+      "endDate": "2027-01-14",
+      "durationDays": 27,
+      "parentCode": "WBS-1.2"
+    },
+    {
+      "id": "PRJ-EVD-SDD-WBS-1.2.M1",
+      "code": "WBS-1.2.M1",
+      "name": "Hito: Verificación de Conformidad de Contratos al 100%",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2027-01-14",
+      "endDate": "2027-01-14",
+      "durationDays": 1,
+      "parentCode": "WBS-1.2",
+      "isMilestoneGate": true
+    },
+    {
+      "id": "PRJ-EVD-SDD-WBS-1.3",
+      "code": "WBS-1.3",
+      "name": "Auditoría Humana, Certificación SCM y Release",
+      "level": 2,
+      "type": "PHASE",
+      "startDate": "2027-01-15",
+      "endDate": "2027-01-29",
+      "durationDays": 15,
+      "parentCode": "WBS-1"
+    },
+    {
+      "id": "PRJ-EVD-SDD-WBS-1.3.1",
+      "code": "WBS-1.3.1",
+      "name": "Informe de Conformidad de Especificaciones SCM",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2027-01-15",
+      "endDate": "2027-01-29",
+      "durationDays": 15,
+      "parentCode": "WBS-1.3"
+    },
+    {
+      "id": "PRJ-EVD-SDD-WBS-1.3.2",
+      "code": "WBS-1.3.2",
+      "name": "Paquete de Release Certificado",
+      "level": 3,
+      "type": "DELIVERABLE",
+      "startDate": "2027-01-15",
+      "endDate": "2027-01-29",
+      "durationDays": 15,
+      "parentCode": "WBS-1.3"
+    },
+    {
+      "id": "PRJ-EVD-SDD-WBS-1.3.M1",
+      "code": "WBS-1.3.M1",
+      "name": "Hito: Certificación Formal de Especificación y Entrega",
+      "level": 3,
+      "type": "MILESTONE",
+      "startDate": "2027-01-29",
+      "endDate": "2027-01-29",
+      "durationDays": 1,
+      "parentCode": "WBS-1.3",
+      "isMilestoneGate": true
+    }
+  ],
+  "phases": [
+    {
+      "id": "PRJ-EVD-SDD-FASE-SDD-SPEC",
+      "phaseCode": "FASE-SDD-SPEC",
+      "phaseName": "Especificación Formal y Contratos Ejecutables",
+      "description": "Formalización rigurosa de esquemas OpenAPI, JSON-Schema y escenarios Gherkin antes de codificar.",
+      "relativeOrder": 1,
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-18",
+      "durationDays": 18,
+      "durationPercentage": 30,
+      "isConcurrent": false,
+      "dependencies": [],
+      "milestones": [
+        {
+          "id": "PRJ-EVD-SDD-M-SPEC-FREEZE",
+          "milestoneCode": "M-SPEC-FREEZE",
+          "milestoneName": "Congelamiento de la Especificación Formal (Spec Freeze)",
+          "description": "Aprobación del pliego de contratos. Ninguna implementación inicia sin especificación aprobada.",
+          "phaseCode": "FASE-SDD-SPEC",
+          "targetDate": "2026-12-18",
+          "isFormalGate": true,
+          "requiredDeliverables": [
+            "DEL-OPENAPI-SPEC",
+            "DEL-GHERKIN-FEATURES"
+          ],
+          "dependencies": []
+        }
+      ],
+      "deliverables": [
+        {
+          "id": "PRJ-EVD-SDD-DEL-OPENAPI-SPEC",
+          "deliverableCode": "DEL-OPENAPI-SPEC",
+          "deliverableName": "Contrato de Interfaz OpenAPI / JSON-Schema",
+          "description": "Definición formal e interactiva de endpoints, tipos y respuestas de la API.",
+          "phaseCode": "FASE-SDD-SPEC",
+          "candidateEcsType": "CONTRATO_API",
+          "suggestedPath": "docs/especificaciones/api-contract.yaml",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2026-12-18",
+          "responsibleRole": "SPECIFICATION_ARCHITECT",
+          "raci": {
+            "accountable": "SPECIFICATION_ARCHITECT",
+            "responsible": [
+              "SPECIFICATION_ARCHITECT"
+            ],
+            "consulted": [
+              "SPECIFICATION_ARCHITECT",
+              "DOMAIN_SPECIALIST"
+            ],
+            "informed": []
+          }
+        },
+        {
+          "id": "PRJ-EVD-SDD-DEL-GHERKIN-FEATURES",
+          "deliverableCode": "DEL-GHERKIN-FEATURES",
+          "deliverableName": "Escenarios de Aceptación Ejecutables (Gherkin/BDD)",
+          "description": "Historias expresadas formalmente en sintaxis Given-When-Then para testing automatizado.",
+          "phaseCode": "FASE-SDD-SPEC",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/especificaciones/features/",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2026-12-18",
+          "responsibleRole": "AGENT_SUPERVISOR_PM",
+          "raci": {
+            "accountable": "SPECIFICATION_ARCHITECT",
+            "responsible": [
+              "AGENT_SUPERVISOR_PM",
+              "VERIFICATION_ENGINEER",
+              "SCM_GATEKEEPER"
+            ],
+            "consulted": [
+              "SPECIFICATION_ARCHITECT",
+              "DOMAIN_SPECIALIST"
+            ],
+            "informed": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "PRJ-EVD-SDD-FASE-SDD-GEN",
+      "phaseCode": "FASE-SDD-GEN",
+      "phaseName": "Generación, Implementación y Pruebas de Contrato",
+      "description": "Derivación e implementación de componentes respetando estrictamente los contratos, con pruebas automáticas inmediatas.",
+      "relativeOrder": 2,
+      "startDate": "2026-12-19",
+      "endDate": "2027-01-14",
+      "durationDays": 27,
+      "durationPercentage": 45,
+      "isConcurrent": false,
+      "dependencies": [
+        "FASE-SDD-SPEC"
+      ],
+      "milestones": [
+        {
+          "id": "PRJ-EVD-SDD-M-SPEC-VERIFIED",
+          "milestoneCode": "M-SPEC-VERIFIED",
+          "milestoneName": "Verificación de Conformidad de Contratos al 100%",
+          "description": "El código implementado cumple sin discrepancias todas las especificaciones y pruebas de contrato.",
+          "phaseCode": "FASE-SDD-GEN",
+          "targetDate": "2027-01-14",
+          "isFormalGate": true,
+          "requiredDeliverables": [
+            "DEL-DERIVED-SRC",
+            "DEL-CONTRACT-TESTS"
+          ],
+          "dependencies": []
+        }
+      ],
+      "deliverables": [
+        {
+          "id": "PRJ-EVD-SDD-DEL-DERIVED-SRC",
+          "deliverableCode": "DEL-DERIVED-SRC",
+          "deliverableName": "Código Fuente Derivado de la Especificación",
+          "description": "Módulos y servicios construidos en concordancia con los contratos formales.",
+          "phaseCode": "FASE-SDD-GEN",
+          "candidateEcsType": "CODIGO_FUENTE",
+          "suggestedPath": "src/",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-01-14",
+          "responsibleRole": "SCM_GATEKEEPER",
+          "raci": {
+            "accountable": "SPECIFICATION_ARCHITECT",
+            "responsible": [
+              "SCM_GATEKEEPER"
+            ],
+            "consulted": [
+              "SPECIFICATION_ARCHITECT",
+              "DOMAIN_SPECIALIST"
+            ],
+            "informed": []
+          }
+        },
+        {
+          "id": "PRJ-EVD-SDD-DEL-CONTRACT-TESTS",
+          "deliverableCode": "DEL-CONTRACT-TESTS",
+          "deliverableName": "Batería de Pruebas de Contrato Automatizadas",
+          "description": "Suites de verificación de invariantes, validación de payloads y pruebas de integración.",
+          "phaseCode": "FASE-SDD-GEN",
+          "candidateEcsType": "CODIGO_FUENTE",
+          "suggestedPath": "test/contract/",
+          "isBaselineItem": false,
+          "estimatedDueDate": "2027-01-14",
+          "responsibleRole": "SCM_GATEKEEPER",
+          "raci": {
+            "accountable": "SPECIFICATION_ARCHITECT",
+            "responsible": [
+              "SCM_GATEKEEPER"
+            ],
+            "consulted": [
+              "SPECIFICATION_ARCHITECT",
+              "DOMAIN_SPECIALIST"
+            ],
+            "informed": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "PRJ-EVD-SDD-FASE-SDD-AUD",
+      "phaseCode": "FASE-SDD-AUD",
+      "phaseName": "Auditoría Humana, Certificación SCM y Release",
+      "description": "Revisión final experta por pares, verificación de no regresión y emisión de la línea base operativa certificada.",
+      "relativeOrder": 3,
+      "startDate": "2027-01-15",
+      "endDate": "2027-01-29",
+      "durationDays": 15,
+      "durationPercentage": 25,
+      "isConcurrent": false,
+      "dependencies": [
+        "FASE-SDD-GEN"
+      ],
+      "milestones": [
+        {
+          "id": "PRJ-EVD-SDD-M-SDD-RELEASE-PASS",
+          "milestoneCode": "M-SDD-RELEASE-PASS",
+          "milestoneName": "Certificación Formal de Especificación y Entrega",
+          "description": "Firma colegiada del informe de conformidad y etiquetado oficial de la versión.",
+          "phaseCode": "FASE-SDD-AUD",
+          "targetDate": "2027-01-29",
+          "isFormalGate": true,
+          "requiredDeliverables": [
+            "DEL-CONFORMANCE-REPORT",
+            "DEL-CERT-RELEASE"
+          ],
+          "dependencies": []
+        }
+      ],
+      "deliverables": [
+        {
+          "id": "PRJ-EVD-SDD-DEL-CONFORMANCE-REPORT",
+          "deliverableCode": "DEL-CONFORMANCE-REPORT",
+          "deliverableName": "Informe de Conformidad de Especificaciones SCM",
+          "description": "Trazabilidad matemática e inmutable entre contratos aprobados y código entregado.",
+          "phaseCode": "FASE-SDD-AUD",
+          "candidateEcsType": "DOCUMENTO",
+          "suggestedPath": "docs/auditoria/INFORME_CONFORMIDAD_SDD.md",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-01-29",
+          "responsibleRole": "VERIFICATION_ENGINEER",
+          "raci": {
+            "accountable": "SPECIFICATION_ARCHITECT",
+            "responsible": [
+              "VERIFICATION_ENGINEER"
+            ],
+            "consulted": [
+              "SPECIFICATION_ARCHITECT",
+              "DOMAIN_SPECIALIST"
+            ],
+            "informed": []
+          }
+        },
+        {
+          "id": "PRJ-EVD-SDD-DEL-CERT-RELEASE",
+          "deliverableCode": "DEL-CERT-RELEASE",
+          "deliverableName": "Paquete de Release Certificado",
+          "description": "Línea base final empaquetada lista para puesta en producción.",
+          "phaseCode": "FASE-SDD-AUD",
+          "candidateEcsType": "CODIGO_FUENTE",
+          "suggestedPath": "dist/",
+          "isBaselineItem": true,
+          "estimatedDueDate": "2027-01-29",
+          "responsibleRole": "SCM_GATEKEEPER",
+          "raci": {
+            "accountable": "SPECIFICATION_ARCHITECT",
+            "responsible": [
+              "SCM_GATEKEEPER"
+            ],
+            "consulted": [
+              "SPECIFICATION_ARCHITECT",
+              "DOMAIN_SPECIALIST"
+            ],
+            "informed": []
+          }
+        }
+      ]
+    }
+  ],
+  "milestones": [
+    {
+      "id": "PRJ-EVD-SDD-M-SPEC-FREEZE",
+      "milestoneCode": "M-SPEC-FREEZE",
+      "milestoneName": "Congelamiento de la Especificación Formal (Spec Freeze)",
+      "description": "Aprobación del pliego de contratos. Ninguna implementación inicia sin especificación aprobada.",
+      "phaseCode": "FASE-SDD-SPEC",
+      "targetDate": "2026-12-18",
+      "isFormalGate": true,
+      "requiredDeliverables": [
+        "DEL-OPENAPI-SPEC",
+        "DEL-GHERKIN-FEATURES"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "PRJ-EVD-SDD-M-SPEC-VERIFIED",
+      "milestoneCode": "M-SPEC-VERIFIED",
+      "milestoneName": "Verificación de Conformidad de Contratos al 100%",
+      "description": "El código implementado cumple sin discrepancias todas las especificaciones y pruebas de contrato.",
+      "phaseCode": "FASE-SDD-GEN",
+      "targetDate": "2027-01-14",
+      "isFormalGate": true,
+      "requiredDeliverables": [
+        "DEL-DERIVED-SRC",
+        "DEL-CONTRACT-TESTS"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "PRJ-EVD-SDD-M-SDD-RELEASE-PASS",
+      "milestoneCode": "M-SDD-RELEASE-PASS",
+      "milestoneName": "Certificación Formal de Especificación y Entrega",
+      "description": "Firma colegiada del informe de conformidad y etiquetado oficial de la versión.",
+      "phaseCode": "FASE-SDD-AUD",
+      "targetDate": "2027-01-29",
+      "isFormalGate": true,
+      "requiredDeliverables": [
+        "DEL-CONFORMANCE-REPORT",
+        "DEL-CERT-RELEASE"
+      ],
+      "dependencies": []
+    }
+  ],
+  "deliverables": [
+    {
+      "id": "PRJ-EVD-SDD-DEL-OPENAPI-SPEC",
+      "deliverableCode": "DEL-OPENAPI-SPEC",
+      "deliverableName": "Contrato de Interfaz OpenAPI / JSON-Schema",
+      "description": "Definición formal e interactiva de endpoints, tipos y respuestas de la API.",
+      "phaseCode": "FASE-SDD-SPEC",
+      "candidateEcsType": "CONTRATO_API",
+      "suggestedPath": "docs/especificaciones/api-contract.yaml",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2026-12-18",
+      "responsibleRole": "SPECIFICATION_ARCHITECT",
+      "raci": {
+        "accountable": "SPECIFICATION_ARCHITECT",
+        "responsible": [
+          "SPECIFICATION_ARCHITECT"
+        ],
+        "consulted": [
+          "SPECIFICATION_ARCHITECT",
+          "DOMAIN_SPECIALIST"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-SDD-DEL-GHERKIN-FEATURES",
+      "deliverableCode": "DEL-GHERKIN-FEATURES",
+      "deliverableName": "Escenarios de Aceptación Ejecutables (Gherkin/BDD)",
+      "description": "Historias expresadas formalmente en sintaxis Given-When-Then para testing automatizado.",
+      "phaseCode": "FASE-SDD-SPEC",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/especificaciones/features/",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2026-12-18",
+      "responsibleRole": "AGENT_SUPERVISOR_PM",
+      "raci": {
+        "accountable": "SPECIFICATION_ARCHITECT",
+        "responsible": [
+          "AGENT_SUPERVISOR_PM",
+          "VERIFICATION_ENGINEER",
+          "SCM_GATEKEEPER"
+        ],
+        "consulted": [
+          "SPECIFICATION_ARCHITECT",
+          "DOMAIN_SPECIALIST"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-SDD-DEL-DERIVED-SRC",
+      "deliverableCode": "DEL-DERIVED-SRC",
+      "deliverableName": "Código Fuente Derivado de la Especificación",
+      "description": "Módulos y servicios construidos en concordancia con los contratos formales.",
+      "phaseCode": "FASE-SDD-GEN",
+      "candidateEcsType": "CODIGO_FUENTE",
+      "suggestedPath": "src/",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-01-14",
+      "responsibleRole": "SCM_GATEKEEPER",
+      "raci": {
+        "accountable": "SPECIFICATION_ARCHITECT",
+        "responsible": [
+          "SCM_GATEKEEPER"
+        ],
+        "consulted": [
+          "SPECIFICATION_ARCHITECT",
+          "DOMAIN_SPECIALIST"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-SDD-DEL-CONTRACT-TESTS",
+      "deliverableCode": "DEL-CONTRACT-TESTS",
+      "deliverableName": "Batería de Pruebas de Contrato Automatizadas",
+      "description": "Suites de verificación de invariantes, validación de payloads y pruebas de integración.",
+      "phaseCode": "FASE-SDD-GEN",
+      "candidateEcsType": "CODIGO_FUENTE",
+      "suggestedPath": "test/contract/",
+      "isBaselineItem": false,
+      "estimatedDueDate": "2027-01-14",
+      "responsibleRole": "SCM_GATEKEEPER",
+      "raci": {
+        "accountable": "SPECIFICATION_ARCHITECT",
+        "responsible": [
+          "SCM_GATEKEEPER"
+        ],
+        "consulted": [
+          "SPECIFICATION_ARCHITECT",
+          "DOMAIN_SPECIALIST"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-SDD-DEL-CONFORMANCE-REPORT",
+      "deliverableCode": "DEL-CONFORMANCE-REPORT",
+      "deliverableName": "Informe de Conformidad de Especificaciones SCM",
+      "description": "Trazabilidad matemática e inmutable entre contratos aprobados y código entregado.",
+      "phaseCode": "FASE-SDD-AUD",
+      "candidateEcsType": "DOCUMENTO",
+      "suggestedPath": "docs/auditoria/INFORME_CONFORMIDAD_SDD.md",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-01-29",
+      "responsibleRole": "VERIFICATION_ENGINEER",
+      "raci": {
+        "accountable": "SPECIFICATION_ARCHITECT",
+        "responsible": [
+          "VERIFICATION_ENGINEER"
+        ],
+        "consulted": [
+          "SPECIFICATION_ARCHITECT",
+          "DOMAIN_SPECIALIST"
+        ],
+        "informed": []
+      }
+    },
+    {
+      "id": "PRJ-EVD-SDD-DEL-CERT-RELEASE",
+      "deliverableCode": "DEL-CERT-RELEASE",
+      "deliverableName": "Paquete de Release Certificado",
+      "description": "Línea base final empaquetada lista para puesta en producción.",
+      "phaseCode": "FASE-SDD-AUD",
+      "candidateEcsType": "CODIGO_FUENTE",
+      "suggestedPath": "dist/",
+      "isBaselineItem": true,
+      "estimatedDueDate": "2027-01-29",
+      "responsibleRole": "SCM_GATEKEEPER",
+      "raci": {
+        "accountable": "SPECIFICATION_ARCHITECT",
+        "responsible": [
+          "SCM_GATEKEEPER"
+        ],
+        "consulted": [
+          "SPECIFICATION_ARCHITECT",
+          "DOMAIN_SPECIALIST"
+        ],
+        "informed": []
+      }
+    }
+  ],
+  "suggestedEcs": [
+    {
+      "id": "PRJ-EVD-SDD-ECS-API-SPEC",
+      "ecsCode": "PRJ-EVD-SDD-ECS-API-SPEC",
+      "name": "Especificación y Contrato OpenAPI Oficial",
+      "type": "CONTRATO_API",
+      "defaultPath": "docs/especificaciones/api-contract.yaml",
+      "description": "Contrato de datos de interfaz maestro e inmutable.",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-SDD-ECS-SPEC-SRC",
+      "ecsCode": "PRJ-EVD-SDD-ECS-SPEC-SRC",
+      "name": "Implementación Derivada Conforme",
+      "type": "CODIGO_FUENTE",
+      "defaultPath": "src/",
+      "description": "Código ejecutable verificado contra la especificación.",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-SDD-ECS-DEL-GHERKIN-FEATURES",
+      "ecsCode": "PRJ-EVD-SDD-ECS-DEL-GHERKIN-FEATURES",
+      "name": "Escenarios de Aceptación Ejecutables (Gherkin/BDD)",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/especificaciones/features/",
+      "description": "Historias expresadas formalmente en sintaxis Given-When-Then para testing automatizado.",
+      "originDeliverableCode": "DEL-GHERKIN-FEATURES",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-SDD-ECS-DEL-CONTRACT-TESTS",
+      "ecsCode": "PRJ-EVD-SDD-ECS-DEL-CONTRACT-TESTS",
+      "name": "Batería de Pruebas de Contrato Automatizadas",
+      "type": "CODIGO_FUENTE",
+      "defaultPath": "test/contract/",
+      "description": "Suites de verificación de invariantes, validación de payloads y pruebas de integración.",
+      "originDeliverableCode": "DEL-CONTRACT-TESTS",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-SDD-ECS-DEL-CONFORMANCE-REPORT",
+      "ecsCode": "PRJ-EVD-SDD-ECS-DEL-CONFORMANCE-REPORT",
+      "name": "Informe de Conformidad de Especificaciones SCM",
+      "type": "DOCUMENTO",
+      "defaultPath": "docs/auditoria/INFORME_CONFORMIDAD_SDD.md",
+      "description": "Trazabilidad matemática e inmutable entre contratos aprobados y código entregado.",
+      "originDeliverableCode": "DEL-CONFORMANCE-REPORT",
+      "initialStatus": "PROPOSED"
+    },
+    {
+      "id": "PRJ-EVD-SDD-ECS-DEL-CERT-RELEASE",
+      "ecsCode": "PRJ-EVD-SDD-ECS-DEL-CERT-RELEASE",
+      "name": "Paquete de Release Certificado",
+      "type": "CODIGO_FUENTE",
+      "defaultPath": "dist/",
+      "description": "Línea base final empaquetada lista para puesta en producción.",
+      "originDeliverableCode": "DEL-CERT-RELEASE",
+      "initialStatus": "PROPOSED"
+    }
+  ],
+  "roles": [
+    {
+      "roleIdentifier": "SPECIFICATION_ARCHITECT",
+      "roleName": "Arquitecto de Especificaciones y Contratos",
+      "description": "Define y valida los esquemas formales, contratos de datos y reglas de negocio ejecutables.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-03",
+      "canBeShared": false,
+      "raciDefault": "ACCOUNTABLE"
+    },
+    {
+      "roleIdentifier": "AGENT_SUPERVISOR_PM",
+      "roleName": "Supervisor de Flujo / Jefe de Proyecto",
+      "description": "Coordina los ciclos de generación, verificación de límites del sistema y gobernanza del proyecto.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-09",
+      "canBeShared": false,
+      "raciDefault": "RESPONSIBLE"
+    },
+    {
+      "roleIdentifier": "VERIFICATION_ENGINEER",
+      "roleName": "Ingeniero de Verificación y Pruebas de Contrato",
+      "description": "Diseña suites de prueba basadas en contratos y valida la conformidad estricta del código generado.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-07",
+      "canBeShared": true,
+      "raciDefault": "RESPONSIBLE"
+    },
+    {
+      "roleIdentifier": "SCM_GATEKEEPER",
+      "roleName": "Custodio SCM / Gatekeeper",
+      "description": "Garantiza la inmutabilidad de la especificación congelada y supervisa el paso a la rama principal.",
+      "isMandatory": true,
+      "suggestedScmProfile": "PU-05",
+      "canBeShared": false,
+      "raciDefault": "RESPONSIBLE"
+    },
+    {
+      "roleIdentifier": "DOMAIN_SPECIALIST",
+      "roleName": "Especialista del Dominio de Negocio",
+      "description": "Valida que las especificaciones formalicen con fidelidad las reglas y requerimientos del cliente.",
+      "isMandatory": false,
+      "suggestedScmProfile": "PU-02",
+      "canBeShared": true,
+      "raciDefault": "CONSULTED"
+    }
+  ],
+  "scmGovernance": {
+    "branchingStrategy": "SPEC_BRANCH",
+    "suggestedBranches": [
+      "main",
+      "spec/*"
+    ],
+    "requiresFormalCCB": true,
+    "baselineRules": [
+      {
+        "baselineAtMilestone": true,
+        "autoTagPattern": "v{major}.{minor}.{patch}-sdd",
+        "strictLocking": true,
+        "requiresQaPassForRelease": true
+      }
+    ],
+    "suggestedDirectoryStructure": [
+      "docs/especificaciones/",
+      "docs/especificaciones/features/",
+      "docs/auditoria/",
+      "backend/src/",
+      "prototype/src/",
+      "test/contract/"
+    ]
+  },
+  "summary": {
+    "totalDays": 60,
+    "totalPhases": 3,
+    "totalMilestones": 3,
+    "totalDeliverables": 6,
+    "totalEcs": 6,
+    "formalGatesCount": 3
+  }
+}

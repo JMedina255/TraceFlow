@@ -21,6 +21,7 @@ import { projectsApi, TraceFlowApiError, type ProjectRecord, type ProjectSetupPr
 import { useAuthStore } from '../../store/useAuthStore';
 import { canEditMethodology } from './methodologyDraft';
 import { ProjectMethodologyDialog } from './ProjectMethodologyDialog';
+import type { PlanningState } from '../../types/methodology';
 
 export const ProjectDetailView: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
@@ -39,6 +40,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
   const [projectData, setProjectData] = useState<{
     project: ProjectRecord;
     setup: ProjectSetupProgress | null;
+    planning: PlanningState | null;
     setupAvailable: boolean;
     team: any[];
     methodology: any | null;
@@ -62,6 +64,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
         setProjectData({
           project: simple.data,
           setup: null,
+          planning: null,
           setupAvailable: false,
           team: [],
           methodology: null,
@@ -82,6 +85,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
         setProjectData({
           project: simple.data,
           setup: null,
+          planning: null,
           setupAvailable: false,
           team: [],
           methodology: null,
@@ -180,7 +184,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
     );
   }
 
-  const { project, team, methodology, phases, setup, setupAvailable } = projectData;
+  const { project, team, methodology, phases, setup, setupAvailable, planning } = projectData;
   const canContinue = setupAvailable && canEditMethodology(project, Boolean(methodology), currentUser, activeRoleId);
   const hasMethodologyDraft = canContinue && !methodology?.current_snapshot_id && Boolean(setup?.draft_payload.mimcp);
 
@@ -306,14 +310,15 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
               </div>
 
               {/* Paso 3 */}
-              <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg opacity-80">
+              <div className={`p-3 border rounded-lg ${planning?.confirmed ? 'bg-emerald-50 border-emerald-200' : 'bg-gray-50 border-gray-200 opacity-80'}`}>
                 <div className="flex items-center justify-between text-xs font-semibold text-gray-600">
                   <span>Paso 3</span>
-                  <Clock className="w-4 h-4 text-gray-400" />
+                  {planning?.confirmed ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <Clock className="w-4 h-4 text-gray-400" />}
                 </div>
                 <p className="text-xs font-bold text-gray-800 mt-1">Metodología y WBS</p>
                 <p className="text-[11px] text-gray-500 mt-0.5">
-                  {methodology?.current_snapshot_id ? 'Metodología confirmada' : hasMethodologyDraft
+                  {planning?.confirmed ? `Planificación confirmada · Versión ${planning.confirmed.version}`
+                    : planning?.draft ? 'Borrador de planificación guardado' : methodology?.current_snapshot_id ? 'Metodología confirmada' : hasMethodologyDraft
                     ? 'Borrador guardado' : methodology ? methodology.methodology_type : 'Plantilla pendiente'}
                 </p>
               </div>
@@ -520,7 +525,9 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
       </div>
       {methodologyDialog && (
         <ProjectMethodologyDialog projectId={project.id} timeline={methodologyDialog === 'timeline'}
-          canEditSchedule={canContinue} close={() => setMethodologyDialog(null)} />
+          canEditSchedule={canContinue} close={() => setMethodologyDialog(null)}
+          onPlanningUpdate={(next, progress) => setProjectData(current => current?.project.id === project.id
+            ? { ...current, planning: next, setup: progress ?? current.setup } : current)} />
       )}
     </div>
   );

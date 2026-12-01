@@ -25,7 +25,8 @@
  *  6. Plantilla o proyecto inexistente (404) y sustitución versionada entre plantillas válidas.
  * ============================================================================
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,12 +37,15 @@ import { hash } from '@node-rs/argon2';
 import { ArgumentsHost, HttpException, INestApplication, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 
-import { resetAndMigrateRealPostgres } from './helpers/real-db-helper.js';
+import { certMigrationSql, resetAndMigrateRealPostgres } from './helpers/real-db-helper.js';
 import { AppModule } from '../src/app.module.js';
 import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter.js';
 import { MethodologyCatalogService } from '../src/modules/projects/mimcp/catalog/methodology-catalog.service.js';
 import { MethodologyPersistenceRepository } from '../src/modules/projects/mimcp/persistence/methodology-persistence.repository.js';
 import { DatabaseService } from '../src/database/database.service.js';
+import { AuditService } from '../src/modules/audit/audit.service.js';
+import { buildSchedule, originalActivities, calendarDay } from '../src/modules/projects/planning/shared/schedule.js';
+import type { ProposedActivity } from '../src/modules/projects/planning/shared/schedule.js';
 
 class SanitizedHttpExceptionFilter extends HttpExceptionFilter {
   override catch(exception: unknown, host: ArgumentsHost) {
@@ -1239,6 +1243,182 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
         expect(await state(id)).toEqual(before);
         expect(before).toMatchObject({ status: 'BORRADOR', snapshots: 1, phases: 0, milestones: 0, deliverables: 0,
           ecs: 0, baselines: 0, setup: { wizard_step: 3, methodology_completed: false, validation_completed: false } });
+      }, 90_000);
+    });
+
+    describe('H02-B3.3: borrador y confirmación versionada', () => {
+      const migration = '202612010001_mimcp_planning_versions';
+      const migrate = (suffix = '') => adminPool.query(certMigrationSql(
+        fs.readFileSync(path.resolve('../supabase/migrations', migration + suffix + '.sql'), 'utf8'),
+      ));
+      const setupUrl = (id: string) => projectPath(id) + '/setup';
+      const read = (id: string, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(setupUrl(id)).set('Cookie', cookie);
+      const save = (id: string, draft: object, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).patch(setupUrl(id) + '/progress').set('Cookie', cookie).send({ planningDraft: draft });
+      const finalize = (id: string, snapshotId: string, draftRevision: string, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).put(setupUrl(id) + '/step-3').set('Cookie', cookie)
+          .send({ planningConfirmation: { snapshotId, draftRevision } });
+
+      async function fixture(suffix: string, templateCode = 'DEVSECOPS') {
+        const code = 'PRJ-B33-' + suffix;
+        const id = await project(code);
+        const template = new MethodologyCatalogService().getTemplateByCode(templateCode)!;
+        const input = { templateId: template.id, startDate: '2027-01-04', totalDurationDays: 120, estimatedTeamSize: 6,
+          ...(templateCode === 'SCRUM' ? { sprintDurationWeeks: 2, totalCyclesEstimated: 5 } : {}) };
+        const generated = await preview(id, input);
+        expect(generated.status).toBe(201);
+        const plan = generated.body.data;
+        const saved = await confirm(id, input, plan.metadata.deterministicHash, null);
+        expect(saved.status).toBe(200);
+        const snapshotId: string = saved.body.data.methodology.snapshot.id;
+        const first = plan.phases[0];
+        const proposed: ProposedActivity = { code: 'ACT-' + randomUUID(), name: 'Diagnóstico sintético',
+          phaseCode: first.phaseCode, requestedStart: calendarDay(first.startDate), duration: 2, dependencies: [] };
+        const activities = [...originalActivities(buildSchedule(plan)), proposed];
+        return { id, code, input, plan, snapshotId, proposed, draft: { snapshotId, baseVersion: 0, expectedRevision: null, activities } };
+      }
+
+      it('revierte y reaplica la migración incremental con privilegios mínimos', async () => {
+        await migrate();
+        await migrate();
+        const versionTable = async () => (await adminPool.query(
+          "SELECT to_regclass('traceflow.project_planning_revision') IS NOT NULL AS planning, to_regclass('traceflow.project_methodology_snapshot') IS NOT NULL AS mimcp",
+        )).rows[0];
+        expect(await versionTable()).toEqual({ planning: true, mimcp: true });
+        const grants = (await appPool.query(`SELECT
+          has_table_privilege(current_user, 'traceflow.project_planning_revision', 'INSERT') AS insert,
+          has_table_privilege(current_user, 'traceflow.project_planning_revision', 'DELETE') AS delete,
+          has_table_privilege(current_user, 'traceflow.project_planning_revision', 'TRUNCATE') AS truncate`)).rows[0];
+        expect(grants).toEqual({ insert: true, delete: false, truncate: false });
+        await migrate('_rollback');
+        await migrate('_rollback');
+        expect(await versionTable()).toEqual({ planning: false, mimcp: true });
+        await migrate();
+        expect(await versionTable()).toEqual({ planning: true, mimcp: true });
+      });
+
+      it.each(['CASCADA', 'SCRUM', 'SCRUMBAN', 'DEVSECOPS', 'SDD'])(
+        '%s recupera un borrador y avanza al confirmar sin materializar la metodología', async code => {
+          const { id, draft, snapshotId } = await fixture(code, code);
+          const stored = await save(id, draft);
+          expect(stored.status).toBe(200);
+          const revision = stored.body.data.planning.draft;
+          expect(revision).toMatchObject({ version: null, snapshotId, baseVersion: 0 });
+          const reopened = (await read(id)).body.data;
+          expect(reopened.planning.draft).toEqual(revision);
+          expect(reopened.setup).toMatchObject({ wizard_step: 3, methodology_completed: false });
+          const accepted = await finalize(id, snapshotId, revision.id);
+          expect(accepted.status).toBe(200);
+          expect(accepted.body.data.planning).toMatchObject({ draft: null,
+            confirmed: { id: revision.id, snapshotId, version: 1, contentHash: revision.contentHash, activities: revision.activities } });
+          expect(await state(id)).toMatchObject({ status: 'BORRADOR', snapshots: 1, phases: 0, milestones: 0,
+            deliverables: 0, ecs: 0, baselines: 0, setup: { wizard_step: 4, methodology_completed: true,
+              wizard_completed: false, validation_completed: false } });
+        },
+      );
+
+      it('serializa escritores, deduplica reintentos, preserva el historial e invalida la vigencia al cambiar el snapshot', async () => {
+        const { id, input, draft, proposed, snapshotId } = await fixture('CONCURRENTE');
+        const initial = { ...draft, activities: [proposed] };
+        const competing = { ...draft, activities: [{ ...proposed, name: 'Revisión distinta' }] };
+        const replies = await Promise.all([save(id, initial), save(id, competing)]);
+        expect(replies.map(response => response.status).sort()).toEqual([200, 409]);
+        const index = replies.findIndex(response => response.status === 200);
+        const current = replies[index].body.data.planning.draft;
+        const retry = await save(id, [initial, competing][index]);
+        expect(retry.body.data).toMatchObject({ wasIdempotent: true, planning: { draft: { id: current.id } } });
+        const updated = await save(id, { ...initial, expectedRevision: current.id, activities: [{ ...proposed, duration: 3 }] });
+        expect(updated.status).toBe(200);
+        const next = updated.body.data.planning.draft;
+        expect(next.id).not.toBe(current.id);
+        expect((await finalize(id, snapshotId, current.id)).status).toBe(409);
+        const outcomes = await Promise.all([finalize(id, snapshotId, next.id), finalize(id, snapshotId, next.id)]);
+        expect(outcomes.map(response => response.status)).toEqual([200, 200]);
+        expect(outcomes.map(response => response.body.data.wasIdempotent).sort()).toEqual([false, true]);
+        expect(outcomes[0].body.data.planning.confirmed.id).toBe(next.id);
+        const first = outcomes[0].body.data.planning.confirmed;
+        expect((await save(id, initial)).status).toBe(409);
+        const version2 = await save(id, { ...initial, baseVersion: 1, activities: [{ ...proposed, duration: 4 }] });
+        expect(version2.status).toBe(200);
+        expect((await finalize(id, snapshotId, version2.body.data.planning.draft.id)).body.data.planning.confirmed.version).toBe(2);
+        const historical = (await adminPool.query('SELECT version, activities FROM traceflow.project_planning_revision WHERE id = $1', [first.id])).rows[0];
+        expect(historical).toEqual({ version: 1, activities: first.activities });
+        await expect(appPool.query('UPDATE traceflow.project_planning_revision SET activities = $1 WHERE id = $2', ['[]', first.id]))
+          .rejects.toMatchObject({ code: '23514' });
+        const revised = { ...input, startDate: '2027-02-01' };
+        const generated = await preview(id, revised);
+        expect((await confirm(id, revised, generated.body.data.metadata.deterministicHash, 1)).status).toBe(200);
+        const setup = (await read(id)).body.data;
+        expect(setup.planning).toMatchObject({ draft: null, confirmed: null });
+        expect(setup.planning.snapshotId).not.toBe(snapshotId);
+        expect(setup.setup).toMatchObject({ methodology_completed: false, wizard_step: 3 });
+        expect((await finalize(id, snapshotId, next.id)).status).toBe(409);
+        const count = await adminPool.query('SELECT count(*)::int AS n FROM traceflow.project_planning_revision WHERE snapshot_id = $1 AND version IS NOT NULL', [snapshotId]);
+        expect(count.rows[0].n).toBe(2);
+      });
+
+      it('rechaza accesos, jerarquías, ciclos, fechas, compuertas editadas y atajos del asistente', async () => {
+        const { id, input, proposed, draft, snapshotId, plan } = await fixture('NEGATIVOS');
+        const second = { ...proposed, code: 'ACT-' + randomUUID(), name: 'Sucesora' };
+        const gate = plan.milestones.find((item: { isFormalGate: boolean }) => item.isFormalGate);
+        const invalids = [
+          [{ ...proposed, requestedStart: proposed.requestedStart - 1 }],
+          [{ ...proposed, duration: 500 }],
+          [{ ...proposed, dependencies: ['OTRO-PROYECTO'] }],
+          [{ ...proposed, parentCode: second.code }],
+          [{ ...proposed, dependencies: [second.code] }, { ...second, parentCode: proposed.code }],
+          [proposed, proposed],
+          [{ ...proposed, code: gate.milestoneCode }],
+          [{ ...proposed, deliverableCode: gate.requiredDeliverables[0] }],
+        ];
+        for (const activities of invalids) expect((await save(id, { ...draft, activities })).status).toBe(400);
+        const stored = await save(id, draft);
+        const revision = stored.body.data.planning.draft;
+        expect((await read(id, pu09RevokedCookie)).body.data.planning.draft).toBeNull();
+        expect((await read(id, pu09ForeignCookie)).status).toBe(403);
+        for (const [cookie, status] of [['', 401], [pu09RevokedCookie, 403], [pu09ForeignCookie, 403]] as const) {
+          expect((await save(id, draft, cookie)).status).toBe(status);
+          expect((await finalize(id, snapshotId, revision.id, cookie)).status).toBe(status);
+        }
+        const progress = await request(app.getHttpServer()).patch(setupUrl(id) + '/progress')
+          .set('Cookie', pu09AuthCookie).send({ wizardStep: 4 });
+        const legacy = await request(app.getHttpServer()).put(setupUrl(id) + '/step-3')
+          .set('Cookie', pu09AuthCookie).send({ methodology: input });
+        expect([progress.status, legacy.status]).toEqual([409, 409]);
+        expect((await read(id)).body.data.planning).toMatchObject({ draft: { id: revision.id }, confirmed: null });
+        expect((await finalize(id, snapshotId, revision.id)).status).toBe(200);
+        const reader = await read(id, pu09RevokedCookie);
+        expect(reader.status).toBe(200);
+        expect(reader.body.data.planning).toMatchObject({ draft: null, confirmed: { id: revision.id, version: 1 } });
+      });
+
+      it('revierte versión y avance si falla la auditoría dentro de la transacción PostgreSQL', async () => {
+        const { id, draft, snapshotId } = await fixture('ROLLBACK');
+        const revision = (await save(id, draft)).body.data.planning.draft;
+        const before = await state(id);
+        const audit = app.get(AuditService);
+        const log = audit.logEvent.bind(audit);
+        const fail = vi.spyOn(audit, 'logEvent').mockImplementation(async (event, client) => {
+          if (event.eventCode === 'PROJECT_PLANNING_CONFIRMED') await client.query('SELECT 1/0');
+          return log(event, client);
+        });
+        try {
+          expect((await finalize(id, snapshotId, revision.id)).status).toBe(500);
+        } finally {
+          fail.mockRestore();
+        }
+        expect(await state(id)).toEqual(before);
+        expect((await read(id)).body.data.planning).toMatchObject({ draft: { id: revision.id }, confirmed: null });
+        expect((await finalize(id, snapshotId, revision.id)).status).toBe(200);
+      });
+
+      it('guarda, recarga y confirma desde el asistente, y consulta el resultado en la ficha Chromium', async () => {
+        const { id, code, snapshotId } = await fixture('INTERFAZ');
+        await checkInChromium([code]);
+        expect((await read(id)).body.data.planning).toMatchObject({ draft: null, confirmed: { snapshotId, version: 1 } });
+        expect(await state(id)).toMatchObject({ status: 'BORRADOR', snapshots: 1, ecs: 0, baselines: 0,
+          setup: { wizard_step: 4, methodology_completed: true, validation_completed: false } });
       }, 90_000);
     });
   }

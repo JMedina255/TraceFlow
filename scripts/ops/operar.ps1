@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)]
     [ValidateSet('Estado','Iniciar','Detener','Validar','Certificar','Respaldo','Resumen','Seguridad')]
     [string]$Accion,
-    [ValidateSet('Salud','Destino','Rapido','Pruebas','Http','Mimcp','H03','B23','B31','B32','Integral')]
+    [ValidateSet('Salud','Destino','Rapido','Pruebas','Http','Mimcp','H03','B23','B31','B32','B33','Integral')]
     [string]$Perfil,
     [string]$Archivo,
     [ValidatePattern('^[a-fA-F0-9]{64}$')]
@@ -266,7 +266,7 @@ function Invoke-Validation {
             if ($Perfil -eq 'Pruebas') {
                 Invoke-Tool 'npm.cmd' $backend @('test') $environment
                 Invoke-Tool 'npm.cmd' $frontend @('test') $environment
-            } elseif ($Perfil -eq 'B32') {
+            } elseif ($Perfil -in 'B32','B33') {
                 Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/features/projects/methodologyWorkingPlan.spec.mjs') $environment
                 Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','src/services/navigation.spec.mjs') $environment
             } else {
@@ -277,7 +277,7 @@ function Invoke-Validation {
 }
 
 try {
-    $profiles = @{ Validar = @('Salud','Destino','Rapido','Pruebas','B32'); Certificar = @('Http','Mimcp','H03','B23','B31','B32','Integral') }
+    $profiles = @{ Validar = @('Salud','Destino','Rapido','Pruebas','B32','B33'); Certificar = @('Http','Mimcp','H03','B23','B31','B32','B33','Integral') }
     if ((!$profiles.ContainsKey($Accion) -and $Perfil) -or
         ($profiles.ContainsKey($Accion) -and $Perfil -notin $profiles[$Accion])) {
         throw 'Indique un perfil permitido para la acción. Consulte scripts/ops/README.md.'
@@ -289,7 +289,7 @@ try {
     $sensitive = $Accion -in 'Iniciar','Detener','Certificar' -or ($Accion -eq 'Respaldo' -and !$Archivo)
     $runnerArgs = @('--import','tsx','test/scripts/run-real-postgres.ts')
     if ($Accion -eq 'Certificar') {
-        $certModes = @{ Http = '--http-only'; Mimcp = '--mimcp'; H03 = '--h03-only'; B23 = '--b23-only'; B31 = '--b31-only'; B32 = '--b32-only'; Integral = '' }
+        $certModes = @{ Http = '--http-only'; Mimcp = '--mimcp'; H03 = '--h03-only'; B23 = '--b23-only'; B31 = '--b31-only'; B32 = '--b32-only'; B33 = '--b33-only'; Integral = '' }
         if ($certModes[$Perfil]) { $runnerArgs += $certModes[$Perfil] }
     }
     if (($Plan -or $Autorizado) -and !$sensitive) {

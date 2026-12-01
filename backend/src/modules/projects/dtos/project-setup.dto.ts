@@ -5,6 +5,7 @@ import { ConfigureMethodologyDto } from './configure-methodology.dto.js';
 import { CreatePhaseDto } from './create-phase.dto.js';
 import { CreateMilestoneDto } from './create-milestone.dto.js';
 import { CreateDeliverableDto } from './create-deliverable.dto.js';
+import { ConfirmPlanningDto, SavePlanningDraftDto } from './planning-draft.dto.js';
 
 export class SaveDraftProgressDto {
   @IsOptional()
@@ -16,6 +17,12 @@ export class SaveDraftProgressDto {
   @IsOptional()
   @IsObject()
   draftPayload?: Record<string, any>;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => SavePlanningDraftDto)
+  planningDraft?: SavePlanningDraftDto;
 }
 
 export class SaveStep2TeamDto {
@@ -36,9 +43,17 @@ export class ConfirmMethodologySnapshotDto {
 }
 
 export class SaveStep3MethodologyDto {
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
   @ValidateNested()
   @Type(() => ConfigureMethodologyDto)
-  methodology!: ConfigureMethodologyDto;
+  methodology?: ConfigureMethodologyDto;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ConfirmPlanningDto)
+  planningConfirmation?: ConfirmPlanningDto;
 
   @ValidateIf((_, value) => value !== undefined)
   @IsObject()

@@ -135,3 +135,15 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - [Capturas sintéticas](docs/evidence/mvp-h02/h02-b3.2) de edición tabular, Gantt interactivo y validación de ciclos.
 
 **APTO PARA REVISIÓN VISUAL.** H02-B3.3 queda pendiente de aprobación.
+
+## H02-B3.3 — Persistencia y confirmación de planificación (2026-12-01)
+
+- Modo CERT sobre `f511e17`. El asistente y la ficha recuperan el borrador y la última versión confirmada del snapshot vigente. La interfaz distingue cambios pendientes, borrador guardado y confirmación.
+- `PATCH /projects/:id/setup/progress` guarda `planningDraft` con revisión esperada y versión base. `PUT /projects/:id/setup/step-3` confirma la revisión indicada en `planningConfirmation`. `GET /projects/:id/setup` devuelve la planificación y reserva el borrador al responsable autorizado.
+- La migración incremental `202612010001` añade una tabla para las actividades editadas, sus fechas calculadas y sus versiones. Las compuertas y demás referencias se obtienen del snapshot MIMCP inmutable. La misma validación de calendario y dependencias se ejecuta en el editor y en NestJS.
+- El bloqueo del proyecto serializa cambios de metodología, guardados y confirmaciones. Solo una confirmación vigente completa el Paso 3. La operación confirma revisión, indicadores y auditoría en una transacción. La validación final, el estado del proyecto y las líneas base conservan sus flujos.
+- ECO-02 `B33` aprobó 10 casos en `traceflow_cert`. Se verificaron las cinco plantillas, la concurrencia, los reintentos, los accesos negativos, la inmutabilidad, el rollback de la migración y el rollback transaccional al fallar la auditoría. Chromium verificó las tres etapas y la recuperación del borrador y la confirmación tras recargar.
+- Pasaron 94 pruebas focalizadas no físicas, lint y build. El frontend conserva los avisos de hooks y tamaño del bundle. La migración se ejecutó exclusivamente en `traceflow_cert`.
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-b3.3) de cambios pendientes, restauración tras recarga y planificación confirmada.
+
+**APTO PARA H02-B4.** Su inicio requiere instrucción expresa.

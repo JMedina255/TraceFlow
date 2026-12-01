@@ -321,3 +321,27 @@ export interface ProjectMethodologySnapshot {
   scmGovernanceSnapshot: GeneratedProjectPlan['scmGovernance'];
 }
 
+export interface PlanningRevision {
+  id: string;
+  snapshotId: string;
+  baseVersion: number;
+  version: number | null;
+  activities: import('../../../backend/src/modules/projects/planning/shared/schedule.ts').PlacedActivity[];
+  contentHash: string;
+  actorId: string;
+  updatedAt: string;
+}
+
+export interface PlanningState {
+  snapshotId: string;
+  draft: PlanningRevision | null;
+  confirmed: PlanningRevision | null;
+}
+
+export interface SavePlanningDraft {
+  snapshotId: string;
+  baseVersion: number;
+  expectedRevision: string | null;
+  activities: import('../../../backend/src/modules/projects/planning/shared/schedule.ts').ProposedActivity[];
+}
+

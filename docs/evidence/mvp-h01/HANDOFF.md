@@ -1039,6 +1039,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - [Capturas sintéticas](../mvp-h02/h02-b3.2) para revisión visual. La confirmación definitiva y la persistencia corresponden a H02-B3.3.
 - **APTO PARA REVISIÓN VISUAL.** H02-B3.3 queda pendiente de aprobación.
 
+## 35. H02-B3.3 — Persistencia y confirmación de planificación (2026-12-01)
+
+- La revisión editable y las versiones confirmadas se vinculan al snapshot MIMCP vigente al momento de la operación. La migración `202612010001_mimcp_planning_versions` comparte el esquema y los endpoints del asistente. Su rollback elimina la tabla de revisiones incorporada y conserva los snapshots MIMCP y la auditoría.
+- Ejecutar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B33` para comprobaciones sin PostgreSQL. Preparar la certificación con `-Accion Certificar -Perfil B33 -Plan` y usar `-Autorizado` para la ejecución aislada en `traceflow_cert`.
+- [Capturas sintéticas](../mvp-h02/h02-b3.3) del borrador y la confirmación.
+- **APTO PARA H02-B4.** Inicio pendiente de instrucción expresa.
+
 
 
 

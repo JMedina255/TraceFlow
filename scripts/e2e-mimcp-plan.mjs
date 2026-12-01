@@ -35,14 +35,15 @@ async function run() {
   for await (const chunk of process.stdin) input += chunk;
   const { origin, projectCodes, email, password, readerEmail } = JSON.parse(input);
   const [projectCode] = projectCodes;
+  const planning = projectCode === 'PRJ-B33-INTERFAZ';
   const editing = projectCode === 'PRJ-B32-EDITOR';
-  const schedule = !editing && projectCode !== 'PRJ-B23-INTERFAZ';
+  const schedule = !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
   const target = new URL(origin);
   assert.ok(target.protocol === 'http:' && target.hostname === '127.0.0.1' && target.port && target.origin === origin);
   assert.ok(schedule
     ? projectCodes.length === 5 && projectCodes.every(code => /^PRJ-B31-(CASCADA|SCRUM|SCRUMBAN|DEVSECOPS|SDD)$/.test(code))
     : projectCodes.length === 1);
-  evidence = path.join(root, 'docs/evidence/mvp-h02', editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
+  evidence = path.join(root, 'docs/evidence/mvp-h02', planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
   Object.assign(process.env, { VITE_SERVICE_MODE: 'api', VITE_API_BASE_URL: '/api/v1' });
   const { createServer } = await import('../prototype/node_modules/vite/dist/node/index.js');
   vite = await createServer({
@@ -63,6 +64,10 @@ async function run() {
 
   stage = 'inicio de sesión';
   await logIn(page, frontend, email, password);
+  if (planning) {
+    await checkPlanning(page, context, frontend, projectCode);
+    return;
+  }
   if (editing) {
     await checkEditor(page, context, frontend, projectCode, readerEmail, password);
     return;
@@ -398,6 +403,76 @@ async function checkEditor(page, context, frontend, code, readerEmail, password)
 
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+async function checkPlanning(page, context, frontend, code) {
+  const route = frontend + '/projects/' + code;
+  const api = frontend + '/api/v1/projects/' + code;
+  const readSetup = async () => (await (await context.request.get(api + '/setup')).json()).data;
+  const before = await readSetup();
+  assert.equal(before.setup.methodology_completed, false);
+  assert.equal(before.planning.draft, null);
+  stage = 'planificación: guardado y recuperación';
+  await page.goto(route + '/setup');
+  const schedule = page.getByRole('region', { name: 'Cronograma metodológico' });
+  const button = name => schedule.getByRole('button', { name, exact: true });
+  await button('Editar cronograma').click();
+  await button('Tabular').click();
+  await button('Nueva actividad').click();
+  const newActivity = page.getByRole('dialog', { name: 'Nueva actividad' });
+  const activity = 'Verificar calidad del entorno sintético';
+  await newActivity.getByLabel('Nombre').fill(activity);
+  await newActivity.getByLabel('Inicio previsto').fill('2027-01-08');
+  await newActivity.getByLabel('Duración en días').fill('4');
+  await newActivity.getByRole('button', { name: 'Aplicar a la copia' }).click();
+  await newActivity.waitFor({ state: 'hidden' });
+  await schedule.getByText('Cambios pendientes de guardar.').waitFor();
+  assert.equal((await readSetup()).planning.draft, null);
+  await schedule.evaluate(element => element.scrollIntoView({ block: 'center' }));
+  await capture(page, '01-cambios-pendientes.png', code);
+  await button('Guardar borrador').click();
+  await schedule.getByText('Borrador guardado', { exact: true }).waitFor();
+  const saved = await readSetup();
+  assert.equal(saved.setup.wizard_step, 3);
+  assert.equal(saved.setup.methodology_completed, false);
+  assert.ok(saved.planning.draft.activities.some(item => item.name === activity && item.duration === 4));
+  await page.reload();
+  await button('Reanudar borrador').click();
+  await button('Tabular').click();
+  await schedule.getByRole('rowheader').getByText(activity, { exact: true }).waitFor();
+  await schedule.evaluate(element => element.scrollIntoView({ block: 'center' }));
+  await capture(page, '02-borrador-recuperado.png', code);
+
+  stage = 'planificación: confirmación y avance';
+  await button('Confirmar planificación').click();
+  const confirmation = page.getByRole('dialog', { name: 'Confirmar planificación' });
+  await confirmation.waitFor();
+  assert.equal((await readSetup()).planning.confirmed, null);
+  await confirmation.getByRole('button', { name: 'Cancelar' }).click();
+  await button('Confirmar planificación').click();
+  await confirmation.getByRole('button', { name: 'Confirmar versión' }).click();
+  const badge = 'Planificación confirmada · Versión 1';
+  await schedule.getByText(badge, { exact: true }).waitFor();
+  const approved = await readSetup();
+  assert.equal(approved.planning.confirmed.id, saved.planning.draft.id);
+  assert.deepEqual(approved.planning.confirmed.activities, saved.planning.draft.activities);
+  assert.equal(approved.project.status, 'BORRADOR');
+  assert.equal(approved.setup.wizard_step, 4);
+  assert.equal(approved.setup.validation_completed, false);
+  await page.reload();
+  await schedule.getByText(badge, { exact: true }).waitFor();
+  await page.getByRole('list', { name: 'Progreso del asistente' }).locator('[aria-current="step"]').getByText('Aprobación final').waitFor();
+  await page.locator('main header').evaluate(element => element.scrollIntoView({ block: 'start' }));
+  await capture(page, '03-planificacion-confirmada.png', code);
+  await page.getByRole('link', { name: 'Volver a la ficha' }).click();
+  await page.getByText(badge, { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Ver cronograma' }).click();
+  const detail = page.getByRole('dialog', { name: 'Cronograma del proyecto' });
+  await detail.getByText(badge, { exact: true }).waitFor();
+  await detail.getByRole('button', { name: 'Tabular', exact: true }).click();
+  await detail.getByRole('rowheader').getByText(activity, { exact: true }).waitFor();
+
+  console.log('Chromium: borrador recuperado, confirmación explícita, avance y consulta desde la ficha comprobados.');
 }
 
 try {

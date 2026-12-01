@@ -1,6 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { projectsApi, TraceFlowApiError } from '../../services/api/apiClient';
+import type { ProjectSetupProgress } from '../../services/api/apiClient';
+import type { PlanningRevision, PlanningState } from '../../types/methodology';
 import type { buildSchedule } from './methodologyScheduleModel';
-import { fixedScheduleRows, originalActivities, placeActivities, removeActivity } from './methodologyWorkingPlan';
+import { activityIntent, fixedScheduleRows, originalActivities, placeActivities, removeActivity } from './methodologyWorkingPlan';
 import type { PlacedActivity, ProposedActivity } from './methodologyWorkingPlan';
 
 interface Revision {
@@ -10,6 +13,7 @@ interface Revision {
 
 interface Editing {
   original: Revision;
+  baseline: Revision;
   current: Revision;
   history: Revision[];
 }
@@ -21,25 +25,46 @@ interface ActivityForm {
   error?: string;
 }
 
-export function useMethodologyEditor(schedule: ReturnType<typeof buildSchedule>, onDirtyChange?: (dirty: boolean) => void) {
+export interface PlanningPersistence {
+  projectId: string;
+  state: PlanningState;
+  onUpdate: (planning: PlanningState, setup?: ProjectSetupProgress | null) => void;
+}
+
+function persistedRevision(record: PlanningRevision): Revision {
+  return { items: record.activities.map(activityIntent), placed: new Map(record.activities.map(item => [item.code, item])) };
+}
+
+function differs(left: Revision, right: Revision) {
+  return JSON.stringify(left.items) !== JSON.stringify(right.items);
+}
+
+export function useMethodologyEditor(schedule: ReturnType<typeof buildSchedule>, onDirtyChange?: (dirty: boolean) => void,
+  persistence?: PlanningPersistence) {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [form, setForm] = useState<ActivityForm | null>(null);
   const [error, setError] = useState('');
+  const [pending, setPending] = useState<'saved' | 'confirmed' | null>(null);
+  const inFlight = useRef<AbortController | null>(null);
+  useEffect(() => () => inFlight.current?.abort(), []);
   const fixed = useMemo(() => fixedScheduleRows(schedule), [schedule]);
-  const dirty = editing !== null && JSON.stringify(editing.current.items) !== JSON.stringify(editing.original.items);
+  const dirty = editing !== null && differs(editing.current, editing.baseline);
+  const differsFromOriginal = editing !== null && differs(editing.current, editing.original);
+  const currentRevision = persistence?.state.draft ?? persistence?.state.confirmed;
 
   function begin() {
-    const items = originalActivities(schedule);
+    const items = originalActivities(schedule).map(activityIntent);
     const result = placeActivities(schedule, items);
     setError(result.ok ? '' : result.error);
     if (result.ok) {
-      const initial = { items, placed: result.placed };
-      setEditing({ original: initial, current: initial, history: [] });
+      const original = { items, placed: result.placed };
+      const baseline = currentRevision ? persistedRevision(currentRevision) : original;
+      setEditing({ original, baseline, current: baseline, history: [] });
     }
   }
 
   function open(code?: string, parentCode?: string) {
-    if (!editing) return;
+    if (!editing || inFlight.current) return;
     const parent = parentCode ? editing.current.placed.get(parentCode) : undefined;
     const phase = parent ? schedule.phases.find(phase => phase.row.code === parent.phaseCode)! : schedule.phases[0];
     const item = code ? editing.current.items.find(activity => activity.code === code) : {
@@ -69,16 +94,18 @@ export function useMethodologyEditor(schedule: ReturnType<typeof buildSchedule>,
   }
 
   function record(items: ProposedActivity[]) {
-    if (!editing) return;
+    if (!editing || inFlight.current) return;
+    items = items.map(activityIntent);
     if (JSON.stringify(editing.current.items) === JSON.stringify(items)) {
       onDirtyChange?.(dirty);
       return;
     }
     const result = placeActivities(schedule, items);
     if (!result.ok) return result.error;
-    setEditing({ ...editing, current: { items, placed: result.placed }, history: [...editing.history, editing.current] });
+    const current = { items, placed: result.placed };
+    setEditing({ ...editing, current, history: [...editing.history, editing.current] });
     setError('');
-    onDirtyChange?.(JSON.stringify(items) !== JSON.stringify(editing.original.items));
+    onDirtyChange?.(differs(current, editing.baseline));
   }
 
   function applyForm() {
@@ -114,14 +141,14 @@ export function useMethodologyEditor(schedule: ReturnType<typeof buildSchedule>,
     const current = editing.history.at(-1)!;
     setEditing({ ...editing, current, history: editing.history.slice(0, -1) });
     setError('');
-    onDirtyChange?.(JSON.stringify(current.items) !== JSON.stringify(editing.original.items));
+    onDirtyChange?.(differs(current, editing.baseline));
   }
 
   function restore() {
-    if (!editing || !dirty || !window.confirm('¿Restaurar la propuesta original del snapshot en la copia?')) return;
+    if (!editing || !differsFromOriginal || !window.confirm('¿Restaurar la propuesta original del snapshot en la copia?')) return;
     setEditing({ ...editing, current: editing.original, history: [...editing.history, editing.current] });
     setError('');
-    onDirtyChange?.(false);
+    onDirtyChange?.(differs(editing.original, editing.baseline));
   }
 
   function discard() {
@@ -131,8 +158,59 @@ export function useMethodologyEditor(schedule: ReturnType<typeof buildSchedule>,
     onDirtyChange?.(false);
   }
 
+  async function save() {
+    if (!editing || !persistence || inFlight.current) return;
+    const { projectId, state, onUpdate } = persistence;
+    await send('saved', async signal => {
+      const { data } = await projectsApi.savePlanningDraft(projectId, {
+        snapshotId: state.snapshotId, baseVersion: state.confirmed?.version ?? 0,
+        expectedRevision: state.draft?.id ?? null, activities: editing.current.items,
+      }, signal);
+      if (signal.aborted) return;
+      if (data.planning.snapshotId !== state.snapshotId || !data.planning.draft) throw new Error();
+      const saved = persistedRevision(data.planning.draft);
+      setEditing({ ...editing, baseline: saved, current: saved });
+      onUpdate(data.planning);
+      onDirtyChange?.(false);
+    });
+  }
+
+  async function confirm() {
+    if (!persistence?.state.draft || dirty || inFlight.current) return false;
+    const { projectId, state, onUpdate } = persistence;
+    const draftId = persistence.state.draft.id;
+    return send('confirmed', async signal => {
+      const { data } = await projectsApi.confirmPlanning(projectId, state.snapshotId, draftId, signal);
+      if (signal.aborted) return;
+      if (data.planning.snapshotId !== state.snapshotId || data.planning.confirmed?.id !== draftId) throw new Error();
+      setEditing(null);
+      onUpdate(data.planning, data.setup);
+      onDirtyChange?.(false);
+    });
+  }
+
+  async function send(action: 'saved' | 'confirmed', fn: (signal: AbortSignal) => Promise<void>) {
+    const controller = new AbortController();
+    inFlight.current = controller;
+    setError('');
+    setPending(action);
+    try {
+      await fn(controller.signal);
+      return !controller.signal.aborted;
+    } catch (issue: unknown) {
+      if (controller.signal.aborted) return false;
+      setError(issue instanceof TraceFlowApiError && [400, 401, 403, 409].includes(issue.statusCode) ? issue.message
+        : 'No se pudo completar la operación. Los cambios de esta sesión siguen disponibles.');
+      return false;
+    } finally {
+      inFlight.current = null;
+      if (!controller.signal.aborted) setPending(null);
+    }
+  }
+
   return {
-    editing, dirty, form, error, fixed,
+    editing, dirty, differsFromOriginal, form, error, fixed, pending,
     begin, open, changeForm, changeFormPhase, closeForm, applyForm, move, remove, undo, restore, discard,
+    save, confirm, clearError: () => setError(''),
   };
 }

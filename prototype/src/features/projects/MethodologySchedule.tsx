@@ -1,11 +1,13 @@
 import { useId, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CalendarRange, ChevronLeft, ChevronRight, List, ListPlus, PencilLine, Plus, Trash2, Undo2 } from 'lucide-react';
+import { CalendarRange, CheckCircle2, ChevronLeft, ChevronRight, List, ListPlus, PencilLine, Plus, Save, Trash2, Undo2 } from 'lucide-react';
+import { AdminModal } from '../../components/common/AdminModal';
 import { buildSchedule, scheduleDate, timelineWindow } from './methodologyScheduleModel';
 import type { ScheduleKind, SchedulePlan, ScheduleRow, ScheduleScale } from './methodologyScheduleModel';
 import { ActivityEditor } from './ActivityEditor';
 import { ScheduleActivityBar } from './ScheduleActivityBar';
 import { useMethodologyEditor } from './useMethodologyEditor';
+import type { PlanningPersistence } from './useMethodologyEditor';
 import { projectWorkingSchedule } from './methodologyWorkingPlan';
 
 const labels: Record<ScheduleKind, string> = {
@@ -28,19 +30,25 @@ function rowDates(row: ScheduleRow, full = false) {
     : scheduleDate(row.start, full) + ' – ' + scheduleDate(row.end, full);
 }
 
-export function MethodologySchedule({ plan, canEdit, onDirtyChange }: {
-  plan: SchedulePlan; canEdit?: boolean; onDirtyChange?: (dirty: boolean) => void;
+export function MethodologySchedule({ plan, canEdit, onDirtyChange, persistence }: {
+  plan: SchedulePlan; canEdit?: boolean; onDirtyChange?: (dirty: boolean) => void; persistence?: PlanningPersistence;
 }) {
   const original = useMemo(() => buildSchedule(plan), [plan]);
-  const editor = useMethodologyEditor(original, onDirtyChange);
-  const { editing, form } = editor;
+  const editor = useMethodologyEditor(original, onDirtyChange, persistence);
+  const { editing, form, pending } = editor;
+  const { draft, confirmed } = persistence?.state ?? {};
+  const persisted = draft ?? confirmed;
   const contentId = useId();
   const [view, setView] = useState<'timeline' | 'table'>('timeline');
+  const [confirming, setConfirming] = useState(false);
   const [scale, setScale] = useState<ScheduleScale>('week');
   const [anchor, setAnchor] = useState(original.start);
   const [expanded, setExpanded] = useState<string[]>(original.phases[0] ? [original.phases[0].row.code] : []);
-  const working = useMemo(() => editing ? projectWorkingSchedule(original, editing.current.placed, expanded) : null,
-    [original, editing, expanded]);
+  const editedActivities = editing?.current.placed;
+  const working = useMemo(() => {
+    const placed = editedActivities ?? (persisted && new Map(persisted.activities.map(item => [item.code, item])));
+    return placed ? projectWorkingSchedule(original, placed, expanded) : null;
+  }, [original, editedActivities, persisted, expanded]);
   const chart = working ?? original;
   const window = timelineWindow(anchor, scale, chart.start, chart.end);
   const rows = chart.phases.flatMap(({ row, children }) => expanded.includes(row.code) ? [row, ...children] : [row]);
@@ -87,7 +95,7 @@ export function MethodologySchedule({ plan, canEdit, onDirtyChange }: {
     return (
       <div className="flex shrink-0 justify-end gap-0.5">
         {actions.map(([Icon, label, action]) => (
-          <button key={label} type="button" onClick={action} title={label + ' ' + row.name}
+          <button key={label} type="button" onClick={action} title={label + ' ' + row.name} disabled={Boolean(pending)}
             aria-label={label + ' ' + row.name}
             className={`grid size-6 place-items-center rounded text-indigo-800 hover:bg-indigo-100 ${label === 'Eliminar' ? 'hover:text-red-800' : ''}`}>
             <Icon aria-hidden="true" className="size-3.5" />
@@ -119,32 +127,56 @@ export function MethodologySchedule({ plan, canEdit, onDirtyChange }: {
           </button>
         </div>
       </div>
+      {persistence && (
+        <div className="flex flex-wrap items-center gap-2" aria-label="Estado de la planificación">
+          {confirmed && <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-900">
+            <CheckCircle2 aria-hidden="true" className="size-3.5" /> Planificación confirmada · Versión {confirmed.version}
+          </span>}
+          {draft && <span className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-900">Borrador guardado</span>}
+          {!persisted && <span className="text-xs text-gray-600">Propuesta del snapshot pendiente de confirmación</span>}
+        </div>
+      )}
       {canEdit && (
         editing ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
             <div>
-              <p className="text-sm font-semibold text-amber-950">Copia de trabajo temporal</p>
+              <p className="text-sm font-semibold text-amber-950">{persistence ? 'Copia de trabajo' : 'Copia de trabajo temporal'}</p>
               <p className="mt-0.5 text-xs text-amber-900" role="status">{editor.dirty
-                ? 'Cambios en memoria. Se perderán al salir.' : 'La copia coincide con el snapshot.'}</p>
+                ? persistence ? 'Cambios pendientes de guardar.' : 'Cambios en memoria. Se perderán al salir.'
+                : draft ? 'El borrador está disponible al recargar.'
+                  : confirmed ? 'La copia coincide con la planificación confirmada.' : 'La copia coincide con el snapshot.'}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className={toggle + ' bg-indigo-600 text-white hover:bg-indigo-700'} onClick={() => editor.open()}>
+              <button type="button" disabled={Boolean(pending)} className={toggle + ' border border-indigo-200 bg-white text-indigo-900 hover:bg-indigo-50'} onClick={() => editor.open()}>
                 <Plus aria-hidden="true" className="size-4" /> Nueva actividad
               </button>
               <button type="button" className={selected(false) + ' disabled:opacity-40'}
-                disabled={!editing.history.length} onClick={editor.undo}><Undo2 aria-hidden="true" className="size-4" /> Deshacer</button>
+                disabled={Boolean(pending) || !editing.history.length} onClick={editor.undo}><Undo2 aria-hidden="true" className="size-4" /> Deshacer</button>
               <button type="button" className={selected(false) + ' disabled:opacity-40'}
-                disabled={!editor.dirty} onClick={editor.restore}>Restaurar propuesta original</button>
-              <button type="button" className={selected(false)} onClick={editor.discard}>{editor.dirty ? 'Descartar cambios' : 'Salir de edición'}</button>
+                disabled={Boolean(pending) || !editor.differsFromOriginal} onClick={editor.restore}>Restaurar propuesta original</button>
+              <button type="button" disabled={Boolean(pending)} className={selected(false)} onClick={editor.discard}>{editor.dirty ? 'Descartar cambios' : 'Salir de edición'}</button>
             </div>
           </div>
         ) : (
           <button type="button" className={toggle + ' bg-indigo-600 text-white hover:bg-indigo-700'} onClick={editor.begin}>
-            <PencilLine aria-hidden="true" className="size-4" /> Editar cronograma
+            <PencilLine aria-hidden="true" className="size-4" /> {draft ? 'Reanudar borrador' : 'Editar cronograma'}
           </button>
         )
       )}
-      {editor.error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{editor.error}</p>}
+      {canEdit && persistence && (editing || draft) && (
+        <div className="flex flex-wrap justify-end gap-2">
+          {editing && <button type="button" onClick={() => void editor.save()}
+            disabled={Boolean(pending) || (!editor.dirty && Boolean(persisted))}
+            className={toggle + ' border border-indigo-200 bg-white text-indigo-900 hover:bg-indigo-50 disabled:opacity-50'}>
+            <Save aria-hidden="true" className="size-4" /> {pending === 'saved' ? 'Guardando…' : 'Guardar borrador'}
+          </button>}
+          <button type="button" disabled={!draft || editor.dirty || Boolean(pending)} onClick={() => {
+            editor.clearError();
+            setConfirming(true);
+          }} className={toggle + ' bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50'}>Confirmar planificación</button>
+        </div>
+      )}
+      {editor.error && !confirming && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{editor.error}</p>}
       <dl className="grid grid-cols-3 gap-2">
         {[[plan.summary.totalDays, 'Días calendario'], [chart.activities, 'Actividades propuestas'], [plan.summary.totalDeliverables, 'Entregables']].map(([count, label]) => (
           <div key={label} className="rounded-lg border border-indigo-100 bg-indigo-50/60 px-3 py-2">
@@ -197,7 +229,7 @@ export function MethodologySchedule({ plan, canEdit, onDirtyChange }: {
         className="overflow-x-auto rounded-lg border border-gray-200 focus-visible:outline-2 focus-visible:outline-indigo-600">
         {view === 'timeline' ? (
           <Timeline rows={rows} window={window} rowName={rowName} names={chart.names} rowActions={rowActions}
-            onEdit={editing ? editor.open : undefined} onMove={editor.move} />
+            onEdit={editing && !pending ? editor.open : undefined} onMove={editor.move} />
         ) : (
           <table className="w-full min-w-[54rem] border-collapse text-left text-sm">
             <thead className="bg-indigo-50 text-xs text-indigo-950">
@@ -230,6 +262,19 @@ export function MethodologySchedule({ plan, canEdit, onDirtyChange }: {
             if (item) setExpanded(current => [...new Set([...current, item.phaseCode, ...(item.parentCode ? [item.parentCode] : [])])]);
           }} />
       )}
+      <AdminModal open={confirming && Boolean(draft)} onClose={() => { if (!pending) setConfirming(false); }}
+        closedBy={pending ? 'none' : 'closerequest'} title="Confirmar planificación" error={editor.error}>
+        <p className="text-sm text-gray-700">Confirmar la revisión guardada como versión {(confirmed?.version ?? 0) + 1} de la planificación.</p>
+        <p className="text-sm text-gray-600">El asistente marcará la planificación como completada. La aprobación final queda pendiente.</p>
+        <div className="flex justify-end gap-2">
+          <button type="button" data-autofocus="true" disabled={Boolean(pending)} className={selected(false)}
+            onClick={() => setConfirming(false)}>Cancelar</button>
+          <button type="button" disabled={Boolean(pending)} className={toggle + ' bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50'}
+            onClick={async () => { if (await editor.confirm()) setConfirming(false); }}>
+            {pending === 'confirmed' ? 'Confirmando…' : 'Confirmar versión'}
+          </button>
+        </div>
+      </AdminModal>
     </section>
   );
 }

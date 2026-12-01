@@ -163,7 +163,14 @@ export interface ProjectSetupData {
   phases: unknown[];
   milestones: unknown[];
   deliverables: unknown[];
+  planning: import('../../types/methodology').PlanningState | null;
 }
+
+type PlanningReceipt = {
+  planning: NonNullable<ProjectSetupData['planning']>;
+  setup?: ProjectSetupProgress | null;
+  wasIdempotent: boolean;
+};
 
 export const projectsApi = {
   getProjects: async (organizationId?: string) => {
@@ -219,6 +226,16 @@ export const projectsApi = {
       signal,
     });
   },
+
+  savePlanningDraft: (id: string, planningDraft: import('../../types/methodology').SavePlanningDraft, signal?: AbortSignal) =>
+    request<{ data: PlanningReceipt }>(`/projects/${encodeURIComponent(id)}/setup/progress`, {
+      method: 'PATCH', body: JSON.stringify({ planningDraft }), signal,
+    }),
+
+  confirmPlanning: (id: string, snapshotId: string, draftRevision: string, signal?: AbortSignal) =>
+    request<{ data: PlanningReceipt }>(`/projects/${encodeURIComponent(id)}/setup/step-3`, {
+      method: 'PUT', body: JSON.stringify({ planningConfirmation: { snapshotId, draftRevision } }), signal,
+    }),
 };
 
 export const methodologiesApi = {

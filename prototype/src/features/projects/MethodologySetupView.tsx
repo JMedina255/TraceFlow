@@ -109,6 +109,10 @@ function MethodologySetup({ projectId }: { projectId: string }) {
         }
 
         const snapshot = setupData.methodology ? await readSnapshot(setupData.project.id, signal) : null;
+        if (setupData.planning && setupData.planning.snapshotId !== snapshot?.id) {
+          errorMessage = 'El snapshot vigente cambió. Recarga la configuración del proyecto.';
+          throw new Error(errorMessage);
+        }
         errorMessage = 'No fue posible cargar el catálogo metodológico.';
         const { data } = await methodologiesApi.list(signal);
         const templates = data.filter(item => item.isActive !== false).map(normalizeTemplate);
@@ -180,6 +184,7 @@ function Workspace({ data, onRestricted }: { data: WorkspaceData; onRestricted: 
   const { setupData, templates, signal, draft } = data;
   const { project, team } = setupData;
   const [setup, setSetup] = useState(setupData.setup);
+  const [planning, setPlanning] = useState(setupData.planning);
   const [snapshot, setSnapshot] = useState(data.snapshot);
   const [preview, setPreview] = useState(data.preview);
   const [selection, setSelection] = useState<{ template: MethodologyTemplateContract; form: ParameterForm } | null>(draft);
@@ -291,7 +296,9 @@ function Workspace({ data, onRestricted }: { data: WorkspaceData; onRestricted: 
     const { data: latest } = await projectsApi.getProjectSetup(project.id, signal);
     if (signal.aborted) return;
     if (latest.project.id !== project.id) throw new Error('Respuesta fuera del proyecto');
+    if (latest.planning && latest.planning.snapshotId !== current.id) throw new Error('Snapshot obsoleto.');
     setSetup(latest.setup);
+    setPlanning(latest.planning);
     setSnapshot(current);
     setPreview(null);
     setConfirming(false);
@@ -395,7 +402,7 @@ function Workspace({ data, onRestricted }: { data: WorkspaceData; onRestricted: 
           {project.status === 'BORRADOR' ? 'Borrador' : project.status.replaceAll('_', ' ').toLocaleLowerCase('es')}
         </span>
       </header>
-      <ProjectWizardSteps current={3} completed={completed} />
+      <ProjectWizardSteps current={screen === 'confirmed' && planning?.confirmed && setup?.methodology_completed ? 4 : 3} completed={completed} />
 
       {notice && (
         <div role="status" className="flex items-start gap-2 rounded-lg border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-950">
@@ -434,6 +441,13 @@ function Workspace({ data, onRestricted }: { data: WorkspaceData; onRestricted: 
         <MethodologyPlanView key={snapshot.id} plan={planFromSnapshot(snapshot)} projectCode={snapshot.projectCode}
           templateName={templates.find(item => item.id === snapshot.templateId)?.name ?? snapshot.methodologyCode}
           version={snapshot.snapshotVersion} showTimelineFirst canEditSchedule
+          planningPersistence={planning?.snapshotId === snapshot.id ? {
+            projectId: project.id, state: planning,
+            onUpdate: (next, progress) => {
+              setPlanning(next);
+              if (progress) setSetup(progress);
+            },
+          } : undefined}
           actions={<button type="button" className={button} onClick={editSnapshot}>
             {templates.some(item => item.id === snapshot.templateId) ? 'Editar parámetros' : 'Elegir plantilla vigente'}
           </button>} />

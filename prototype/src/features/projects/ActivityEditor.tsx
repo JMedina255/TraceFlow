@@ -41,7 +41,7 @@ export function ActivityEditor({ values, existing, phases, options, parent, erro
       <form className="space-y-4" noValidate onSubmit={event => { event.preventDefault(); onApply(); }}>
         <label className={label}>
           Nombre
-          <input data-autofocus="true" className={field} value={values.name} required
+          <input data-autofocus="true" className={field} value={values.name} maxLength={250} required
             onChange={event => onChange({ ...values, name: event.target.value })} />
         </label>
         {existing || parent ? (

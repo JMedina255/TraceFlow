@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
 import { AdminModal } from '../../components/common/AdminModal';
 import { projectsApi, TraceFlowApiError } from '../../services/api/apiClient';
-import type { ProjectMethodologySnapshot } from '../../types/methodology';
+import type { ProjectSetupProgress } from '../../services/api/apiClient';
+import type { PlanningState, ProjectMethodologySnapshot } from '../../types/methodology';
 import { MethodologyPlanView } from './MethodologyPlanView';
 import { planFromSnapshot } from './methodologyDraft';
 import { confirmPendingEditExit } from '../../components/layout/PendingEditContext';
 
 type SnapshotState = { kind: 'loading' | 'legacy' | 'denied' | 'error' }
-  | { kind: 'ready'; snapshot: ProjectMethodologySnapshot };
+  | { kind: 'ready'; snapshot: ProjectMethodologySnapshot; planning: PlanningState | null };
 
-export function ProjectMethodologyDialog({ projectId, close, timeline, canEditSchedule }: {
+export function ProjectMethodologyDialog({ projectId, close, timeline, canEditSchedule, onPlanningUpdate }: {
   projectId: string; close: () => void; timeline: boolean; canEditSchedule: boolean;
+  onPlanningUpdate: (planning: PlanningState, setup?: ProjectSetupProgress | null) => void;
 }) {
   const [state, setState] = useState<SnapshotState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -19,11 +21,13 @@ export function ProjectMethodologyDialog({ projectId, close, timeline, canEditSc
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
-    projectsApi.getProjectMethodology(projectId, signal).then(({ data }) => {
+    Promise.all([projectsApi.getProjectMethodology(projectId, signal), projectsApi.getProjectSetup(projectId, signal)]).then(([method, setup]) => {
       if (signal.aborted) return;
-      const snapshot = data?.snapshot;
+      const snapshot = method.data?.snapshot;
       if (snapshot && snapshot.projectId !== projectId) throw new Error('Snapshot fuera del proyecto');
-      setState(snapshot ? { kind: 'ready', snapshot } : { kind: 'legacy' });
+      const planning = setup.data.planning;
+      if (planning && planning.snapshotId !== snapshot?.id) throw new Error('Snapshot obsoleto.');
+      setState(snapshot ? { kind: 'ready', snapshot, planning } : { kind: 'legacy' });
     }).catch(error => {
       if (signal.aborted) return;
       setState({ kind: error instanceof TraceFlowApiError && [401, 403].includes(error.statusCode) ? 'denied' : 'error' });
@@ -49,7 +53,11 @@ export function ProjectMethodologyDialog({ projectId, close, timeline, canEditSc
       {state.kind === 'ready' && (
         <MethodologyPlanView plan={planFromSnapshot(state.snapshot)} version={state.snapshot.snapshotVersion} showTimelineFirst={timeline}
           projectCode={state.snapshot.projectCode} templateName={state.snapshot.methodologyCode}
-          canEditSchedule={canEditSchedule} onScheduleDirtyChange={setDirty} />
+          canEditSchedule={canEditSchedule} onScheduleDirtyChange={setDirty}
+          planningPersistence={state.planning ? { projectId, state: state.planning, onUpdate: (planning, setup) => {
+            setState({ ...state, planning });
+            onPlanningUpdate(planning, setup);
+          } } : undefined} />
       )}
     </AdminModal>
   );

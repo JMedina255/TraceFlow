@@ -4,6 +4,7 @@ import { useBlocker } from 'react-router-dom';
 import { CalendarDays, CheckCircle2, ChevronRight, Layers3 } from 'lucide-react';
 import type { GeneratedProjectPlan } from '../../types/methodology';
 import { MethodologySchedule } from './MethodologySchedule';
+import type { PlanningPersistence } from './useMethodologyEditor';
 import { confirmPendingEditExit, PendingEditContext } from '../../components/layout/PendingEditContext';
 
 type PlanContent = Omit<GeneratedProjectPlan, 'metadata'>;
@@ -28,11 +29,12 @@ interface PlanViewProps {
   showTimelineFirst?: boolean;
   canEditSchedule?: boolean;
   onScheduleDirtyChange?: (dirty: boolean) => void;
+  planningPersistence?: PlanningPersistence;
   actions?: ReactNode;
 }
 
 export function MethodologyPlanView({ plan, templateName, projectCode, version, showTimelineFirst, actions,
-  canEditSchedule, onScheduleDirtyChange }: PlanViewProps) {
+  canEditSchedule, onScheduleDirtyChange, planningPersistence }: PlanViewProps) {
   const [section, setSection] = useState<(typeof sections)[number][0]>(version && showTimelineFirst ? 'timeline' : 'schedule');
   const [scheduleDirty, setScheduleDirty] = useState(false);
   const pendingEdit = useContext(PendingEditContext);
@@ -111,7 +113,8 @@ export function MethodologyPlanView({ plan, templateName, projectCode, version, 
           ))}
         </nav>
         {section === 'schedule' && <Schedule plan={plan} />}
-        {section === 'timeline' && <MethodologySchedule plan={plan} canEdit={canEditSchedule} onDirtyChange={changeScheduleDirty} />}
+        {section === 'timeline' && <MethodologySchedule plan={plan} canEdit={canEditSchedule}
+          onDirtyChange={changeScheduleDirty} persistence={planningPersistence} />}
         {section === 'responsibilities' && <Responsibilities plan={plan} />}
         {section === 'governance' && <Governance plan={plan} />}
       </div>

@@ -1085,7 +1085,14 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Directorio visual de solo lectura (`ProjectDeliverablesDirectory.tsx`, `deliverablesDirectory.ts`) en asistente (`?paso=4`) y ficha del proyecto, alimentado por `GET /projects/:id/deliverables-directory` (`build-deliverables-directory.ts`) sin crear entregables oficiales, ECS, versiones ni líneas base.
 - Integra propuestas MIMCP, obligatoriedad (`MANDATORY_GATE`/`MANDATORY_BASELINE`/`OPTIONAL`), registros oficiales en BD, fases, fechas, actividades, hitos/compuertas, RACI asignado, indicadores, búsqueda/filtros, inconsistencias y estados sin metodología, planificación o equipo confirmado.
 - Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-b5.1), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B51` y `-Accion Certificar -Perfil B51 -Plan` (con `-Autorizado` en `traceflow_cert`).
-- **APTO PARA REVISIÓN VISUAL.** H02-B5.2 queda pendiente de aprobación.
+- **APTO PARA REVISIÓN VISUAL.** H02-B5.1 aprobado sobre `fe5943f`.
+
+## 42. H02-B5.2 — Edición temporal de entregables y vinculación ECS (2026-12-01)
+
+- Configurador en memoria (`ProjectDeliverablesConfigurator.tsx`, `deliverablesEditor.ts`) en asistente (`?paso=4`) y ficha del proyecto (`Configurar entregables y ECS`), sin mutar BD ni crear entregables oficiales, ECS, versiones o líneas base (reservado a H02-B5.3).
+- Consume catálogos de solo lectura añadidos a `GET /projects/:id/deliverables-directory` (`canConfigure`, `suggestedEcs`, `officialEcs`, `milestonesCatalog`, `activitiesCatalog`, `teamParticipants`), aplica sugerencias ECS MIMCP, valida compuertas formales, duplicidades de código/ruta, fechas de fase y RACI contra equipo vigente, protege cambios temporales al navegar (`PendingEditContext` + modal) y opera también sin metodología confirmada.
+- Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-b5.2), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B52` y `-Accion Certificar -Perfil B52 -Plan` (con `-Autorizado` en `traceflow_cert`).
+- **APTO PARA REVISIÓN VISUAL.** H02-B5.3 queda pendiente de aprobación.
 
 
 

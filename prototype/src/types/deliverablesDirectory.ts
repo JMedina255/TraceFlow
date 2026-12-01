@@ -49,6 +49,27 @@ export interface DeliverableOfficialSummary {
   associatedEcsId: string | null;
 }
 
+export interface SuggestedEcsDirectoryItem {
+  id: string;
+  ecsCode: string;
+  name: string;
+  type: string;
+  defaultPath: string;
+  description: string;
+  originDeliverableCode: string | null;
+}
+
+export interface OfficialEcsDirectoryItem {
+  id: string;
+  code: string;
+  name: string;
+  itemType: string;
+  filePath: string;
+  currentLibrary: string;
+  currentVersion: string;
+  isLocked: boolean;
+}
+
 export interface DeliverableDirectoryItem {
   key: string;
   code: string;
@@ -86,6 +107,7 @@ export interface DeliverablesDirectoryData {
   project: { id: string; code: string; name: string; status: string };
   completedSteps: number[];
   readOnly: true;
+  canConfigure?: boolean;
   sources: {
     methodology: {
       status: 'CONFIRMED' | 'MISSING';
@@ -112,6 +134,11 @@ export interface DeliverablesDirectoryData {
     officialRecordsCount: number;
   };
   phases: { code: string; name: string; startDate: string | null; endDate: string | null }[];
+  suggestedEcs?: SuggestedEcsDirectoryItem[];
+  officialEcs?: OfficialEcsDirectoryItem[];
+  milestonesCatalog?: { code: string; name: string; targetDate: string | null; isFormalGate: boolean; phaseCode: string | null }[];
+  activitiesCatalog?: { code: string; name: string; startDate: string; endDate: string; durationDays: number }[];
+  teamParticipants?: { userId: string; code: string; name: string; profiles: string[]; active: boolean }[];
   summary: {
     total: number;
     proposals: number;

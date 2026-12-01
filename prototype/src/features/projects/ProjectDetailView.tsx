@@ -41,6 +41,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
   const [showTeamDirectory, setShowTeamDirectory] = useState(false);
   const [showDeliverablesDirectory, setShowDeliverablesDirectory] = useState(false);
   const [teamDirty, setTeamDirty] = useState(false);
+  const [deliverablesDirty, setDeliverablesDirty] = useState(false);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -579,8 +580,13 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
         <ProjectTeamDirectory projectId={project.id} onDirtyChange={setTeamDirty} onTeamUpdated={fetchProjectDetails} />
       </AdminModal>}
       {showDeliverablesDirectory && (
-        <AdminModal open onClose={() => setShowDeliverablesDirectory(false)} title="Directorio de entregables" maxWidthClass="max-w-6xl">
-          <ProjectDeliverablesDirectory projectId={project.id} />
+        <AdminModal open onClose={() => {
+          if (!deliverablesDirty || confirmPendingEditExit('Hay cambios temporales en la configuración de entregables y ECS. ¿Salir y descartarlos?')) {
+            setDeliverablesDirty(false);
+            setShowDeliverablesDirectory(false);
+          }
+        }} title="Directorio de entregables" maxWidthClass="max-w-6xl">
+          <ProjectDeliverablesDirectory projectId={project.id} onDirtyChange={setDeliverablesDirty} />
         </AdminModal>
       )}
     </div>

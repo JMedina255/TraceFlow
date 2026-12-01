@@ -205,4 +205,15 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - ECO-02 `Validar -Perfil B51` (`6/6` backend unitario, `1/1` filtros y `8/8` navegación SSOT) y `Certificar -Perfil B51 -Autorizado` (`7/7` en `traceflow_cert` PG 17 validando `CASCADA`, `SCRUM`, `SCRUMBAN`, `DEVSECOPS`, `SDD`, accesos negativos y Chromium sin escrituras), más `5` suites focalizadas de backend, batería de frontend, lint y build aprobados.
 - [Capturas sintéticas](docs/evidence/mvp-h02/h02-b5.1) del asistente Paso 4, filtro/detalle de inconsistencias y ficha sin metodología.
 
-**APTO PARA REVISIÓN VISUAL.** H02-B5.2 queda pendiente de aprobación.
+**APTO PARA REVISIÓN VISUAL.** H02-B5.1 aprobado; base de continuidad H02-B5.2 (`fe5943f`).
+
+## H02-B5.2 — Edición temporal de entregables y vinculación ECS (2026-12-01)
+
+- Revisión de `origin/master` (`1965d6c`, fusión de `8679b1a`) sin fusionar ramas; base operativa `fe5943f`.
+- `GET /projects/:id/deliverables-directory` (`build-deliverables-directory.ts`, `project-planning.service.ts`) ampliado en solo lectura con `canConfigure`, `suggestedEcs`, `officialEcs`, `milestonesCatalog`, `activitiesCatalog` y `teamParticipants`, preservando MIMCP, RBAC, SoD y aislamiento multitenant.
+- Configurador temporal en memoria (`ProjectDeliverablesConfigurator.tsx`, `deliverablesEditor.ts`) integrado mediante pestaña (`Catálogo y detalle` / `Configurar entregables y ECS`) en `ProjectDeliverablesDirectory.tsx` y conectado al bloqueo por cambios sin guardar en `ProjectDetailView.tsx` y `MethodologySetupView.tsx` (`PendingEditContext`, `useBlocker`, `beforeunload`, `AdminModal`).
+- Incluye alta/edición/eliminación en memoria, sugerencias ECS desde el snapshot MIMCP (`Aplicar sugerencias ECS MIMCP`, `Sugerir ECS`), vinculación con ECS oficial o candidato temporal, actividades/hitos/RACI, validación de duplicidades de código/ruta, bloqueo ante degradación de compuertas formales, advertencia ante pérdida de cambios y soporte sin metodología confirmada, reservando la persistencia para H02-B5.3.
+- ECO-02 `Validar -Perfil B52` (`6/6` backend `deliverables-directory.spec.ts`, `2/2` `deliverablesEditor.spec.mjs`, `1/1` `deliverablesDirectory.spec.mjs`, `8/8` `navigation.spec.mjs`), `Certificar -Perfil B52 -Autorizado` (`2/2` en `traceflow_cert` PG 17 y Chromium sin escrituras), `5` suites focalizadas de backend (`70/70`), batería de frontend (`prototype test`), `lint` y `build` aprobados.
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-b5.2) de sugerencias ECS en Paso 4, errores de compuerta/duplicidad y ficha sin metodología confirmada.
+
+**APTO PARA REVISIÓN VISUAL.** H02-B5.3 queda pendiente de aprobación.

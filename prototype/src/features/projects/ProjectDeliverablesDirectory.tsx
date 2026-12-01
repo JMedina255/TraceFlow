@@ -1,8 +1,9 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useState } from 'react';
 import {
   AlertCircle, AlertTriangle, ArrowLeft, CheckCircle2, Eye, FileCheck2, FolderKanban, Layers, Search,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useBlocker } from 'react-router-dom';
+import { confirmPendingEditExit, PendingEditContext } from '../../components/layout/PendingEditContext';
 import { projectsApi, TraceFlowApiError } from '../../services/api/apiClient';
 import type {
   DeliverableDirectoryItem,
@@ -18,6 +19,12 @@ import {
   filterDeliverables,
 } from './deliverablesDirectory';
 import type { DeliverableFilterState } from './deliverablesDirectory';
+import {
+  createInitialDeliverablesDraft,
+  hasDeliverablesDraftChanges,
+} from './deliverablesEditor';
+import type { DeliverableWorkingDraft } from './deliverablesEditor';
+import { ProjectDeliverablesConfigurator } from './ProjectDeliverablesConfigurator';
 import { ProjectWizardSteps } from './ProjectWizardSteps';
 
 type LoadState =
@@ -42,9 +49,10 @@ function slotListLabel(slots: DeliverableRaciSlot[]): string {
     .join('; ');
 }
 
-export function ProjectDeliverablesDirectory({ projectId, wizard = false }: {
+export function ProjectDeliverablesDirectory({ projectId, wizard = false, onDirtyChange }: {
   projectId: string;
   wizard?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -131,12 +139,17 @@ export function ProjectDeliverablesDirectory({ projectId, wizard = false }: {
           </button>
         </div>
       )}
-      {state.kind === 'ready' && <DirectoryBody key={state.data.project.id} data={state.data} />}
+      {state.kind === 'ready' && (
+        <DirectoryBody key={state.data.project.id} data={state.data} onDirtyChange={onDirtyChange} />
+      )}
     </div>
   );
 }
 
-function DirectoryBody({ data }: { data: DeliverablesDirectoryData }) {
+function DirectoryBody({ data, onDirtyChange }: {
+  data: DeliverablesDirectoryData;
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
   const searchId = useId();
   const phaseId = useId();
   const originId = useId();
@@ -144,8 +157,44 @@ function DirectoryBody({ data }: { data: DeliverablesDirectoryData }) {
   const typeId = useId();
   const healthId = useId();
 
+  const [tab, setTab] = useState<'catalog' | 'configure'>('catalog');
   const [filters, setFilters] = useState<DeliverableFilterState>(DEFAULT_DELIVERABLE_FILTERS);
   const [selectedKey, setSelectedKey] = useState<string | null>(() => data.items[0]?.key ?? null);
+  const baseline = useMemo(() => createInitialDeliverablesDraft(data), [data]);
+  const [drafts, setDrafts] = useState<DeliverableWorkingDraft[]>(() => baseline);
+  const dirty = hasDeliverablesDraftChanges(drafts, baseline);
+
+  const pendingEdit = useContext(PendingEditContext);
+  const blocker = useBlocker(() => pendingEdit?.hasPending() ?? dirty);
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    if (confirmPendingEditExit('Hay cambios temporales en la configuración de entregables y ECS. ¿Salir y descartarlos?')) {
+      pendingEdit?.setPending(false);
+      onDirtyChange?.(false);
+      blocker.proceed();
+    } else {
+      blocker.reset();
+    }
+  }, [blocker, onDirtyChange, pendingEdit]);
+  useEffect(() => {
+    pendingEdit?.setPending(dirty);
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange, pendingEdit]);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+  useEffect(() => () => {
+    pendingEdit?.setPending(false);
+    onDirtyChange?.(false);
+  }, [onDirtyChange, pendingEdit]);
+
+  function discardAll() {
+    if (!dirty || !confirmPendingEditExit('¿Descartar los cambios temporales de entregables y ECS?')) return;
+    setDrafts(baseline);
+  }
 
   const visibleItems = useMemo(() => filterDeliverables(data.items, filters), [data.items, filters]);
   const selectedItem = visibleItems.find(item => item.key === selectedKey) ?? visibleItems[0] ?? null;
@@ -216,6 +265,19 @@ function DirectoryBody({ data }: { data: DeliverablesDirectoryData }) {
         </span>
       </div>
 
+      {data.canConfigure && (
+        <nav aria-label="Modos del directorio de entregables" className="flex flex-wrap gap-1 rounded-lg bg-gray-50 p-1">
+          <button type="button" aria-pressed={tab === 'catalog'} onClick={() => setTab('catalog')}
+            className={`rounded-md px-3 py-2 text-xs font-semibold ${tab === 'catalog' ? 'bg-indigo-100 text-indigo-950' : 'text-gray-700 hover:bg-gray-100'}`}>
+            Catálogo y detalle <span className="ml-1 tabular-nums">{data.items.length}</span>
+          </button>
+          <button type="button" aria-pressed={tab === 'configure'} onClick={() => setTab('configure')}
+            className={`rounded-md px-3 py-2 text-xs font-semibold ${tab === 'configure' ? 'bg-indigo-100 text-indigo-950' : 'text-gray-700 hover:bg-gray-100'}`}>
+            Configurar entregables y ECS <span className="ml-1 tabular-nums">{drafts.length}</span>
+          </button>
+        </nav>
+      )}
+
       {/* Estado de las fuentes integradas */}
       <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
         {sourceBadges.map(badge => (
@@ -242,6 +304,16 @@ function DirectoryBody({ data }: { data: DeliverablesDirectoryData }) {
           ))}
         </div>
       )}
+
+      {tab === 'configure' && data.canConfigure ? (
+        <ProjectDeliverablesConfigurator
+          data={data}
+          drafts={drafts}
+          dirty={dirty}
+          onChangeDrafts={setDrafts}
+          onDiscard={discardAll}
+        />
+      ) : <>
 
       {/* Indicadores KPI */}
       <dl aria-label="Indicadores de entregables" className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
@@ -426,6 +498,7 @@ function DirectoryBody({ data }: { data: DeliverablesDirectoryData }) {
           {selectedItem && <DeliverableDetailPanel item={selectedItem} />}
         </div>
       )}
+      </>}
     </section>
   );
 }

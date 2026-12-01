@@ -39,16 +39,17 @@ async function run() {
   const teamRoles = projectCode === 'PRJ-B42-EQUIPO';
   const teamConfirm = projectCode === 'PRJ-B43-EQUIPO';
   const deliverablesDir = projectCode === 'PRJ-B51-DEVSECOPS';
+  const deliverablesEditor = projectCode === 'PRJ-B52-DEVSECOPS';
   const planning = projectCode === 'PRJ-B33-INTERFAZ';
   const editing = projectCode === 'PRJ-B32-EDITOR';
-  const schedule = !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
+  const schedule = !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !deliverablesEditor && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
   const target = new URL(origin);
   assert.ok(target.protocol === 'http:' && target.hostname === '127.0.0.1' && target.port && target.origin === origin);
   assert.ok(schedule
     ? projectCodes.length === 5 && projectCodes.every(code => /^PRJ-B31-(CASCADA|SCRUM|SCRUMBAN|DEVSECOPS|SDD)$/.test(code))
-    : (teamRoles || teamConfirm || deliverablesDir) ? projectCodes.length === 2 : projectCodes.length === 1);
+    : (teamRoles || teamConfirm || deliverablesDir || deliverablesEditor) ? projectCodes.length === 2 : projectCodes.length === 1);
   evidence = path.join(root, 'docs/evidence/mvp-h02',
-    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : teamConfirm ? 'h02-b4.3' : deliverablesDir ? 'h02-b5.1' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
+    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : teamConfirm ? 'h02-b4.3' : deliverablesDir ? 'h02-b5.1' : deliverablesEditor ? 'h02-b5.2' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
   Object.assign(process.env, { VITE_SERVICE_MODE: 'api', VITE_API_BASE_URL: '/api/v1' });
   const { createServer } = await import('../prototype/node_modules/vite/dist/node/index.js');
   vite = await createServer({
@@ -83,6 +84,10 @@ async function run() {
   }
   if (deliverablesDir) {
     await checkDeliverablesDirectory(page, frontend, projectCode, secondaryCode);
+    return;
+  }
+  if (deliverablesEditor) {
+    await checkDeliverablesEditor(page, frontend, projectCode, secondaryCode);
     return;
   }
   if (planning) {
@@ -774,6 +779,59 @@ async function checkDeliverablesDirectory(page, frontend, code, noMetCode) {
 
   assert.deepEqual(writes, []);
   console.log('Chromium: H02-B5.1 asistente Paso 4, ficha, filtros, RACI, inconsistencias y solo lectura verificados.');
+}
+
+async function checkDeliverablesEditor(page, frontend, code, noMetCode) {
+  const writes = [];
+  page.on('request', request => {
+    if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method());
+  });
+
+  stage = 'entregables: sugerencias ECS MIMCP y preservación entre pestañas';
+  await page.goto(frontend + '/projects/' + code + '/setup?paso=4');
+  const directory = page.getByRole('region', { name: 'Directorio de entregables' });
+  await directory.getByRole('button', { name: /^Configurar entregables y ECS/ }).click();
+  await directory.getByRole('button', { name: 'Aplicar sugerencias ECS MIMCP' }).click();
+  await directory.getByText('ECS vinculados: 6/6', { exact: true }).waitFor();
+  await directory.getByText('Errores: 0', { exact: true }).waitFor();
+  await directory.getByRole('button', { name: /^Catálogo y detalle/ }).click();
+  await directory.getByRole('button', { name: /^Configurar entregables y ECS/ }).click();
+  await directory.getByText('Cambios temporales en memoria', { exact: true }).waitFor();
+  await capture(page, '01-ecs-sugerencias-paso-4.png', code);
+
+  stage = 'entregables: validación compuerta formal, ruta duplicada ECS y avisos';
+  await directory.getByLabel('Obligatoriedad').selectOption('OPTIONAL');
+  await directory.getByRole('button', { name: 'Añadir entregable' }).click();
+  const editorCard = directory.getByLabel('Editor de entregable y ECS');
+  await editorCard.getByRole('button', { name: 'Sugerir ECS' }).click();
+  await editorCard.getByLabel('Ruta ECS en repositorio').fill('docs/seguridad/THREAT_MODEL.md');
+  const errorBox = directory.getByRole('alert', { name: 'Errores en configuración de entregables y ECS' });
+  await errorBox.getByText(/respalda una compuerta formal/i).waitFor();
+  await errorBox.getByText(/Duplicidad de ruta ECS/i).waitFor();
+  await capture(page, '02-validacion-compuerta-duplicidad.png', code);
+
+  await answerPrompt(page, () => page.getByRole('link', { name: 'Paso 3 · Metodología y WBS' }).click(), false, /entregables y ECS/);
+  assert.equal(new URL(page.url()).search, '?paso=4');
+  await answerPrompt(page, () => directory.getByRole('button', { name: 'Descartar cambios' }).click(), true, /Descartar los cambios/);
+  await directory.getByText('Errores: 0', { exact: true }).waitFor();
+
+  stage = 'entregables: configuración temporal sin metodología desde la ficha';
+  await page.goto(frontend + '/projects/' + noMetCode);
+  await page.getByRole('button', { name: 'Ver directorio de entregables' }).click();
+  const modal = page.getByRole('dialog', { name: 'Directorio de entregables' });
+  await modal.getByRole('button', { name: /^Configurar entregables y ECS/ }).click();
+  await modal.getByText('Configuración temporal sin metodología confirmada', { exact: true }).waitFor();
+  await modal.getByRole('button', { name: 'Añadir entregable' }).click();
+  await modal.getByRole('button', { name: 'Sugerir ECS' }).click();
+  await modal.getByText('ECS vinculados: 1/1', { exact: true }).waitFor();
+  await capture(page, '03-entregables-ficha-sin-metodologia.png', noMetCode);
+  await answerPrompt(page, () => modal.getByRole('button', { name: 'Cerrar ventana' }).click(), false, /entregables y ECS/);
+  await modal.waitFor({ state: 'visible' });
+  await answerPrompt(page, () => modal.getByRole('button', { name: 'Cerrar ventana' }).click(), true, /entregables y ECS/);
+  await modal.waitFor({ state: 'hidden' });
+
+  assert.deepEqual(writes, []);
+  console.log('Chromium: H02-B5.2 configurador temporal de entregables, ECS, compuertas, duplicidades, ficha y avisos verificados sin escrituras.');
 }
 
 try {

@@ -1128,13 +1128,14 @@ export class ProjectPlanningService {
     callerUser: AuthenticatedUser,
   ): Promise<DeliverablesDirectoryResponse> {
     const project = await this.getAuthorizedMethodologyProject(projectIdOrCode, callerUser);
-    const [setup, team, methodology, officialPhases, officialMilestones, officialDeliverables] = await Promise.all([
+    const [setup, team, methodology, officialPhases, officialMilestones, officialDeliverables, officialEcs] = await Promise.all([
       this.planningRepo.findSetupByProjectId(project.id),
       this.planningRepo.findTeamRolesByProjectId(project.id),
       this.planningRepo.findMethodologyByProjectId(project.id),
       this.planningRepo.findPhasesByProjectId(project.id),
       this.planningRepo.findMilestonesByProjectId(project.id),
       this.planningRepo.findDeliverablesByProjectId(project.id),
+      this.projectsRepo.findEcsByProjectId(project.id),
     ]);
     const canReadDraft = callerUser.activeRoleId === 'PU-09'
       && (project.manager_id || project.created_by) === callerUser.id
@@ -1175,6 +1176,7 @@ export class ProjectPlanningService {
     return buildDeliverablesDirectory({
       project,
       completedSteps,
+      canConfigure: Boolean(canReadDraft),
       snapshot,
       planning,
       teamConfig,
@@ -1183,6 +1185,7 @@ export class ProjectPlanningService {
       officialPhases,
       officialMilestones,
       officialDeliverables,
+      officialEcs,
     });
   }
 

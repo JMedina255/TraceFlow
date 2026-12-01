@@ -170,12 +170,31 @@ describe('H02-B5.1 buildDeliverablesDirectory', () => {
         officialPhases: [],
         officialMilestones: [],
         officialDeliverables: [],
+        officialEcs: [
+          {
+            id: 'ecs-off-1',
+            code: 'ECS-OFFICIAL-01',
+            name: 'Código Núcleo',
+            item_type: 'CODIGO_FUENTE',
+            file_path: 'src/core',
+            current_library: 'TRABAJO',
+            current_version: '1.0.0',
+            is_locked: false,
+          },
+        ],
+        canConfigure: true,
       });
 
       expect(result.readOnly).toBe(true);
+      expect(result.canConfigure).toBe(true);
       expect(result.sources.methodology.code).toBe(code);
       expect(result.sources.planning.status).toBe('CONFIRMED');
       expect(result.sources.team.status).toBe('CONFIRMED');
+      expect(result.suggestedEcs.length).toBeGreaterThan(0);
+      expect(result.officialEcs.map((e) => e.code)).toEqual(['ECS-OFFICIAL-01']);
+      expect(result.milestonesCatalog.length).toBeGreaterThan(0);
+      expect(result.activitiesCatalog.length).toBeGreaterThan(0);
+      expect(result.teamParticipants.map((p) => p.code)).toEqual(['USR-006', 'USR-010']);
       expect(result.summary.total).toBeGreaterThanOrEqual(6);
       if (code === 'SCRUMBAN') {
         expect(result.summary.mandatory).toBe(5);

@@ -2025,5 +2025,112 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
         expect(await state(noMetId)).toEqual(beforeNoMet);
       }, 90_000);
     });
+
+    describe('H02-B5.2: configuración temporal de entregables y ECS', () => {
+      const code = 'PRJ-B52-DEVSECOPS';
+      const noMetCode = 'PRJ-B52-SIN-MET';
+      const otherCode = 'PRJ-B52-OTRO';
+      const pu08User = { id: randomUUID(), code: 'USR-B52-ADM', name: 'Admin B52', email: 'usr-b52-adm@exodo.pe' };
+      const readerUser = { id: randomUUID(), code: 'USR-B52-DEV', name: 'Sofía B52', email: 'usr-b52-dev@exodo.pe' };
+
+      let pu08Cookie = '';
+      let readerCookie = '';
+      let devsecopsId = '';
+      let noMetId = '';
+      let otherId = '';
+
+      const delivDir = (target: string, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(projectPath(target) + '/deliverables-directory').set('Cookie', cookie);
+
+      beforeAll(async () => {
+        for (const f of ['202612010001_mimcp_planning_versions', '202612010002_mimcp_team_versions']) {
+          await adminPool.query(certMigrationSql(fs.readFileSync(path.resolve('../supabase/migrations', f + '.sql'), 'utf8')));
+        }
+        for (const [u, roleId] of [[pu08User, 8], [readerUser, 3]] as const) {
+          await adminPool.query(`INSERT INTO traceflow.app_user (id,code,username,email,full_name,password_hash,position,status)
+            SELECT $1,$2::text,lower($2::text),$3,$4,password_hash,'Área técnica','ACTIVE'
+            FROM traceflow.app_user WHERE id=$5`, [u.id, u.code, u.email, u.name, userPu09Authorized.id]);
+          await adminPool.query("INSERT INTO traceflow.user_role_assignment (user_id,role_id,status) VALUES ($1,$2,'ACTIVE')", [u.id, roleId]);
+          await adminPool.query("INSERT INTO traceflow.organization_member (organization_id,user_id,status) VALUES ($1,$2,'ACTIVE')", [orgExodoId, u.id]);
+        }
+        const login = async (email: string, roleId: string) => {
+          const res = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email, password: testPassword, requestedRoleId: roleId });
+          expect(res.status).toBe(200);
+          return res.headers['set-cookie']?.[0] || '';
+        };
+        pu08Cookie = await login(pu08User.email, 'PU-08');
+        readerCookie = await login(readerUser.email, 'PU-03');
+
+        devsecopsId = await project(code);
+        noMetId = await project(noMetCode);
+        otherId = await project(otherCode);
+
+        const tpl = new MethodologyCatalogService().getTemplateByCode('DEVSECOPS')!;
+        const input = { templateId: tpl.id, startDate: '2027-01-04', totalDurationDays: 90 };
+        const gen = await preview(devsecopsId, input);
+        const conf = await confirm(devsecopsId, input, gen.body.data.metadata.deterministicHash, null);
+        const snapId = conf.body.data.methodology.snapshot.id as string;
+
+        const planActs = originalActivities(buildSchedule(gen.body.data));
+        const pDraft = await request(app.getHttpServer()).patch(projectPath(devsecopsId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({ planningDraft: { snapshotId: snapId, baseVersion: 0, expectedRevision: null, activities: planActs } });
+        const pConf = await request(app.getHttpServer()).put(projectPath(devsecopsId) + '/setup/step-3')
+          .set('Cookie', pu09AuthCookie).send({ planningConfirmation: { snapshotId: snapId, draftRevision: pDraft.body.data.planning.draft.id } });
+        const planRevId = pConf.body.data.planning.confirmed.id as string;
+
+        const tDraft = await request(app.getHttpServer()).patch(projectPath(devsecopsId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({
+            teamDraft: {
+              snapshotId: snapId, planningRevisionId: planRevId, baseVersion: 0, expectedRevision: null,
+              assignments: [
+                {
+                  userId: userPu09Authorized.id, roleCodes: [], responsibilityIds: ['DEVSECOPS_LEAD', 'PLATFORM_ENGINEER'],
+                  activityCodes: [], deliverableLinks: [{ deliverableCode: 'DEL-THREAT-MODEL', raciRole: 'ACCOUNTABLE' }],
+                },
+                {
+                  userId: readerUser.id, roleCodes: ['PU-03'], responsibilityIds: ['SECURITY_CHAMPION'],
+                  activityCodes: [], deliverableLinks: [{ deliverableCode: 'DEL-THREAT-MODEL', raciRole: 'RESPONSIBLE' }],
+                },
+              ],
+              invitations: [],
+            },
+          });
+        expect((await request(app.getHttpServer()).put(projectPath(devsecopsId) + '/setup/step-2')
+          .set('Cookie', pu09AuthCookie).send({
+            teamConfirmation: { snapshotId: snapId, planningRevisionId: planRevId, draftRevision: tDraft.body.data.teamConfig.draft.id },
+          })).status).toBe(200);
+
+        await adminPool.query(
+          `INSERT INTO traceflow.config_item (project_id,code,name,item_type,current_library,current_version,file_path,sha256_checksum)
+           VALUES ($1,'ECS-OFICIAL-B52','Pipeline Real B52','DOCUMENTO_TECNICO','TRABAJO','1.0.0','docs/pipeline.yml',repeat('c',64)),
+                  ($2,'ECS-AJENO-B52','ECS Otro Proyecto','CODIGO_FUENTE','TRABAJO','1.0.0','src/otro.ts',repeat('d',64))`,
+          [devsecopsId, otherId],
+        );
+      });
+
+      it('expone ECS candidatos, catálogo oficial aislado y permisos de configuración sin mutar BD', async () => {
+        const before = await state(devsecopsId);
+        const managerRes = await delivDir(devsecopsId);
+        expect(managerRes.status).toBe(200);
+        expect(managerRes.body.data.canConfigure).toBe(true);
+        expect(managerRes.body.data.suggestedEcs.length).toBeGreaterThanOrEqual(3);
+        expect(managerRes.body.data.officialEcs.map((e: { code: string }) => e.code)).toEqual(['ECS-OFICIAL-B52']);
+
+        const readerRes = await delivDir(devsecopsId, readerCookie);
+        expect(readerRes.status).toBe(200);
+        expect(readerRes.body.data.canConfigure).toBe(false);
+        expect((await delivDir(devsecopsId, pu08Cookie)).status).toBe(403);
+        expect((await delivDir(devsecopsId, pu09ForeignCookie)).status).toBe(403);
+        expect(await state(devsecopsId)).toEqual(before);
+      });
+
+      it('recorre configurador temporal, validación, ficha y sin metodología en Chromium sin escrituras', async () => {
+        const before = await state(devsecopsId);
+        const beforeNoMet = await state(noMetId);
+        await checkInChromium([code, noMetCode]);
+        expect(await state(devsecopsId)).toEqual(before);
+        expect(await state(noMetId)).toEqual(beforeNoMet);
+      }, 90_000);
+    });
   }
 );

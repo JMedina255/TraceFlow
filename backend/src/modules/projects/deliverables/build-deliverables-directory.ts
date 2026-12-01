@@ -99,10 +99,32 @@ export interface DeliverableDirectoryItem {
   inconsistencies: string[];
 }
 
+export interface SuggestedEcsDirectoryItem {
+  id: string;
+  ecsCode: string;
+  name: string;
+  type: string;
+  defaultPath: string;
+  description: string;
+  originDeliverableCode: string | null;
+}
+
+export interface OfficialEcsDirectoryItem {
+  id: string;
+  code: string;
+  name: string;
+  itemType: string;
+  filePath: string;
+  currentLibrary: string;
+  currentVersion: string;
+  isLocked: boolean;
+}
+
 export interface DeliverablesDirectoryResponse {
   project: { id: string; code: string; name: string; status: string };
   completedSteps: number[];
   readOnly: true;
+  canConfigure: boolean;
   sources: {
     methodology: {
       status: 'CONFIRMED' | 'MISSING';
@@ -129,6 +151,11 @@ export interface DeliverablesDirectoryResponse {
     officialRecordsCount: number;
   };
   phases: { code: string; name: string; startDate: string | null; endDate: string | null }[];
+  suggestedEcs: SuggestedEcsDirectoryItem[];
+  officialEcs: OfficialEcsDirectoryItem[];
+  milestonesCatalog: { code: string; name: string; targetDate: string | null; isFormalGate: boolean; phaseCode: string | null }[];
+  activitiesCatalog: { code: string; name: string; startDate: string; endDate: string; durationDays: number }[];
+  teamParticipants: { userId: string; code: string; name: string; profiles: string[]; active: boolean }[];
   summary: {
     total: number;
     proposals: number;
@@ -168,6 +195,7 @@ function dedupeAssignees(list: DeliverableRaciAssignee[]): DeliverableRaciAssign
 export function buildDeliverablesDirectory(params: {
   project: ProjectEntity;
   completedSteps: number[];
+  canConfigure?: boolean;
   snapshot: ProjectMethodologySnapshotEntity | null;
   planning: PlanningState | null;
   teamConfig: TeamConfigurationState | null;
@@ -176,10 +204,12 @@ export function buildDeliverablesDirectory(params: {
   officialPhases: ProjectPhaseEntity[];
   officialMilestones: ProjectMilestoneEntity[];
   officialDeliverables: ProjectDeliverableEntity[];
+  officialEcs?: Record<string, unknown>[];
 }): DeliverablesDirectoryResponse {
   const {
     project,
     completedSteps,
+    canConfigure = false,
     snapshot,
     planning,
     teamConfig,
@@ -188,6 +218,7 @@ export function buildDeliverablesDirectory(params: {
     officialPhases,
     officialMilestones,
     officialDeliverables,
+    officialEcs = [],
   } = params;
 
   const accountById = new Map(accounts.map((acc) => [acc.id, acc]));
@@ -718,10 +749,87 @@ export function buildDeliverablesDirectory(params: {
     inconsistent: items.filter((item) => item.inconsistencies.length > 0).length,
   };
 
+  const suggestedEcs: SuggestedEcsDirectoryItem[] = (snapshot?.suggestedEcsSnapshot ?? []).map((raw, idx) => {
+    const item = raw as {
+      id?: string;
+      ecsCode?: string;
+      name?: string;
+      type?: string;
+      defaultPath?: string;
+      description?: string;
+      originDeliverableCode?: string;
+    };
+    return {
+      id: item.id || item.ecsCode || `suggested-ecs-${idx}`,
+      ecsCode: item.ecsCode || `ECS-${idx + 1}`,
+      name: item.name || item.ecsCode || `ECS ${idx + 1}`,
+      type: item.type || 'DOCUMENTO',
+      defaultPath: item.defaultPath || '',
+      description: item.description || '',
+      originDeliverableCode: item.originDeliverableCode ?? null,
+    };
+  });
+
+  const normalizedOfficialEcs: OfficialEcsDirectoryItem[] = officialEcs.map((raw) => ({
+    id: String(raw.id ?? ''),
+    code: String(raw.code ?? ''),
+    name: String(raw.name ?? ''),
+    itemType: String(raw.item_type ?? raw.itemType ?? 'DOCUMENTO_TECNICO'),
+    filePath: String(raw.file_path ?? raw.filePath ?? ''),
+    currentLibrary: String(raw.current_library ?? raw.currentLibrary ?? 'TRABAJO'),
+    currentVersion: String(raw.current_version ?? raw.currentVersion ?? '1.0.0'),
+    isLocked: Boolean(raw.is_locked ?? raw.isLocked),
+  }));
+
+  const milestonesCatalog = [
+    ...snapshotMilestones.map((ms) => ({
+      code: ms.milestoneCode,
+      name: ms.milestoneName,
+      targetDate: normalizeDate(ms.targetDate),
+      isFormalGate: Boolean(ms.isFormalGate),
+      phaseCode: ms.phaseCode ?? null,
+    })),
+    ...officialMilestones
+      .filter((om) => !snapshotMilestones.some((ms) => ms.milestoneCode === om.code))
+      .map((om) => ({
+        code: om.code,
+        name: om.title,
+        targetDate: normalizeDate(om.target_date),
+        isFormalGate: false,
+        phaseCode: null,
+      })),
+  ];
+
+  const activitiesCatalog = placedActivities.map((act) => ({
+    code: act.code,
+    name: act.name,
+    startDate: act.startDate,
+    endDate: act.endDate,
+    durationDays: act.durationDays,
+  }));
+
+  const participantMap = new Map<string, { userId: string; code: string; name: string; profiles: string[]; active: boolean }>();
+  for (const acc of accounts) {
+    if (!acc.accountActive || !acc.membershipActive) continue;
+    const isAssigned = acc.projectAssigned
+      || activeLegacyRoles.some((tr) => tr.user_id === acc.id)
+      || Boolean(activeRevision?.config.assignments.some((a) => a.userId === acc.id));
+    if (isAssigned) {
+      participantMap.set(acc.id, {
+        userId: acc.id,
+        code: acc.code,
+        name: acc.name,
+        profiles: acc.profiles,
+        active: true,
+      });
+    }
+  }
+
   return {
     project: { id: project.id, code: project.code, name: project.name, status: project.status },
     completedSteps,
     readOnly: true,
+    canConfigure,
     sources: {
       methodology: methodologySource,
       planning: planningSource,
@@ -729,6 +837,11 @@ export function buildDeliverablesDirectory(params: {
       officialRecordsCount: officialDeliverables.length,
     },
     phases: allPhases,
+    suggestedEcs,
+    officialEcs: normalizedOfficialEcs,
+    milestonesCatalog,
+    activitiesCatalog,
+    teamParticipants: [...participantMap.values()],
     summary,
     globalIssues,
     items,

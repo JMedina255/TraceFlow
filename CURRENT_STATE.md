@@ -147,3 +147,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - [Capturas sintéticas](docs/evidence/mvp-h02/h02-b3.3) de cambios pendientes, restauración tras recarga y planificación confirmada.
 
 **APTO PARA H02-B4.** Su inicio requiere instrucción expresa.
+
+## H02-B3.3-R — Migración controlada a desarrollo (2026-12-01)
+
+- Modo CERT sobre `78f59a1`. Se aplicó la migración certificada `202612010001` en una transacción con exclusividad, sobre PostgreSQL 17.12 en `127.0.0.1:5433/traceflow_mvp_dev`.
+- ECO-02 generó un respaldo privado de 251319 bytes. `pg_restore` verificó el índice y la lectura completa. SHA-256 `9299343c4a27b7e90d0ffed15d88be876fbfecd0ed4eae85574562db1f021ea3`.
+- Las huellas de las 36 tablas anteriores, sus ACL y funciones coincidieron antes y después. Se conservaron 5 proyectos y 187 filas de auditoría. La nueva tabla quedó vacía, con dos claves foráneas válidas, índice único de borrador y disparador de inmutabilidad. `traceflow_app` tiene `SELECT`, `INSERT` y `UPDATE` sobre ella.
+- Health, catálogo MIMCP y consultas históricas de setup y metodología respondieron `200`. El catálogo coincidió con las cinco plantillas persistidas. La planificación devolvió `null` conforme al inventario. Se usó NestJS local con PostgreSQL de solo lectura y una sesión efímera en memoria.
+- ECO-02 escaneó los siete commits de entrada desde `46a06d9`, con OCR de 19 capturas y cero hallazgos. El alcance de publicación incluye el commit documental de cierre.
+
+**APTO PARA PUBLICACIÓN.** El inicio de H02-B4 requiere instrucción expresa.

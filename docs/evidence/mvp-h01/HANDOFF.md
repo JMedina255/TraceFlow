@@ -1046,6 +1046,12 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - [Capturas sintéticas](../mvp-h02/h02-b3.3) del borrador y la confirmación.
 - **APTO PARA H02-B4.** Inicio pendiente de instrucción expresa.
 
+## 36. H02-B3.3-R — Migración controlada a desarrollo (2026-12-01)
+
+- Aplicada `202612010001` en PostgreSQL 17.12 local después de verificar el respaldo privado con ECO-02. El contraste de las 36 tablas previas y sus permisos confirmó la conservación del historial.
+- Las comprobaciones HTTP de solo lectura devolvieron health, cinco plantillas MIMCP y planificación vacía en la ficha histórica consultada. [CURRENT_STATE.md](../../../CURRENT_STATE.md#h02-b33-r--migración-controlada-a-desarrollo-2026-12-01) recoge el inventario y la huella del respaldo.
+- **APTO PARA PUBLICACIÓN.** H02-B4 queda pendiente de instrucción expresa.
+
 
 
 

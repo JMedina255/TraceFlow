@@ -32,7 +32,7 @@ export const ProjectDetailView: React.FC = () => {
 const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
   const navigate = useNavigate();
   const { currentUser, activeRoleId } = useAuthStore();
-  const [showMethodology, setShowMethodology] = useState(false);
+  const [methodologyDialog, setMethodologyDialog] = useState<'methodology' | 'timeline' | null>(null);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -421,10 +421,18 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
                   )}
                 </div>
                 {setupAvailable && activeRoleId !== 'PU-08' && (
-                  <button type="button" onClick={() => setShowMethodology(true)}
-                    className="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100">
-                    Ver metodología
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => setMethodologyDialog('methodology')}
+                      className="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100">
+                      Ver metodología
+                    </button>
+                    {methodology.current_snapshot_id && (
+                      <button type="button" onClick={() => setMethodologyDialog('timeline')}
+                        className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700">
+                        <Calendar aria-hidden="true" className="size-3.5" /> Ver cronograma
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             ) : (
@@ -510,7 +518,9 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
           </div>
         </div>
       </div>
-      {showMethodology && <ProjectMethodologyDialog projectId={project.id} close={() => setShowMethodology(false)} />}
+      {methodologyDialog && (
+        <ProjectMethodologyDialog projectId={project.id} timeline={methodologyDialog === 'timeline'} close={() => setMethodologyDialog(null)} />
+      )}
     </div>
   );
 };

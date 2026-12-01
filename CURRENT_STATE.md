@@ -114,3 +114,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - [Capturas sintéticas](docs/evidence/mvp-h02/h02-b2.3) de vista previa, RACI, ECS, confirmación y recuperación del snapshot.
 
 **APTO PARA H02-B3.** Su inicio requiere instrucción expresa.
+
+## H02-B3.1 — Cronograma visual (2026-12-01)
+
+- Modo STD sobre `385bcb9`. El Paso 3 y la ficha muestran el snapshot vigente de `GET /projects/:id/methodology`. El Gantt permite navegar por semanas o meses y expandir las fases. La tabla presenta las fechas y las dependencias completas.
+- Los indicadores muestran duración calendario, actividades propuestas y entregables. La representación de actividades toma el intervalo WBS de cada entregable asociado. Se distinguen los ciclos, los hitos y las fases concurrentes a partir del propio snapshot.
+- En Scrum el total incluye el Sprint 0 y, si hay dos o más ciclos, el sprint de cierre. Con uno hay preparación, con dos hay preparación y cierre, y con cinco hay tres sprints de desarrollo. El cronograma lee la asignación guardada y muestra las fechas originales incluso en fases sin ciclos.
+- ECO-02 `B31` aprobó 8 casos aislados en `traceflow_cert`, incluida la consulta de las cinco metodologías en Chromium, el rechazo de accesos externos, el historial y la ausencia de escrituras al consultar. Los proyectos conservaron el estado borrador y los indicadores del asistente. Pasaron 16 salvaguardas no físicas, lint y build, con avisos preexistentes de frontend.
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-b3.1) del asistente semanal, la vista tabular y el cronograma mensual desde la ficha.
+
+**APTO PARA REVISIÓN VISUAL.** H02-B3.2 queda pendiente de aprobación.

@@ -433,7 +433,7 @@ function Workspace({ data, onRestricted }: { data: WorkspaceData; onRestricted: 
       {screen === 'confirmed' && snapshot && (
         <MethodologyPlanView key={snapshot.id} plan={planFromSnapshot(snapshot)} projectCode={snapshot.projectCode}
           templateName={templates.find(item => item.id === snapshot.templateId)?.name ?? snapshot.methodologyCode}
-          version={snapshot.snapshotVersion}
+          version={snapshot.snapshotVersion} showTimelineFirst
           actions={<button type="button" className={button} onClick={editSnapshot}>
             {templates.some(item => item.id === snapshot.templateId) ? 'Editar parámetros' : 'Elegir plantilla vigente'}
           </button>} />

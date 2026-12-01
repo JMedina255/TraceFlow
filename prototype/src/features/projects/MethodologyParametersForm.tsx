@@ -5,6 +5,11 @@ import type { MethodologyTemplateContract } from '../../types/methodology';
 import { categoryLabels, fieldsForModel, parameterLabels, planningLabels, shortTemplateName } from './methodologyDraft';
 import type { ParameterErrors, ParameterForm, ParameterKey } from './methodologyDraft';
 
+const parameterHints: Partial<Record<ParameterKey, string>> = {
+  sprintDurationWeeks: 'Entre 1 y 4 semanas.',
+  totalCyclesEstimated: 'El total incluye el Sprint 0 y, desde dos sprints, el sprint de cierre.',
+};
+
 interface ParametersProps {
   template: MethodologyTemplateContract;
   values: ParameterForm;
@@ -54,7 +59,7 @@ export function MethodologyParametersForm({
           <div className="grid gap-4 sm:grid-cols-2">
             {fieldsForModel(template.planningModel).map(key => {
               const inputId = 'methodology-' + key;
-              const description = errors[key] ?? (key === 'sprintDurationWeeks' ? 'Entre 1 y 4 semanas.' : null);
+              const description = errors[key] ?? parameterHints[key];
               return (
                 <div key={key}>
                   <label htmlFor={inputId} className="mb-1.5 block text-xs font-semibold text-gray-700">

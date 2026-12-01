@@ -2,10 +2,12 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { CalendarDays, CheckCircle2, ChevronRight, Layers3 } from 'lucide-react';
 import type { GeneratedProjectPlan } from '../../types/methodology';
+import { MethodologySchedule } from './MethodologySchedule';
 
 type PlanContent = Omit<GeneratedProjectPlan, 'metadata'>;
 const sections = [
   ['schedule', 'Fases y WBS'],
+  ['timeline', 'Cronograma'],
   ['responsibilities', 'Entregables y RACI'],
   ['governance', 'ECS y gobernanza'],
 ] as const;
@@ -21,11 +23,12 @@ interface PlanViewProps {
   templateName: string;
   projectCode: string;
   version?: number;
+  showTimelineFirst?: boolean;
   actions?: ReactNode;
 }
 
-export function MethodologyPlanView({ plan, templateName, projectCode, version, actions }: PlanViewProps) {
-  const [section, setSection] = useState<(typeof sections)[number][0]>('schedule');
+export function MethodologyPlanView({ plan, templateName, projectCode, version, showTimelineFirst, actions }: PlanViewProps) {
+  const [section, setSection] = useState<(typeof sections)[number][0]>(version && showTimelineFirst ? 'timeline' : 'schedule');
   const { parameters, summary } = plan;
   const counts = [
     [summary.totalDays, 'Días calendario'], [summary.totalPhases, 'Fases'],
@@ -56,22 +59,23 @@ export function MethodologyPlanView({ plan, templateName, projectCode, version, 
           <CalendarDays aria-hidden="true" className="size-4 text-indigo-700" />
           {date(parameters.startDate)} – {date(parameters.endDate)} · {parameters.teamSize} integrantes estimados
         </p>
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        {section !== 'timeline' && <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           {counts.map(([count, label]) => (
             <div key={label} className="rounded-lg border border-gray-200 bg-gray-50 p-3">
               <dt className="text-xs text-gray-600">{label}</dt>
               <dd className="text-lg font-semibold text-gray-900">{count}</dd>
             </div>
           ))}
-        </dl>
+        </dl>}
         <nav aria-label="Contenido del plan" className="flex flex-wrap gap-2 border-b border-gray-200 pb-3">
-          {sections.map(([key, label]) => (
+          {sections.filter(([key]) => key !== 'timeline' || version).map(([key, label]) => (
             <button key={key} type="button" aria-pressed={section === key} onClick={() => setSection(key)}
               className={`rounded-lg px-3 py-2 text-sm font-semibold ${section === key
                 ? 'bg-indigo-100 text-indigo-950' : 'text-gray-700 hover:bg-gray-100'}`}>{label}</button>
           ))}
         </nav>
         {section === 'schedule' && <Schedule plan={plan} />}
+        {section === 'timeline' && <MethodologySchedule plan={plan} />}
         {section === 'responsibilities' && <Responsibilities plan={plan} />}
         {section === 'governance' && <Governance plan={plan} />}
       </div>

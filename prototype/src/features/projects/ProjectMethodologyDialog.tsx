@@ -8,7 +8,7 @@ import { planFromSnapshot } from './methodologyDraft';
 type SnapshotState = { kind: 'loading' | 'legacy' | 'denied' | 'error' }
   | { kind: 'ready'; snapshot: ProjectMethodologySnapshot };
 
-export function ProjectMethodologyDialog({ projectId, close }: { projectId: string; close: () => void }) {
+export function ProjectMethodologyDialog({ projectId, close, timeline }: { projectId: string; close: () => void; timeline: boolean }) {
   const [state, setState] = useState<SnapshotState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -28,7 +28,7 @@ export function ProjectMethodologyDialog({ projectId, close }: { projectId: stri
   }, [projectId, attempt]);
 
   return (
-    <AdminModal open onClose={close} title="Metodología del proyecto" maxWidthClass="max-w-6xl">
+    <AdminModal open onClose={close} title={timeline ? 'Cronograma del proyecto' : 'Metodología del proyecto'} maxWidthClass="max-w-6xl">
       {state.kind === 'loading' && <p role="status" className="p-3 text-sm">Cargando snapshot confirmado…</p>}
       {state.kind === 'legacy' && <p className="p-3 text-sm">El proyecto tiene una configuración anterior pendiente de versionado.</p>}
       {state.kind === 'denied' && <p role="alert" className="p-3 text-sm text-red-800">Acceso denegado a la metodología del proyecto.</p>}
@@ -42,7 +42,7 @@ export function ProjectMethodologyDialog({ projectId, close }: { projectId: stri
         </div>
       )}
       {state.kind === 'ready' && (
-        <MethodologyPlanView plan={planFromSnapshot(state.snapshot)} version={state.snapshot.snapshotVersion}
+        <MethodologyPlanView plan={planFromSnapshot(state.snapshot)} version={state.snapshot.snapshotVersion} showTimelineFirst={timeline}
           projectCode={state.snapshot.projectCode} templateName={state.snapshot.methodologyCode} />
       )}
     </AdminModal>

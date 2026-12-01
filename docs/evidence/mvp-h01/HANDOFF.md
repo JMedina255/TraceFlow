@@ -1026,6 +1026,12 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Para reproducir las pruebas y [capturas sintéticas](../mvp-h02/h02-b2.3), usar `pwsh -File scripts/ops/operar.ps1 -Accion Certificar -Perfil B23 -Plan` y ejecutar con `-Autorizado` en la ventana aprobada. El perfil filtra ocho casos de la suite HTTP y usa la base descartable `traceflow_cert`.
 - **APTO PARA H02-B3.** Inicio pendiente de instrucción expresa.
 
+## 33. H02-B3.1 — Cronograma visual (2026-12-01)
+
+- El asistente y la ficha ofrecen la misma consulta del snapshot vigente, con Gantt semanal y mensual, jerarquía plegable y tabla. Las actividades se representan con los intervalos WBS de los entregables.
+- Para reproducir las pruebas y [capturas sintéticas](../mvp-h02/h02-b3.1), usar `pwsh -File scripts/ops/operar.ps1 -Accion Certificar -Perfil B31 -Plan` y ejecutar con `-Autorizado` en la ventana aprobada.
+- **APTO PARA REVISIÓN VISUAL.** H02-B3.2 queda pendiente de aprobación.
+
 
 
 

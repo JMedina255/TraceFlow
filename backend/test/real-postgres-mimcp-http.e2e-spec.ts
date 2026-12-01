@@ -997,43 +997,59 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
       });
     });
 
+    const projectPath = (id: string) => `/api/v1/projects/${id}`;
+    const preview = (id: string, input: object, cookie = pu09AuthCookie) =>
+      request(app.getHttpServer()).post(projectPath(id) + '/methodology/preview').set('Cookie', cookie).send(input);
+    const confirm = (id: string, methodology: object, previewHash: string, baseSnapshotVersion: number | null, cookie = pu09AuthCookie) =>
+      request(app.getHttpServer()).put(projectPath(id) + '/setup/step-3').set('Cookie', cookie)
+        .send({ methodology, confirmation: { previewHash, baseSnapshotVersion } });
+
+    async function project(code: string) {
+      const created = await request(app.getHttpServer()).post('/api/v1/projects').set('Cookie', pu09AuthCookie)
+        .send({ code, projectKey: code, name: 'Portal de servicios de prueba', clientName: 'Entidad sintética', organizationId: orgExodoId });
+      expect(created.status).toBe(201);
+      const id: string = created.body.data.id;
+      const draft = await request(app.getHttpServer()).patch(projectPath(id) + '/setup/progress').set('Cookie', pu09AuthCookie)
+        .send({ wizardStep: 3, draftPayload: { case: code.startsWith('PRJ-B31-') ? 'B3.1' : 'B2.3' } });
+      expect(draft.status).toBe(200);
+      return id;
+    }
+
+    async function state(id: string) {
+      const { rows: [row] } = await appPool.query(
+        `SELECT status,
+           (SELECT to_jsonb(s) FROM traceflow.project_setup s WHERE s.project_id=p.id) AS setup,
+           (SELECT count(*)::int FROM traceflow.project_phase WHERE project_id=p.id) AS phases,
+           (SELECT count(*)::int FROM traceflow.project_milestone WHERE project_id=p.id) AS milestones,
+           (SELECT count(*)::int FROM traceflow.project_deliverable WHERE project_id=p.id) AS deliverables,
+           (SELECT count(*)::int FROM traceflow.project_team_role WHERE project_id=p.id) AS roles,
+           (SELECT count(*)::int FROM traceflow.user_project_assignment WHERE project_id=p.id) AS assignments,
+           (SELECT count(*)::int FROM traceflow.config_item WHERE project_id=p.id) AS ecs,
+           (SELECT count(*)::int FROM traceflow.baseline WHERE project_id=p.id) AS baselines,
+           (SELECT count(*)::int FROM traceflow.project_methodology_snapshot WHERE project_id=p.id) AS snapshots,
+           (SELECT count(*)::int FROM traceflow.audit_log WHERE project_id=p.id) AS audit
+         FROM traceflow.project p WHERE id=$1`, [id],
+      );
+      return row;
+    }
+
+    async function checkInChromium(projectCodes: string[]) {
+      await app.listen(0, '127.0.0.1');
+      const port = app.getHttpServer().address().port as number;
+      const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:PG|DATABASE|TEST_DB|NODE_OPTIONS)/.test(key)));
+      await new Promise<void>((resolve, reject) => {
+        const child = spawn(process.execPath, [path.resolve('../scripts/e2e-mimcp-plan.mjs')], {
+          env, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true,
+        });
+        child.stdin.on('error', reject);
+        child.once('error', reject);
+        child.once('close', code => code === 0 ? resolve() : reject(new Error('Falló la validación visual MIMCP.')));
+        child.stdin.end(JSON.stringify({ origin: `http://127.0.0.1:${port}`, projectCodes,
+          email: userPu09Authorized.email, password: testPassword }));
+      });
+    }
+
     describe('H02-B2.3: previsualización y confirmación del asistente', () => {
-      const projectPath = (id: string) => `/api/v1/projects/${id}`;
-      const preview = (id: string, input: object, cookie = pu09AuthCookie) =>
-        request(app.getHttpServer()).post(projectPath(id) + '/methodology/preview').set('Cookie', cookie).send(input);
-      const confirm = (id: string, methodology: object, previewHash: string, baseSnapshotVersion: number | null, cookie = pu09AuthCookie) =>
-        request(app.getHttpServer()).put(projectPath(id) + '/setup/step-3').set('Cookie', cookie)
-          .send({ methodology, confirmation: { previewHash, baseSnapshotVersion } });
-
-      async function project(code: string) {
-        const created = await request(app.getHttpServer()).post('/api/v1/projects').set('Cookie', pu09AuthCookie)
-          .send({ code, projectKey: code, name: 'Portal de servicios de prueba', clientName: 'Entidad sintética', organizationId: orgExodoId });
-        expect(created.status).toBe(201);
-        const id: string = created.body.data.id;
-        const draft = await request(app.getHttpServer()).patch(projectPath(id) + '/setup/progress').set('Cookie', pu09AuthCookie)
-          .send({ wizardStep: 3, draftPayload: { case: 'B2.3' } });
-        expect(draft.status).toBe(200);
-        return id;
-      }
-
-      async function state(id: string) {
-        const { rows: [row] } = await appPool.query(
-          `SELECT status,
-             (SELECT to_jsonb(s) FROM traceflow.project_setup s WHERE s.project_id=p.id) AS setup,
-             (SELECT count(*)::int FROM traceflow.project_phase WHERE project_id=p.id) AS phases,
-             (SELECT count(*)::int FROM traceflow.project_milestone WHERE project_id=p.id) AS milestones,
-             (SELECT count(*)::int FROM traceflow.project_deliverable WHERE project_id=p.id) AS deliverables,
-             (SELECT count(*)::int FROM traceflow.project_team_role WHERE project_id=p.id) AS roles,
-             (SELECT count(*)::int FROM traceflow.user_project_assignment WHERE project_id=p.id) AS assignments,
-             (SELECT count(*)::int FROM traceflow.config_item WHERE project_id=p.id) AS ecs,
-             (SELECT count(*)::int FROM traceflow.baseline WHERE project_id=p.id) AS baselines,
-             (SELECT count(*)::int FROM traceflow.project_methodology_snapshot WHERE project_id=p.id) AS snapshots,
-             (SELECT count(*)::int FROM traceflow.audit_log WHERE project_id=p.id) AS audit
-           FROM traceflow.project p WHERE id=$1`, [id],
-        );
-        return row;
-      }
-
       it.each(['CASCADA', 'SCRUM', 'SCRUMBAN', 'DEVSECOPS', 'SDD'])(
         '%s guarda exactamente una versión propuesta y conserva el avance', async (code) => {
           const id = await project('PRJ-B23-' + code);
@@ -1115,22 +1131,93 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
 
       it('verifica la edición, confirmación y recarga en Chromium con datos sintéticos', async () => {
         const id = await project('PRJ-B23-INTERFAZ');
-        await app.listen(0, '127.0.0.1');
-        const port = app.getHttpServer().address().port as number;
-        const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:PG|DATABASE|TEST_DB|NODE_OPTIONS)/.test(key)));
-        await new Promise<void>((resolve, reject) => {
-          const child = spawn(process.execPath, [path.resolve('../scripts/e2e-mimcp-plan.mjs')], {
-            env, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true,
-          });
-          child.stdin.on('error', reject);
-          child.once('error', reject);
-          child.once('close', code => code === 0 ? resolve() : reject(new Error('Falló la validación visual MIMCP.')));
-          child.stdin.end(JSON.stringify({ origin: `http://127.0.0.1:${port}`, projectCode: 'PRJ-B23-INTERFAZ',
-            email: userPu09Authorized.email, password: testPassword }));
-        });
+        await checkInChromium(['PRJ-B23-INTERFAZ']);
         expect(await state(id)).toMatchObject({ status: 'BORRADOR', snapshots: 1, ecs: 0, baselines: 0,
           setup: { wizard_step: 3, methodology_completed: false, validation_completed: false } });
       });
+    });
+
+    describe('H02-B3.1: cronograma visual de solo consulta', () => {
+      const methods = ['CASCADA', 'SCRUM', 'SCRUMBAN', 'DEVSECOPS', 'SDD'];
+      const read = (id: string, cookie = pu09AuthCookie, suffix = '') => request(app.getHttpServer())
+        .get(projectPath(id) + '/methodology' + suffix).set('Cookie', cookie);
+
+      async function fixture(code: string, suffix = '') {
+        const projectCode = 'PRJ-B31-' + code + suffix;
+        const id = await project(projectCode);
+        const template = new MethodologyCatalogService().getTemplateByCode(code)!;
+        const input = {
+          templateId: template.id, startDate: '2027-01-04', estimatedTeamSize: 6,
+          ...(code === 'SCRUM' ? { sprintDurationWeeks: 2, totalCyclesEstimated: 5 } : { totalDurationDays: 120 }),
+        };
+        const generated = await preview(id, input);
+        expect(generated.status).toBe(201);
+        const plan = generated.body.data;
+        const saved = await confirm(id, input, plan.metadata.deterministicHash, null);
+        expect(saved.status).toBe(200);
+        return { id, projectCode, input, plan, snapshot: saved.body.data.methodology.snapshot };
+      }
+
+      it.each(methods)('%s recupera las fechas, dependencias, WBS y ciclos del snapshot', async code => {
+        const { id, projectCode, plan, snapshot } = await fixture(code, '-API');
+        const before = await state(id);
+        const current = await read(projectCode);
+        expect(current.status).toBe(200);
+        expect(current.body.data.snapshot).toEqual(snapshot);
+        expect(snapshot).toMatchObject({
+          parameters: plan.parameters, phasesSnapshot: plan.phases, milestonesSnapshot: plan.milestones,
+          deliverablesSnapshot: plan.deliverables, wbsSnapshot: plan.wbs,
+        });
+        expect(snapshot.cyclesSnapshot ?? []).toEqual(plan.cycles ?? []);
+        expect(await state(id)).toEqual(before);
+      });
+
+      it('distingue preparación, desarrollo y cierre en Scrum con uno, dos y cinco sprints', async () => {
+        const { id, input, plan } = await fixture('SCRUM', '-CORTO');
+        const phaseAssignments = (cycles: Array<{ associatedPhaseCode: string }>) => cycles.map(cycle => cycle.associatedPhaseCode);
+        const stages = ['FASE-S0-INC', 'FASE-DEV-SPR', 'FASE-DEV-SPR', 'FASE-DEV-SPR', 'FASE-REL-HAR'];
+        expect(phaseAssignments(plan.cycles)).toEqual(stages);
+        for (const [count, expected] of [[1, [stages[0]]], [2, [stages[0], stages[4]]]] as const) {
+          const short = await preview(id, { ...input, totalCyclesEstimated: count });
+          expect(short.status).toBe(201);
+          expect(phaseAssignments(short.body.data.cycles)).toEqual(expected);
+          expect(short.body.data.parameters.totalDurationDays).toBe(count * 14);
+        }
+      });
+
+      it('elige la versión vigente y protege el historial y el aislamiento del proyecto', async () => {
+        const { id, input, snapshot } = await fixture('SDD', '-VIGENTE');
+        const pendingId = await project('PRJ-B31-PENDIENTE');
+        expect((await read(pendingId)).body.data).toBeNull();
+        const updated = { ...input, startDate: '2027-02-01' };
+        const revised = (await preview(id, updated)).body.data;
+        expect((await confirm(id, updated, revised.metadata.deterministicHash, 1)).status).toBe(200);
+        const before = await state(id);
+        expect((await read(id)).body.data.snapshot).toMatchObject({ snapshotVersion: 2, parameters: { startDate: updated.startDate } });
+        const historical = await read(id, pu09AuthCookie, '/snapshots/1');
+        expect(historical.status).toBe(200);
+        expect(historical.body.data).toEqual({ ...snapshot, isCurrent: false });
+        for (const [cookie, expected] of [['', 401], [pu09ForeignCookie, 403]] as const) {
+          const response = await read(id, cookie);
+          expect(response.status).toBe(expected);
+          expect(response.body.data).toBeUndefined();
+        }
+        expect(await state(id)).toEqual(before);
+      });
+
+      it('valida en Chromium las cinco metodologías, dos entradas, navegación y consulta sin escrituras', async () => {
+        const cases = [];
+        for (const method of methods) {
+          const item = await fixture(method);
+          cases.push({ id: item.id, code: item.projectCode, before: await state(item.id) });
+        }
+        await checkInChromium(cases.map(item => item.code));
+        for (const { id, before } of cases) {
+          expect(await state(id)).toEqual(before);
+          expect(before).toMatchObject({ status: 'BORRADOR', snapshots: 1, phases: 0, milestones: 0, deliverables: 0,
+            ecs: 0, baselines: 0, setup: { wizard_step: 3, methodology_completed: false, validation_completed: false } });
+        }
+      }, 90_000);
     });
   }
 );

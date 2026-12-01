@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '../prototype/node_modules/playwright/index.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const evidence = path.join(root, 'docs/evidence/mvp-h02/h02-b2.3');
+let evidence;
 let browser;
 let vite;
 let stage = 'preparación';
@@ -23,10 +23,15 @@ async function capture(page, file, projectCode) {
 async function run() {
   let input = '';
   for await (const chunk of process.stdin) input += chunk;
-  const { origin, projectCode, email, password } = JSON.parse(input);
+  const { origin, projectCodes, email, password } = JSON.parse(input);
+  const [projectCode] = projectCodes;
+  const schedule = projectCode !== 'PRJ-B23-INTERFAZ';
   const target = new URL(origin);
-  assert.ok(target.protocol === 'http:' && target.hostname === '127.0.0.1' && target.port
-    && target.origin === origin && projectCode === 'PRJ-B23-INTERFAZ');
+  assert.ok(target.protocol === 'http:' && target.hostname === '127.0.0.1' && target.port && target.origin === origin);
+  assert.ok(schedule
+    ? projectCodes.length === 5 && projectCodes.every(code => /^PRJ-B31-(CASCADA|SCRUM|SCRUMBAN|DEVSECOPS|SDD)$/.test(code))
+    : projectCodes.length === 1);
+  evidence = path.join(root, 'docs/evidence/mvp-h02', schedule ? 'h02-b3.1' : 'h02-b2.3');
   Object.assign(process.env, { VITE_SERVICE_MODE: 'api', VITE_API_BASE_URL: '/api/v1' });
   const { createServer } = await import('../prototype/node_modules/vite/dist/node/index.js');
   vite = await createServer({
@@ -50,6 +55,10 @@ async function run() {
   await page.locator('#login-password').fill(password);
   await page.getByRole('button', { name: 'Iniciar Sesión' }).click();
   await page.waitForURL(url => url.pathname !== '/login');
+  if (schedule) {
+    await checkSchedules(page, context, frontend, projectCodes);
+    return;
+  }
   await page.goto(frontend + '/projects/' + projectCode + '/setup');
   const base = frontend + '/api/v1/projects/' + projectCode;
 
@@ -116,6 +125,91 @@ async function run() {
   await page.getByRole('button', { name: 'Ver metodología' }).click();
   await page.getByRole('dialog').getByText('Versión 1 guardada').waitFor();
   console.log('Chromium: parámetros, recarga de vista previa, confirmación, snapshot y consulta desde la ficha comprobados.');
+}
+
+async function checkSchedules(page, context, frontend, projectCodes) {
+  const writes = [];
+  page.on('request', request => {
+    if (request.url().includes('/api/v1/projects/') && !['GET', 'HEAD'].includes(request.method())) writes.push(request.method());
+  });
+  for (const code of projectCodes) {
+    stage = 'cronograma de ' + code;
+    const base = frontend + '/api/v1/projects/' + code;
+    const { data: { snapshot } } = await (await context.request.get(base + '/methodology')).json();
+    await page.goto(frontend + '/projects/' + code + '/setup');
+    const schedule = page.getByRole('region', { name: 'Cronograma metodológico' });
+    const timeline = schedule.getByRole('region', { name: 'Diagrama de Gantt' });
+    await timeline.waitFor();
+    await page.getByText('Versión 1 guardada').waitFor();
+    const first = snapshot.phasesSnapshot[0];
+    const firstPhase = timeline.getByRole('button', { name: new RegExp('^' + escapeRegExp(first.phaseName)) });
+    assert.equal(await firstPhase.getAttribute('aria-expanded'), 'true');
+    await firstPhase.click();
+    assert.equal(await firstPhase.getAttribute('aria-expanded'), 'false');
+    await schedule.getByRole('button', { name: 'Expandir fases' }).click();
+    assert.equal(await firstPhase.getAttribute('aria-expanded'), 'true');
+    const next = schedule.getByRole('button', { name: 'Semana siguiente' });
+    const initial = await schedule.getByRole('status').textContent();
+    await next.click();
+    assert.notEqual(await schedule.getByRole('status').textContent(), initial);
+    await schedule.getByRole('button', { name: 'Semana anterior' }).click();
+    assert.equal(await schedule.getByRole('status').textContent(), initial);
+    if (code.endsWith('-SCRUM')) {
+      await schedule.getByText('5 sprints').waitFor();
+      await schedule.getByText('Preparación 1 · Desarrollo 3 · Cierre 1', { exact: false }).waitFor();
+      await schedule.getByRole('button', { name: 'Contraer fases' }).click();
+      await firstPhase.click();
+      await schedule.evaluate(element => element.scrollIntoView({ block: 'center' }));
+      await capture(page, '01-asistente-semanas.png', code);
+    }
+    await schedule.getByRole('button', { name: 'Meses' }).click();
+    await timeline.getByText('enero de 2027', { exact: true }).waitFor();
+    assert.ok(await timeline.locator('svg path[stroke-dasharray]').count() > 0);
+    if (!code.endsWith('-SCRUM')) {
+      await schedule.getByRole('button', { name: 'Mes siguiente' }).click();
+      assert.equal(await timeline.getByText('enero de 2027', { exact: true }).count(), 0);
+    }
+    await schedule.getByRole('button', { name: 'Tabular' }).click();
+    const table = schedule.getByRole('table');
+    for (const phase of snapshot.phasesSnapshot) {
+      await table.getByRole('rowheader').getByText(phase.phaseName, { exact: true }).waitFor();
+    }
+    const firstWork = first.deliverables[0];
+    await table.getByRole('rowheader').getByText('Preparar ' + firstWork.deliverableName, { exact: true }).waitFor();
+    await table.getByRole('rowheader').getByText(firstWork.deliverableName, { exact: true }).waitFor();
+    const dependent = snapshot.phasesSnapshot[1];
+    const dependentRow = table.getByRole('row').filter({ has: page.getByRole('rowheader').getByText(dependent.phaseName, { exact: true }) });
+    await dependentRow.getByRole('cell', { name: first.phaseName, exact: true }).waitFor();
+    if (first.milestones.length) await table.getByRole('rowheader').getByText(first.milestones[0].milestoneName, { exact: true }).waitFor();
+    if (code.endsWith('-DEVSECOPS')) {
+      await schedule.getByRole('button', { name: 'Contraer fases' }).click();
+      await table.getByRole('button', { name: new RegExp('^' + escapeRegExp(first.phaseName)) }).click();
+      await schedule.evaluate(element => element.scrollIntoView({ block: 'center' }));
+      await capture(page, '02-asistente-tabular.png', code);
+    }
+    await page.getByRole('link', { name: 'Volver a la ficha' }).click();
+    await page.getByRole('button', { name: 'Ver cronograma' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Cronograma del proyecto' });
+    await dialog.getByRole('region', { name: 'Diagrama de Gantt' }).waitFor();
+    await dialog.getByText('Versión 1 guardada').waitFor();
+    if (code.endsWith('-SCRUMBAN')) {
+      await dialog.getByRole('button', { name: 'Meses' }).click();
+      const flow = snapshot.phasesSnapshot[1];
+      await dialog.getByRole('button', { name: new RegExp('^' + escapeRegExp(first.phaseName)) }).click();
+      await dialog.getByRole('button', { name: new RegExp('^' + escapeRegExp(flow.phaseName)) }).click();
+      const cycle = snapshot.cyclesSnapshot.find(item => item.associatedPhaseCode === flow.phaseCode);
+      await dialog.getByText(cycle.name, { exact: true }).waitFor();
+      await capture(page, '03-ficha-meses.png', code);
+    }
+    await dialog.getByRole('button', { name: 'Cerrar ventana' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+  }
+  assert.deepEqual(writes, []);
+  console.log('Chromium: cinco cronogramas, escalas, expansión, tabla, ficha y ausencia de escrituras comprobados.');
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 try {

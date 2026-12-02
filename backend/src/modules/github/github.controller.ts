@@ -1,7 +1,11 @@
 import {
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
+  Patch,
   Post,
+  Put,
   Param,
   Query,
   Body,
@@ -14,6 +18,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../../common/types/index.js';
 import { LinkRepoDto } from './dtos/link-repo.dto.js';
 import { CreateRepoDraftDto } from './dtos/create-repo-draft.dto.js';
+import { ConfirmGitConfigDto, SaveGitConfigDraftDto } from './dtos/git-config.dto.js';
 
 @Controller('projects/:id/github')
 @UseGuards(AuthGuard)
@@ -139,7 +144,50 @@ export class GitHubController {
   ) {
     const data = await this.githubService.getConfigContext(projectId, user);
     return {
-      message: 'Contexto de configuración Git temporal recuperado en solo lectura',
+      message: 'Contexto y estado de configuración Git recuperado en solo lectura',
+      data,
+    };
+  }
+
+  @Patch('config/draft')
+  async saveGitConfigDraft(
+    @Param('id') projectId: string,
+    @Body() dto: SaveGitConfigDraftDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const data = await this.githubService.saveGitConfigDraft(projectId, dto, user);
+    return {
+      message: data.wasIdempotent
+        ? 'Borrador de configuración Git sin cambios (idempotente)'
+        : 'Borrador de configuración Git guardado exitosamente',
+      data,
+    };
+  }
+
+  @Put('config/confirm')
+  async confirmGitConfig(
+    @Param('id') projectId: string,
+    @Body() dto: ConfirmGitConfigDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const data = await this.githubService.confirmAndLinkGitConfig(projectId, dto, user);
+    return {
+      message: data.wasIdempotent
+        ? 'Confirmación Git sin cambios (idempotente)'
+        : 'Configuración Git confirmada y repositorio vinculado operativamente',
+      data,
+    };
+  }
+
+  @Post('config/revalidate')
+  @HttpCode(HttpStatus.OK)
+  async revalidateGitConfig(
+    @Param('id') projectId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const data = await this.githubService.revalidateGitConfig(projectId, user);
+    return {
+      message: 'Configuración Git revalidada frente a contexto MIMCP, entregables y GitHub',
       data,
     };
   }

@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AuthenticatedUser } from '../src/common/types/index.js';
 import { DatabaseService } from '../src/database/database.service.js';
@@ -6,6 +6,7 @@ import { AuditService } from '../src/modules/audit/audit.service.js';
 import { AuthRepository } from '../src/modules/auth/auth.repository.js';
 import { MockGitHubApiClient } from '../src/modules/github/github-api.client.js';
 import {
+  evaluateGitConfigDimensions,
   GIT_STRATEGY_CONTRACTS,
   resolveSuggestedGitStrategy,
   validateGitBranchName,
@@ -185,5 +186,162 @@ describe('H02-C.2.2: Configuración Git temporal en memoria y sugerencias MIMCP'
     const mgrCtx = await service.getConfigContext('PRJ-001', userJoanManager);
     expect(mgrCtx.canConfigure).toBe(true);
     expect(auditService.getAuditChain()).toHaveLength(0);
+  });
+
+  it('diferencia validez estructural, compatibilidad metodológica y disponibilidad operativa y detecta referencias residuales main/master', () => {
+    const residual = evaluateGitConfigDimensions({
+      canConfigure: true,
+      canReadCatalog: true,
+      canLinkWithAppPermissions: false,
+      canPushToSelectedRepo: false,
+      hasSelectedRepo: true,
+      primaryBranch: 'master',
+      primaryBranchExistsRemote: true,
+      existingBranches: ['master'],
+      proposedBranches: [{ name: 'release/v1.0', baseBranch: 'main' }],
+      strategy: 'GIT_FLOW',
+      hasConfirmedMethodology: true,
+      suggestedStrategy: 'TRUNK_BASED',
+      ecsReferences: [{ code: 'ECS-01', name: 'Doc', path: 'docs/a.md', source: 'SNAPSHOT' }],
+    });
+
+    expect(residual.structural.valid).toBe(false);
+    expect(residual.structural.errors[0]).toContain("residual 'main'");
+    expect(residual.methodological.status).toBe('CUSTOM_STRATEGY');
+    expect(residual.operational.available).toBe(false);
+    expect(residual.operational.canSaveDraft).toBe(false);
+
+    const readOnlyStructValid = evaluateGitConfigDimensions({
+      canConfigure: true,
+      canReadCatalog: true,
+      canLinkWithAppPermissions: false,
+      canPushToSelectedRepo: false,
+      hasSelectedRepo: true,
+      primaryBranch: 'master',
+      primaryBranchExistsRemote: false,
+      existingBranches: [],
+      proposedBranches: [{ name: 'release/v1.0', baseBranch: 'master' }],
+      strategy: 'TRUNK_BASED',
+      hasConfirmedMethodology: true,
+      suggestedStrategy: 'TRUNK_BASED',
+      ecsReferences: [{ code: 'ECS-01', name: 'Doc', path: 'docs/a.md', source: 'SNAPSHOT' }],
+    });
+
+    expect(readOnlyStructValid.structural.valid).toBe(true);
+    expect(readOnlyStructValid.methodological.compatible).toBe(true);
+    expect(readOnlyStructValid.operational.canSaveDraft).toBe(true);
+    expect(readOnlyStructValid.operational.canConfirmOperational).toBe(false);
+  });
+
+  it('guarda borrador en solo lectura/vacío, bloquea confirmación sin push y confirma al habilitar permisos', async () => {
+    await githubRepo.saveOrganizationInstallation({
+      organizationId: 'c0000001-0000-0000-0000-000000000001',
+      installationId: 12345678,
+      accountLogin: 'exodo-org',
+      accountType: 'Organization',
+      targetId: 501,
+      permissions: { metadata: 'read', contents: 'read' },
+      repositorySelection: 'selected',
+      status: 'ACTIVE',
+      installedBy: userJoanManager.id,
+    });
+
+    (githubClient as any).mockRepositories.push({
+      id: 99887766,
+      name: 'ReadOnly_Empty',
+      full_name: 'exodo-org/ReadOnly_Empty',
+      owner: { login: 'exodo-org', id: 501, type: 'Organization' },
+      private: false,
+      default_branch: 'master',
+      visibility: 'public',
+      permissions: { pull: true, push: false, admin: false },
+      html_url: 'https://github.com/exodo-org/ReadOnly_Empty',
+      description: 'Solo lectura',
+    });
+    githubClient.setMockRepoBranches(99887766, []);
+
+    const savedReadOnly = await service.saveGitConfigDraft('PRJ-001', {
+      installationId: 12345678,
+      repoId: 99887766,
+      repoOwner: 'exodo-org',
+      repoName: 'ReadOnly_Empty',
+      strategy: 'GITHUB_FLOW',
+      primaryBranch: 'master',
+      proposedBranches: [{ name: 'feature/base', purpose: 'FEATURE', baseBranch: 'master', protected: false, ecsPathPrefix: 'docs/' }],
+      snapshotId: null,
+      deliverablesRevisionId: null,
+      baseVersion: 0,
+      expectedRevision: null,
+    }, userJoanManager);
+
+    expect(savedReadOnly.wasIdempotent).toBe(false);
+    expect(savedReadOnly.draft.config.primaryBranch).toBe('master');
+    expect(savedReadOnly.context.persistence.revalidation.status).toBe('DRAFT_ONLY');
+
+    // Lector no ve borrador ni puede guardar/confirmar
+    const readerCtx = await service.getConfigContext('PRJ-001', userDevReader);
+    expect(readerCtx.persistence.draft).toBeNull();
+    await expect(service.confirmAndLinkGitConfig('PRJ-001', {
+      draftRevision: savedReadOnly.draft.id,
+      snapshotId: null,
+      deliverablesRevisionId: null,
+    }, userDevReader)).rejects.toThrow(ForbiddenException);
+
+    // Bloquea confirmación operativa con push=false
+    await expect(service.confirmAndLinkGitConfig('PRJ-001', {
+      draftRevision: savedReadOnly.draft.id,
+      snapshotId: null,
+      deliverablesRevisionId: null,
+    }, userJoanManager)).rejects.toThrow(ForbiddenException);
+
+    // Repositorio con push=true pero sin ramas también se bloquea operativamente
+    const roRepo = (githubClient as any).mockRepositories.find((r: any) => r.id === 99887766);
+    roRepo.permissions.push = true;
+    await expect(service.confirmAndLinkGitConfig('PRJ-001', {
+      draftRevision: savedReadOnly.draft.id,
+      snapshotId: null,
+      deliverablesRevisionId: null,
+    }, userJoanManager)).rejects.toThrow(BadRequestException);
+
+    // Con repo push-ready existente (exodo-org/billetera-fintech-repo, branch main) permite confirmar tras actualizar borrador
+    const pushDraft = await service.saveGitConfigDraft('PRJ-001', {
+      installationId: 12345678,
+      repoId: 9004,
+      repoOwner: 'exodo-org',
+      repoName: 'billetera-fintech-repo',
+      strategy: 'GITHUB_FLOW',
+      primaryBranch: 'main',
+      proposedBranches: [{ name: 'feature/ok', purpose: 'FEATURE', baseBranch: 'main', protected: false, ecsPathPrefix: 'src/' }],
+      snapshotId: null,
+      deliverablesRevisionId: null,
+      baseVersion: 0,
+      expectedRevision: savedReadOnly.draft.id,
+    }, userJoanManager);
+
+    const confirmed = await service.confirmAndLinkGitConfig('PRJ-001', {
+      draftRevision: pushDraft.draft.id,
+      snapshotId: null,
+      deliverablesRevisionId: null,
+    }, userJoanManager);
+
+    expect(confirmed.wasIdempotent).toBe(false);
+    expect(confirmed.confirmed.version).toBe(1);
+    expect(confirmed.integration?.validation_status).toBe('VALIDATED');
+    expect(confirmed.integration?.repo_full_name).toBe('exodo-org/billetera-fintech-repo');
+
+    // Idempotencia de confirmación sin duplicar versión ni error de conflicto
+    const again = await service.confirmAndLinkGitConfig('PRJ-001', {
+      draftRevision: pushDraft.draft.id,
+      snapshotId: null,
+      deliverablesRevisionId: null,
+    }, userJoanManager);
+    expect(again.wasIdempotent).toBe(true);
+
+    // No se puede confirmar borrador inexistente (anti-bypass)
+    await expect(service.confirmAndLinkGitConfig('PRJ-001', {
+      draftRevision: '00000000-0000-0000-0000-000000000000',
+      snapshotId: null,
+      deliverablesRevisionId: null,
+    }, userJoanManager)).rejects.toThrow(ConflictException);
   });
 });

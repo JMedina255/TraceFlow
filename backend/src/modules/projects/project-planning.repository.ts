@@ -1024,6 +1024,43 @@ export class ProjectPlanningRepository {
     );
   }
 
+  async invalidateGitHubProgressIfNeeded(
+    projectId: string,
+    snapshotId: string | null,
+    deliverablesRevisionId: string | null,
+    client: pg.PoolClient,
+  ): Promise<void> {
+    if (this.db.getDatabaseMode() !== 'postgres') return;
+    const { rows: [avail] } = await client.query<{ available: boolean }>(
+      "SELECT to_regclass('traceflow.project_github_config_revision') IS NOT NULL AS available",
+    );
+    if (!avail?.available) return;
+    const { rows: [confirmed] } = await client.query<{
+      snapshot_id: string | null;
+      deliverables_revision_id: string | null;
+    }>(
+      `SELECT snapshot_id, deliverables_revision_id
+       FROM traceflow.project_github_config_revision
+       WHERE project_id = $1 AND version IS NOT NULL
+       ORDER BY version DESC
+       LIMIT 1`,
+      [projectId],
+    );
+    if (!confirmed) return;
+    const snapStale = confirmed.snapshot_id !== snapshotId;
+    const delivStale = Boolean(
+      deliverablesRevisionId && confirmed.deliverables_revision_id !== deliverablesRevisionId,
+    );
+    if (snapStale || delivStale) {
+      await client.query(
+        `UPDATE traceflow.project_setup
+         SET github_completed = false, updated_at = now()
+         WHERE project_id = $1 AND github_completed`,
+        [projectId],
+      );
+    }
+  }
+
   async saveSetup(
     projectId: string,
     data: Partial<Omit<ProjectSetupEntity, 'id' | 'project_id' | 'created_at' | 'updated_at'>>,

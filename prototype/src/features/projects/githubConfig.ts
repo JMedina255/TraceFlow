@@ -32,13 +32,15 @@ export interface TempGitConfigDraft {
   proposedBranches: ProposedBranchDraft[];
   sourceSnapshotId: string | null;
   sourceSnapshotVersion: number | null;
+  sourceDeliverablesRevisionId: string | null;
+  sourceDeliverablesVersion: number | null;
 }
 
 export const DEFAULT_GIT_STRATEGIES: Record<GitStrategyCode, GitStrategyContract> = {
   GIT_FLOW: {
     code: 'GIT_FLOW',
     label: 'Git Flow (Principal + Integración + Release/Hotfix)',
-    description: 'Flujo estructurado con ramas estables para entregas formales y compuertas CCB.',
+    description: 'Flujo estructurado con ramas estables para entregas formales y control de compuertas CCB.',
     defaultPrimaryBranch: 'main',
     suggestedAdditionalBranches: [
       { name: 'develop', purpose: 'INTEGRATION', protected: true },
@@ -130,11 +132,59 @@ export function buildProposedBranchesForStrategy(
   }));
 }
 
+export function rebaseTempGitConfigPrimary(
+  draft: TempGitConfigDraft,
+  nextPrimaryBranch: string,
+  repoSwitch?: { installationId?: number | null; repoId?: number | null },
+): TempGitConfigDraft {
+  const oldPrimary = draft.primaryBranch.trim();
+  const cleanNext = nextPrimaryBranch;
+  const effectiveNextBase = cleanNext.trim() || oldPrimary || 'main';
+  return {
+    ...draft,
+    ...(repoSwitch?.installationId !== undefined ? { installationId: repoSwitch.installationId } : {}),
+    ...(repoSwitch?.repoId !== undefined ? { repoId: repoSwitch.repoId } : {}),
+    primaryBranch: cleanNext,
+    proposedBranches: draft.proposedBranches.map((branch) => {
+      const currentBase = branch.baseBranch.trim();
+      const shouldRebase =
+        !currentBase ||
+        currentBase === oldPrimary ||
+        Boolean(repoSwitch && (currentBase === 'main' || currentBase === 'master'));
+      return shouldRebase ? { ...branch, baseBranch: effectiveNextBase } : branch;
+    }),
+  };
+}
+
 export function createInitialTempGitConfig(
   context: GitHubConfigContextData,
   selectedInstallationId: number | null,
   selectedRepo: GitHubDirectoryRepositoryItem | null,
 ): TempGitConfigDraft {
+  const savedRevision = context.persistence?.draft ?? context.persistence?.confirmed ?? null;
+  if (savedRevision) {
+    return {
+      installationId: savedRevision.installationId,
+      repoId: savedRevision.githubRepoId,
+      strategy: savedRevision.config.strategy,
+      primaryBranch: savedRevision.config.primaryBranch,
+      proposedBranches: savedRevision.config.proposedBranches.map((b, idx) => ({
+        id: `branch-saved-${idx + 1}`,
+        name: b.name,
+        purpose: b.purpose,
+        baseBranch: b.baseBranch || savedRevision.config.primaryBranch,
+        protected: b.protected,
+        ecsPathPrefix: b.ecsPathPrefix || '',
+      })),
+      sourceSnapshotId: savedRevision.config.sourceSnapshotId ?? context.methodology.snapshotId,
+      sourceSnapshotVersion: savedRevision.config.sourceSnapshotVersion ?? context.methodology.snapshotVersion,
+      sourceDeliverablesRevisionId:
+        savedRevision.config.sourceDeliverablesRevisionId ?? context.deliverables?.revisionId ?? null,
+      sourceDeliverablesVersion:
+        savedRevision.config.sourceDeliverablesVersion ?? context.deliverables?.version ?? null,
+    };
+  }
+
   const strategy: GitStrategyCode = context.methodology.suggestedStrategy ?? 'GITHUB_FLOW';
   const contract = context.strategies.find(s => s.code === strategy) ?? DEFAULT_GIT_STRATEGIES[strategy];
   const primaryBranch = selectedRepo?.defaultBranch || contract.defaultPrimaryBranch || 'main';
@@ -151,6 +201,8 @@ export function createInitialTempGitConfig(
     ),
     sourceSnapshotId: context.methodology.snapshotId,
     sourceSnapshotVersion: context.methodology.snapshotVersion,
+    sourceDeliverablesRevisionId: context.deliverables?.revisionId ?? null,
+    sourceDeliverablesVersion: context.deliverables?.version ?? null,
   };
 }
 
@@ -163,33 +215,56 @@ export interface TempGitValidationResult {
   errors: string[];
   warnings: string[];
   branchErrors: Record<string, string>;
+  dimensions: {
+    structural: {
+      valid: boolean;
+      errors: string[];
+      warnings: string[];
+    };
+    methodological: {
+      compatible: boolean;
+      status: 'ALIGNED' | 'CUSTOM_STRATEGY' | 'NO_METHODOLOGY' | 'STALE_REFERENCES';
+      warnings: string[];
+    };
+    operational: {
+      available: boolean;
+      canSaveDraft: boolean;
+      canConfirmOperational: boolean;
+      blockingReasons: string[];
+      warnings: string[];
+    };
+  };
 }
 
 export function validateTempGitConfig(input: {
   draft: TempGitConfigDraft;
   canConfigure: boolean;
   canReadCatalog: boolean;
+  canLinkApp?: boolean;
   selectedRepo: GitHubDirectoryRepositoryItem | null;
   existingBranches: string[];
   ecsReferences: GitHubConfigContextEcsReference[];
+  hasConfirmedMethodology?: boolean;
+  suggestedStrategy?: GitStrategyCode | null;
   currentSnapshotId: string | null;
   currentSnapshotVersion: number | null;
+  currentDeliverablesRevisionId?: string | null;
 }): TempGitValidationResult {
-  const errors: string[] = [];
-  const warnings: string[] = [];
+  const structuralErrors: string[] = [];
+  const structuralWarnings: string[] = [];
+  const methodologicalWarnings: string[] = [];
+  const operationalBlocking: string[] = [];
+  const operationalWarnings: string[] = [];
   const branchErrors: Record<string, string> = {};
 
-  if (!input.canReadCatalog) {
-    errors.push('La instalación seleccionada no tiene capacidad de lectura verificada.');
-  }
   if (!input.selectedRepo) {
-    errors.push('Selecciona un repositorio autorizado para configurar su estructura Git.');
+    structuralErrors.push('Selecciona un repositorio autorizado para configurar su estructura Git.');
   }
 
   const primary = input.draft.primaryBranch.trim();
   const primaryErr = validateGitBranchName(primary);
   if (primaryErr) {
-    errors.push(`Rama principal: ${primaryErr}`);
+    structuralErrors.push(`Rama principal: ${primaryErr}`);
   }
 
   const existingSet = new Set(input.existingBranches.map(b => b.trim()));
@@ -200,69 +275,143 @@ export function validateTempGitConfig(input: {
     const prefix = branch.ecsPathPrefix.trim();
     if (prefix && (prefix.startsWith('/') || prefix.includes('..'))) {
       const msg = `Ruta ECS inválida '${prefix}' en '${clean || branch.id}'.`;
-      errors.push(msg);
+      structuralErrors.push(msg);
       branchErrors[branch.id] = msg;
     }
 
     const nameErr = validateGitBranchName(clean);
     if (nameErr) {
-      errors.push(nameErr);
+      structuralErrors.push(nameErr);
       branchErrors[branch.id] ??= nameErr;
       continue;
     }
     if (clean === primary) {
       const msg = `La rama '${clean}' duplica la rama principal.`;
-      errors.push(msg);
+      structuralErrors.push(msg);
       branchErrors[branch.id] ??= msg;
       continue;
     }
     const key = clean.toLowerCase();
     if (seenLower.has(key)) {
       const msg = `Rama propuesta duplicada: '${clean}'.`;
-      errors.push(msg);
+      structuralErrors.push(msg);
       branchErrors[branch.id] ??= msg;
       continue;
     }
     seenLower.add(key);
 
+    const base = branch.baseBranch.trim() || primary;
+    const baseErr = validateGitBranchName(base);
+    if (baseErr) {
+      const msg = `Rama base inválida '${base}' en '${clean}': ${baseErr}`;
+      structuralErrors.push(msg);
+      branchErrors[branch.id] ??= msg;
+    } else if (base !== primary && !existingSet.has(base)) {
+      const msg = `La rama '${clean}' conserva la referencia residual '${base}' distinta de '${primary}'.`;
+      structuralErrors.push(msg);
+      branchErrors[branch.id] ??= msg;
+    }
+
     if (existingSet.has(clean)) {
-      warnings.push(`La rama '${clean}' ya existe en GitHub (se usará como existente sin recrearse).`);
+      structuralWarnings.push(`La rama '${clean}' ya existe en GitHub (se usará como existente sin recrearse).`);
     }
   }
 
-  if (!input.canConfigure) {
-    warnings.push('Perfil de solo consulta: puedes previsualizar la estructura, pero no confirmarla ni guardarla.');
-  }
-  if (input.selectedRepo && (!input.selectedRepo.permissions.push || !input.selectedRepo.canLinkWithCurrentPermissions)) {
-    if (input.selectedRepo.linkStatus === 'LINKED_OTHER') {
-      errors.push('El repositorio ya está vinculado a otro proyecto en TraceFlow.');
-    } else {
-      warnings.push('El repositorio seleccionado está en solo lectura (push=false): la vinculación y escritura quedan bloqueadas hasta ampliar permisos.');
+  let methodStatus: 'ALIGNED' | 'CUSTOM_STRATEGY' | 'NO_METHODOLOGY' | 'STALE_REFERENCES' = 'ALIGNED';
+  let methodCompatible = true;
+  const hasMeth = input.hasConfirmedMethodology ?? Boolean(input.currentSnapshotId || input.draft.sourceSnapshotId);
+  if (!hasMeth) {
+    methodStatus = 'NO_METHODOLOGY';
+    methodCompatible = false;
+    methodologicalWarnings.push('Sin metodología MIMCP confirmada: el borrador se guarda de forma referencial.');
+  } else {
+    if (
+      (input.draft.sourceSnapshotId && input.currentSnapshotId && input.draft.sourceSnapshotId !== input.currentSnapshotId) ||
+      (input.draft.sourceSnapshotVersion && input.currentSnapshotVersion && input.draft.sourceSnapshotVersion !== input.currentSnapshotVersion)
+    ) {
+      methodStatus = 'STALE_REFERENCES';
+      methodCompatible = false;
+      methodologicalWarnings.push(
+        `El snapshot metodológico MIMCP cambió (v${input.draft.sourceSnapshotVersion ?? '?'} -> v${input.currentSnapshotVersion ?? '?'}): revalida la estrategia sugerida.`,
+      );
     }
-  }
-  if (input.selectedRepo && input.existingBranches.length === 0) {
-    warnings.push(`Repositorio vacío sin ramas publicadas: '${primary || 'main'}' actuará como rama inicial referencial sin crearse en GitHub.`);
-  }
-  if (input.draft.strategy === 'TRUNK_BASED' && input.draft.proposedBranches.length > 2) {
-    warnings.push('Trunk-Based recomienda mantener un máximo de 2 ramas de soporte.');
-  }
-  if (
-    (input.draft.sourceSnapshotId && input.currentSnapshotId && input.draft.sourceSnapshotId !== input.currentSnapshotId) ||
-    (input.draft.sourceSnapshotVersion && input.currentSnapshotVersion && input.draft.sourceSnapshotVersion !== input.currentSnapshotVersion)
-  ) {
-    warnings.push(
-      `El snapshot metodológico MIMCP cambió (v${input.draft.sourceSnapshotVersion ?? '?'} -> v${input.currentSnapshotVersion ?? '?'}): revisa la estrategia sugerida.`,
-    );
+    if (
+      input.draft.sourceDeliverablesRevisionId &&
+      input.currentDeliverablesRevisionId &&
+      input.draft.sourceDeliverablesRevisionId !== input.currentDeliverablesRevisionId
+    ) {
+      methodStatus = 'STALE_REFERENCES';
+      methodCompatible = false;
+      methodologicalWarnings.push('La revisión confirmada de entregables cambió: revalida los prefijos ECS.');
+    }
+    if (input.suggestedStrategy && input.draft.strategy !== input.suggestedStrategy) {
+      if (methodStatus === 'ALIGNED') methodStatus = 'CUSTOM_STRATEGY';
+      methodologicalWarnings.push(
+        `Estrategia personalizada (${input.draft.strategy}): distinta de la recomendada por MIMCP (${input.suggestedStrategy}).`,
+      );
+    }
+    if (input.draft.strategy === 'TRUNK_BASED' && input.draft.proposedBranches.length > 2) {
+      methodologicalWarnings.push('Trunk-Based recomienda mantener un máximo de 2 ramas de soporte.');
+    }
   }
   if (input.ecsReferences.length === 0) {
-    warnings.push('Sin referencias ECS oficiales o confirmadas todavía para validar rutas.');
+    methodologicalWarnings.push('Sin referencias ECS oficiales o confirmadas todavía para validar rutas.');
   }
 
+  if (!input.canReadCatalog) {
+    operationalBlocking.push('La instalación seleccionada no tiene capacidad de lectura verificada.');
+  }
+  if (input.selectedRepo?.linkStatus === 'LINKED_OTHER') {
+    structuralErrors.push('El repositorio ya está vinculado a otro proyecto en TraceFlow.');
+    operationalBlocking.push('El repositorio ya pertenece operativamente a otro proyecto.');
+  }
+  if (input.selectedRepo && !input.selectedRepo.permissions.push) {
+    operationalBlocking.push(
+      'El repositorio seleccionado está en solo lectura (push=false): puedes guardar borrador, pero la confirmación operativa requiere push.',
+    );
+  }
+  if (input.canLinkApp === false) {
+    operationalBlocking.push('La GitHub App carece de contents:write para confirmar y vincular operativamente.');
+  }
+  if (input.selectedRepo && input.existingBranches.length === 0) {
+    operationalBlocking.push(
+      `Repositorio vacío sin ramas publicadas: '${primary || 'main'}' operará solo como referencia en borrador hasta existir en GitHub.`,
+    );
+  } else if (input.selectedRepo && primary && !existingSet.has(primary)) {
+    operationalBlocking.push(`La rama principal '${primary}' no existe aún en GitHub.`);
+  }
+  if (!input.canConfigure) {
+    operationalWarnings.push('Perfil de solo consulta: puedes previsualizar la estructura, pero no guardar ni confirmar.');
+  }
+
+  const structuralValid = structuralErrors.length === 0;
+  const canSaveDraft = input.canConfigure && input.canReadCatalog && structuralValid && input.selectedRepo?.linkStatus !== 'LINKED_OTHER';
+  const canConfirmOperational = canSaveDraft && operationalBlocking.length === 0;
+
   return {
-    valid: errors.length === 0,
-    errors,
-    warnings,
+    valid: structuralValid,
+    errors: structuralErrors,
+    warnings: [...structuralWarnings, ...methodologicalWarnings, ...operationalBlocking, ...operationalWarnings],
     branchErrors,
+    dimensions: {
+      structural: {
+        valid: structuralValid,
+        errors: structuralErrors,
+        warnings: structuralWarnings,
+      },
+      methodological: {
+        compatible: methodCompatible,
+        status: methodStatus,
+        warnings: methodologicalWarnings,
+      },
+      operational: {
+        available: operationalBlocking.length === 0,
+        canSaveDraft,
+        canConfirmOperational,
+        blockingReasons: operationalBlocking,
+        warnings: operationalWarnings,
+      },
+    },
   };
 }
 
@@ -313,21 +462,15 @@ export function buildGitStructurePreview(input: {
     nodes.push({
       name: clean,
       kind: existingSet.has(clean) ? 'PROPOSED_EXISTING' : 'PROPOSED_NEW',
-      baseBranch: branch.baseBranch || primary,
+      baseBranch: branch.baseBranch.trim() || primary,
       protected: branch.protected,
       ecsPathPrefix: branch.ecsPathPrefix.trim() || undefined,
     });
   }
 
-  const ecsPaths = Array.from(
-    new Set([
-      ...input.ecsReferences.map(r => r.path),
-      ...input.draft.proposedBranches.map(b => b.ecsPathPrefix.trim()).filter(Boolean),
-    ]),
-  ).slice(0, 8);
-
+  const ecsPaths = Array.from(new Set(input.ecsReferences.map(e => e.path))).slice(0, 8);
   return {
-    repoFullName: input.selectedRepo?.fullName ?? 'sin-repositorio-seleccionado',
+    repoFullName: input.selectedRepo?.fullName || 'repositorio-por-seleccionar',
     primaryBranch: primary,
     nodes,
     ecsPaths,

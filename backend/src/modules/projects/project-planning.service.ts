@@ -852,6 +852,14 @@ export class ProjectPlanningService {
           await this.planningRepo.invalidateDeliverablesProgress(project.id, client);
         }
       }
+      if (versioned && client) {
+        await this.planningRepo.invalidateGitHubProgressIfNeeded(
+          project.id,
+          methodology.current_snapshot_id ?? null,
+          null,
+          client,
+        );
+      }
       await this.auditService.logEvent({
         eventCode: 'PROJECT_METHODOLOGY_CONFIGURED',
         actorUserId: caller.id,
@@ -2161,6 +2169,12 @@ export class ProjectPlanningService {
         wizard_step: 4,
         last_saved_by: caller.id,
       }, client);
+      await this.planningRepo.invalidateGitHubProgressIfNeeded(
+        project.id,
+        currentSnapshotId,
+        confirmed.id,
+        client,
+      );
       await this.auditDeliverables('PROJECT_DELIV_CONFIRMED', confirmed, caller, client);
       return {
         deliverablesConfig: {
@@ -2217,6 +2231,14 @@ export class ProjectPlanningService {
     }
     if (dto.draftPayload && ['deliverables', 'deliverablesDraft', 'validation_completed'].some((key) => Object.hasOwn(dto.draftPayload!, key))) {
       throw new BadRequestException('Guarda la configuración de entregables mediante deliverablesDraft y confirma el Paso 4.');
+    }
+    if (
+      dto.draftPayload &&
+      ['github', 'githubDraft', 'githubConfig', 'github_completed', 'githubIntegration', 'wizard_completed'].some((key) =>
+        Object.hasOwn(dto.draftPayload!, key),
+      )
+    ) {
+      throw new BadRequestException('Guarda y confirma la configuración Git desde el flujo versionado de GitHub.');
     }
     const isMethodologyDraft = dto.draftPayload && Object.hasOwn(dto.draftPayload, 'mimcp');
     const project = await (isMethodologyDraft

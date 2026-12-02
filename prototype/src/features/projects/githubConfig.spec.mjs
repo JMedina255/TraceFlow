@@ -5,6 +5,7 @@ import {
   createInitialTempGitConfig,
   DEFAULT_GIT_STRATEGIES,
   hasTempGitConfigChanges,
+  rebaseTempGitConfigPrimary,
   validateGitBranchName,
   validateTempGitConfig,
 } from './githubConfig.ts';
@@ -118,4 +119,36 @@ test('buildGitStructurePreview distingue ramas existentes de propuestas nuevas',
   assert.equal(preview.nodes.find(n => n.name === 'main')?.kind, 'PRIMARY_EXISTING');
   assert.equal(preview.nodes.find(n => n.name === 'develop')?.kind, 'PROPOSED_EXISTING');
   assert.equal(preview.nodes.find(n => n.name === 'release/v1.0')?.kind, 'PROPOSED_NEW');
+});
+
+test('rebaseTempGitConfigPrimary elimina referencias residuales main/master y diferencia las 3 dimensiones', () => {
+  const initialMain = createInitialTempGitConfig(mockContext, 187993171, {
+    ...mockRepo,
+    defaultBranch: 'main',
+    permissions: { pull: true, push: false, admin: false },
+  });
+  assert.equal(initialMain.proposedBranches[0].baseBranch, 'main');
+
+  const rebased = rebaseTempGitConfigPrimary(initialMain, 'master', { repoId: 1479802079 });
+  assert.equal(rebased.primaryBranch, 'master');
+  assert.equal(rebased.proposedBranches[0].baseBranch, 'master');
+
+  const res = validateTempGitConfig({
+    draft: rebased,
+    canConfigure: true,
+    canReadCatalog: true,
+    canLinkApp: false,
+    selectedRepo: mockRepo,
+    existingBranches: ['master'],
+    ecsReferences: mockContext.ecsReferences,
+    hasConfirmedMethodology: true,
+    suggestedStrategy: 'TRUNK_BASED',
+    currentSnapshotId: 'snap-1',
+    currentSnapshotVersion: 1,
+  });
+
+  assert.equal(res.dimensions.structural.valid, true);
+  assert.equal(res.dimensions.methodological.compatible, true);
+  assert.equal(res.dimensions.operational.canSaveDraft, true);
+  assert.equal(res.dimensions.operational.canConfirmOperational, false);
 });

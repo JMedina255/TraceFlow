@@ -1144,6 +1144,14 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - GitHub real y `traceflow_mvp_dev` permanecen en solo lectura sin creación de ramas, archivos, commits, webhooks ni vinculaciones persistentes. Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-c2.2), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil C22` y `-Accion Certificar -Perfil C22 -Plan` (con `-Autorizado` en `traceflow_cert`).
 - **APTO PARA REVISIÓN VISUAL.** Detenido sin push, merge ni H02-C.2.3.
 
+## 50. H02-C.2.3 — Persistencia y vinculación Git (2026-12-02)
+
+- Creada migración incremental reversible [202612020001_github_config_versions.sql](../../../supabase/migrations/202612020001_github_config_versions.sql) (y rollback [202612020001_github_config_versions_rollback.sql](../../../supabase/migrations/202612020001_github_config_versions_rollback.sql)) para versionado e inmutabilidad en `traceflow.project_github_config_revision`.
+- Endpoints `PATCH /api/v1/projects/:id/github/config/draft`, `PUT /api/v1/projects/:id/github/config/confirm` y `POST /api/v1/projects/:id/github/config/revalidate` reutilizan C21/C22/INIT-H04 (`github_integration`, `project_setup.github_completed`), separando validez estructural, compatibilidad metodológica y disponibilidad operativa, con guarda estricta de `contents:write`/`push=true`/repositorios no vacíos, bloqueo de bypass en `/setup/progress`, concurrencia, idempotencia y auditoría SHA-256 con rollback transaccional.
+- Interfaz (`ProjectGitHubConfig.tsx`, `githubConfig.ts`) corrige referencias residuales `main`/`master` al cambiar repositorio o rama principal (`rebaseTempGitConfigPrimary`) y habilita borrador persistente en solo lectura, confirmación operativa y alerta/acción de revalidación.
+- Certificación en `traceflow_cert` mediante `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil C23` y `-Accion Certificar -Perfil C23 -Plan` (`-Autorizado` en CERT + [capturas sintéticas](../mvp-h02/h02-c2.3)), manteniendo `traceflow_mvp_dev` y GitHub real sin mutaciones.
+- **APTO PARA REVISIÓN Y AUTORIZACIÓN DE CONEXIÓN OPERATIVA REAL.** Detenido sin push, merge ni H02-C.3.
+
 
 
 

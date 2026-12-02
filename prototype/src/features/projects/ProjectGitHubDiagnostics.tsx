@@ -265,10 +265,14 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
             }
           }}
           title="Configuración Git temporal"
-          subtitle={`${data.project.code} · Estrategia MIMCP, ramas propuestas y vista previa en memoria`}
+          subtitle={`${data.project.code} · Estrategia MIMCP, ramas propuestas y vinculación Git`}
           maxWidthClass="max-w-6xl"
         >
-          <ProjectGitHubConfig projectId={data.project.code || projectId} onDirtyChange={setConfigDirty} />
+          <ProjectGitHubConfig
+            projectId={data.project.code || projectId}
+            onDirtyChange={setConfigDirty}
+            onConfigUpdated={() => void loadDiagnostics(undefined, true)}
+          />
         </AdminModal>
       </div>
     );
@@ -386,7 +390,12 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
       {activeTab === 'directorio' ? (
         <ProjectGitHubDirectory projectId={project?.code ?? projectId} />
       ) : activeTab === 'config' ? (
-        <ProjectGitHubConfig projectId={project?.code ?? projectId} wizard onDirtyChange={setConfigDirty} />
+        <ProjectGitHubConfig
+          projectId={project?.code ?? projectId}
+          wizard
+          onDirtyChange={setConfigDirty}
+          onConfigUpdated={() => void loadDiagnostics(undefined, true)}
+        />
       ) : (
         <>
           {state.kind === 'loading' && (

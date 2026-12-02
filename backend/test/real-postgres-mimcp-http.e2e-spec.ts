@@ -2873,5 +2873,399 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
         expect(await state(noMetId)).toEqual(beforeNoMet);
       }, 90_000);
     });
+
+    describe('H02-C.2.3: persistencia y vinculación Git', () => {
+      const devsecopsCode = 'PRJ-C23-DEVSECOPS';
+      const noMetCode = 'PRJ-C23-SIN-MET';
+      const otherCode = 'PRJ-C23-OTRO';
+      const migration = '202612020001_github_config_versions';
+      const migrateFile = (file: string) => adminPool.query(certMigrationSql(
+        fs.readFileSync(path.resolve('../supabase/migrations', file + '.sql'), 'utf8'),
+      ));
+
+      const pu08User = { id: randomUUID(), code: 'USR-C23-ADM', name: 'Admin C23', email: 'usr-c23-adm@exodo.pe' };
+      const readerUser = { id: randomUUID(), code: 'USR-C23-ARQ', name: 'Elena C23', email: 'usr-c23-arq@exodo.pe' };
+      const unassignedUser = { id: randomUUID(), code: 'USR-C23-DEV', name: 'No Asignado C23', email: 'usr-c23-dev@exodo.pe' };
+
+      let devsecopsId = '';
+      let noMetId = '';
+      let otherId = '';
+      let snapshotId = '';
+      let pu08Cookie = '';
+      let readerCookie = '';
+      let unassignedCookie = '';
+      const readOnlyRepoId = 2479802079;
+      const emptyPushRepoId = 2479802080;
+
+      const cfgCtx = (target: string, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(projectPath(target) + '/github/config-context').set('Cookie', cookie);
+      const saveGitDraft = (target: string, body: object, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).patch(projectPath(target) + '/github/config/draft').set('Cookie', cookie).send(body);
+      const confirmGit = (target: string, body: object, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).put(projectPath(target) + '/github/config/confirm').set('Cookie', cookie).send(body);
+      const revalidateGit = (target: string, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).post(projectPath(target) + '/github/config/revalidate').set('Cookie', cookie).send({});
+
+      beforeAll(async () => {
+        for (const [u, roleId] of [[pu08User, 8], [readerUser, 3], [unassignedUser, 6]] as const) {
+          await adminPool.query(`INSERT INTO traceflow.app_user (id,code,username,email,full_name,password_hash,position,status)
+            SELECT $1,$2::text,lower($2::text),$3,$4,password_hash,'Área técnica','ACTIVE'
+            FROM traceflow.app_user WHERE id=$5`, [u.id, u.code, u.email, u.name, userPu09Authorized.id]);
+          await adminPool.query("INSERT INTO traceflow.user_role_assignment (user_id,role_id,status) VALUES ($1,$2,'ACTIVE')", [u.id, roleId]);
+          await adminPool.query("INSERT INTO traceflow.organization_member (organization_id,user_id,status) VALUES ($1,$2,'ACTIVE')", [orgExodoId, u.id]);
+        }
+        const login = async (email: string, roleId: string) => {
+          const res = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email, password: testPassword, requestedRoleId: roleId });
+          expect(res.status).toBe(200);
+          return res.headers['set-cookie']?.[0] || '';
+        };
+        pu08Cookie = await login(pu08User.email, 'PU-08');
+        readerCookie = await login(readerUser.email, 'PU-03');
+        unassignedCookie = await login(unassignedUser.email, 'PU-06');
+
+        devsecopsId = await project(devsecopsCode);
+        noMetId = await project(noMetCode);
+        otherId = await project(otherCode);
+        await adminPool.query(
+          'INSERT INTO traceflow.user_project_assignment (user_id, project_id, assigned_by) VALUES ($1, $2, $3)',
+          [readerUser.id, devsecopsId, userPu09Authorized.id],
+        );
+
+        const tpl = new MethodologyCatalogService().getTemplateByCode('DEVSECOPS')!;
+        const input = { templateId: tpl.id, startDate: '2027-01-04', totalDurationDays: 90 };
+        const gen = await preview(devsecopsId, input);
+        expect(gen.status).toBe(201);
+        const conf = await confirm(devsecopsId, input, gen.body.data.metadata.deterministicHash, null);
+        expect(conf.status).toBe(200);
+        snapshotId = conf.body.data.methodology.snapshot.id;
+
+        await adminPool.query(
+          `UPDATE traceflow.organization_github_installation
+           SET status = 'ACTIVE', target_id = 501, account_login = 'exodo-org',
+               permissions = '{"issues":"write","contents":"write","pull_requests":"write","metadata":"read"}'::jsonb
+           WHERE organization_id = $1 AND installation_id = 12345678`,
+          [orgExodoId],
+        );
+
+        const mockClient = app.get<any>('IGitHubApiClient');
+        if (typeof mockClient?.addMockRepository === 'function') {
+          mockClient.addMockRepository({
+            id: readOnlyRepoId,
+            name: 'ReadOnly_Sandbox',
+            full_name: 'exodo-org/ReadOnly_Sandbox',
+            owner: { login: 'exodo-org', id: 501, type: 'Organization' },
+            private: false,
+            default_branch: 'master',
+            visibility: 'public',
+            permissions: { pull: true, push: false, admin: false },
+            html_url: 'https://github.com/exodo-org/ReadOnly_Sandbox',
+            description: 'Repositorio sintético de solo lectura',
+          });
+          mockClient.addMockRepository({
+            id: emptyPushRepoId,
+            name: 'Empty_Repo',
+            full_name: 'exodo-org/Empty_Repo',
+            owner: { login: 'exodo-org', id: 501, type: 'Organization' },
+            private: true,
+            default_branch: 'master',
+            visibility: 'private',
+            permissions: { pull: true, push: true, admin: true },
+            html_url: 'https://github.com/exodo-org/Empty_Repo',
+            description: 'Repositorio sintético vacío sin ramas',
+          });
+        }
+        if (typeof mockClient?.setMockRepoBranches === 'function') {
+          mockClient.setMockRepoBranches(emptyPushRepoId, []);
+        }
+      });
+
+      afterAll(async () => {
+        const mockClient = app.get<any>('IGitHubApiClient');
+        if (typeof mockClient?.setMockRepoBranches === 'function') {
+          mockClient.setMockRepoBranches(emptyPushRepoId, null);
+        }
+        if (Array.isArray(mockClient?.mockRepositories)) {
+          mockClient.mockRepositories = mockClient.mockRepositories.filter(
+            (r: { id: number }) => ![readOnlyRepoId, emptyPushRepoId].includes(r.id),
+          );
+        }
+        await adminPool.query(
+          `UPDATE traceflow.organization_github_installation
+           SET status = 'SUSPENDED'
+           WHERE organization_id = $1 AND installation_id = 12345678`,
+          [orgExodoId],
+        );
+      });
+
+      it('revierte y reaplica la migración incremental con privilegios mínimos e inmutabilidad', async () => {
+        await migrateFile(migration);
+        await migrateFile(migration);
+        const reg = async () => (await adminPool.query(
+          `SELECT to_regclass('traceflow.project_github_config_revision') IS NOT NULL AS github_cfg`,
+        )).rows[0];
+        expect(await reg()).toEqual({ github_cfg: true });
+
+        const grants = (await appPool.query(`SELECT
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'SELECT') AS select,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'INSERT') AS insert,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'UPDATE') AS update,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'DELETE') AS delete,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'TRUNCATE') AS truncate`)).rows[0];
+        expect(grants).toEqual({ select: true, insert: true, update: true, delete: false, truncate: false });
+
+        await migrateFile(migration + '_rollback');
+        await migrateFile(migration + '_rollback');
+        expect(await reg()).toEqual({ github_cfg: false });
+        await migrateFile(migration);
+        expect(await reg()).toEqual({ github_cfg: true });
+      });
+
+      it('guarda y recupera borrador en solo lectura y vacío, respeta RBAC/DA-06 y bloquea bypass y push=false', async () => {
+        const roDraftPayload = {
+          installationId: 12345678,
+          repoId: readOnlyRepoId,
+          repoOwner: 'exodo-org',
+          repoName: 'ReadOnly_Sandbox',
+          strategy: 'TRUNK_BASED',
+          primaryBranch: 'master',
+          proposedBranches: [
+            { name: 'release/v1.0', purpose: 'RELEASE', baseBranch: 'master', protected: true, ecsPathPrefix: 'docs/' },
+          ],
+          snapshotId,
+          deliverablesRevisionId: null,
+          baseVersion: 0,
+          expectedRevision: null,
+        };
+
+        for (const [cookie, expected] of [
+          ['', 401],
+          [pu09RevokedCookie, 403],
+          [pu09ForeignCookie, 403],
+          [pu01StakeholderCookie, 403],
+          [pu08Cookie, 403],
+          [unassignedCookie, 403],
+          [readerCookie, 403],
+        ] as const) {
+          expect((await saveGitDraft(devsecopsId, roDraftPayload, cookie)).status).toBe(expected);
+        }
+
+        // Bloquea bypass desde /setup/progress
+        const bypassRes = await request(app.getHttpServer())
+          .patch(projectPath(devsecopsId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie)
+          .send({ wizardStep: 4, draftPayload: { github_completed: true, githubDraft: {} } });
+        expect(bypassRes.status).toBe(400);
+
+        // Referencia residual main cuando rama principal es master debe rechazarse
+        const residualRes = await saveGitDraft(devsecopsId, {
+          ...roDraftPayload,
+          proposedBranches: [
+            { name: 'release/v1.0', purpose: 'RELEASE', baseBranch: 'main', protected: true, ecsPathPrefix: 'docs/' },
+          ],
+        });
+        expect(residualRes.status).toBe(400);
+
+        // Guardar borrador en solo lectura (push=false) y repo vacío sí funciona sin activar vinculación
+        const savedRo = await saveGitDraft(devsecopsId, roDraftPayload);
+        expect(savedRo.status).toBe(200);
+        expect(savedRo.body.data.wasIdempotent).toBe(false);
+        const roDraftId: string = savedRo.body.data.draft.id;
+
+        // Idempotencia al reenviar exactamente el mismo borrador
+        const savedIdem = await saveGitDraft(devsecopsId, { ...roDraftPayload, expectedRevision: roDraftId });
+        expect(savedIdem.status).toBe(200);
+        expect(savedIdem.body.data.wasIdempotent).toBe(true);
+
+        // Lectura recupera el borrador para el gestor, lo oculta para el lector
+        const mgrCtx = await cfgCtx(devsecopsId, pu09AuthCookie);
+        expect(mgrCtx.status).toBe(200);
+        expect(mgrCtx.body.data.persistence.draft.id).toBe(roDraftId);
+        expect(mgrCtx.body.data.persistence.confirmed).toBeNull();
+        const readerCtx = await cfgCtx(devsecopsId, readerCookie);
+        expect(readerCtx.status).toBe(200);
+        expect(readerCtx.body.data.persistence.draft).toBeNull();
+
+        // Bloqueo de confirmación operativa con push=false
+        const blockedPush = await confirmGit(devsecopsId, {
+          draftRevision: roDraftId,
+          snapshotId,
+          deliverablesRevisionId: null,
+        });
+        expect(blockedPush.status).toBe(403);
+
+        // Bloqueo de confirmación operativa con repositorio vacío aunque tenga push=true
+        const emptyDraft = await saveGitDraft(devsecopsId, {
+          ...roDraftPayload,
+          repoId: emptyPushRepoId,
+          repoName: 'Empty_Repo',
+          expectedRevision: roDraftId,
+        });
+        expect(emptyDraft.status).toBe(200);
+        const blockedEmpty = await confirmGit(devsecopsId, {
+          draftRevision: emptyDraft.body.data.draft.id,
+          snapshotId,
+          deliverablesRevisionId: null,
+        });
+        expect(blockedEmpty.status).toBe(400);
+
+        // Guardar también borrador válido sin metodología confirmada
+        const noMetSave = await saveGitDraft(noMetId, {
+          ...roDraftPayload,
+          snapshotId: null,
+        });
+        expect(noMetSave.status).toBe(200);
+        expect((await state(noMetId)).setup.github_completed).toBe(false);
+        expect((await state(devsecopsId)).setup.github_completed).toBe(false);
+        expect((await state(devsecopsId)).status).toBe('BORRADOR');
+      });
+
+      it('serializa concurrencia, garantiza idempotencia y rollback transaccional, vincula por servicio existente y revalida cambios', async () => {
+        const beforeCtx = await cfgCtx(devsecopsId, pu09AuthCookie);
+        const currentDraftId: string = beforeCtx.body.data.persistence.draft.id;
+
+        // Preparar borrador sobre repositorio con push=true y ramas existentes (exodo-org/billetera-fintech-repo)
+        const pushDraftPayload = {
+          installationId: 12345678,
+          repoId: 9004,
+          repoOwner: 'exodo-org',
+          repoName: 'billetera-fintech-repo',
+          strategy: 'TRUNK_BASED',
+          primaryBranch: 'main',
+          proposedBranches: [
+            { name: 'release/v1.0', purpose: 'RELEASE', baseBranch: 'main', protected: true, ecsPathPrefix: 'docs/' },
+          ],
+          snapshotId,
+          deliverablesRevisionId: null,
+          baseVersion: 0,
+          expectedRevision: currentDraftId,
+        };
+        const savedPush = await saveGitDraft(devsecopsId, pushDraftPayload);
+        expect(savedPush.status).toBe(200);
+        const pushDraftId: string = savedPush.body.data.draft.id;
+
+        // Rollback transaccional ante fallo de auditoría SHA-256
+        const auditSvc = app.get(AuditService);
+        const auditSpy = vi.spyOn(auditSvc, 'logEvent').mockRejectedValueOnce(new Error('audit failure'));
+        try {
+          const failedConfirm = await confirmGit(devsecopsId, {
+            draftRevision: pushDraftId,
+            snapshotId,
+            deliverablesRevisionId: null,
+          });
+          expect(failedConfirm.status).toBe(500);
+        } finally {
+          auditSpy.mockRestore();
+        }
+        expect((await state(devsecopsId)).setup.github_completed).toBe(false);
+        const linkAfterFail = await adminPool.query('SELECT count(*)::int AS n FROM traceflow.github_integration WHERE project_id=$1', [devsecopsId]);
+        expect(linkAfterFail.rows[0].n).toBe(0);
+
+        // Confirmación concurrente Promise.all: exactamente una versión y respuesta idempotente en la segunda
+        const confirmResults = await Promise.all([
+          confirmGit(devsecopsId, { draftRevision: pushDraftId, snapshotId, deliverablesRevisionId: null }),
+          confirmGit(devsecopsId, { draftRevision: pushDraftId, snapshotId, deliverablesRevisionId: null }),
+        ]);
+        expect(confirmResults.every(r => r.status === 200)).toBe(true);
+        expect(confirmResults.filter(r => r.body.data.wasIdempotent === false)).toHaveLength(1);
+        expect(confirmResults.filter(r => r.body.data.wasIdempotent === true)).toHaveLength(1);
+
+        // Verificar proyecto permanece BORRADOR, 0 ECS oficiales, 0 líneas base, 0 webhooks y github_completed=true
+        const afterConfirmState = await state(devsecopsId);
+        expect(afterConfirmState.status).toBe('BORRADOR');
+        expect(afterConfirmState.setup.github_completed).toBe(true);
+        expect(afterConfirmState.ecs).toBe(0);
+        expect(afterConfirmState.baselines).toBe(0);
+
+        const activeLinks = await adminPool.query(
+          'SELECT repo_full_name, default_branch, validation_status FROM traceflow.github_integration WHERE project_id=$1',
+          [devsecopsId],
+        );
+        expect(activeLinks.rows).toEqual([
+          { repo_full_name: 'exodo-org/billetera-fintech-repo', default_branch: 'main', validation_status: 'VALIDATED' },
+        ]);
+
+        // Inmutabilidad SQL sobre la versión confirmada (trigger 23514) y prohibición de repositorio duplicado en otro proyecto
+        await expect(
+          adminPool.query("UPDATE traceflow.project_github_config_revision SET repo_full_name='hack/repo' WHERE project_id=$1 AND version IS NOT NULL", [devsecopsId]),
+        ).rejects.toMatchObject({ code: '23514' });
+
+        const dupOther = await saveGitDraft(otherId, {
+          installationId: 12345678,
+          repoId: 9004,
+          repoOwner: 'exodo-org',
+          repoName: 'billetera-fintech-repo',
+          strategy: 'GITHUB_FLOW',
+          primaryBranch: 'main',
+          proposedBranches: [],
+          snapshotId: null,
+          deliverablesRevisionId: null,
+          baseVersion: 0,
+          expectedRevision: null,
+        });
+        expect(dupOther.status).toBe(409);
+
+        // Cambio metodológico invalida github_completed y dispara revalidación
+        const scrum = new MethodologyCatalogService().getTemplateByCode('SCRUM')!;
+        const scrumInput = { templateId: scrum.id, startDate: '2027-02-01', sprintDurationWeeks: 2, totalCyclesEstimated: 4 };
+        const scrumGen = await preview(devsecopsId, scrumInput);
+        expect(scrumGen.status).toBe(201);
+        const scrumConf = await confirm(devsecopsId, scrumInput, scrumGen.body.data.metadata.deterministicHash, 1);
+        expect(scrumConf.status).toBe(200);
+        const nextSnapshotId: string = scrumConf.body.data.methodology.snapshot.id;
+
+        expect((await state(devsecopsId)).setup.github_completed).toBe(false);
+        const staleCtx = await cfgCtx(devsecopsId, pu09AuthCookie);
+        expect(staleCtx.body.data.persistence.revalidation.required).toBe(true);
+        expect(staleCtx.body.data.persistence.revalidation.checks.methodologyChanged).toBe(true);
+
+        // Revocación de permisos push detectada por revalidación
+        const mockClient = app.get<any>('IGitHubApiClient');
+        const linkedMock = mockClient.mockRepositories.find((r: any) => r.id === 9004);
+        linkedMock.permissions.push = false;
+        try {
+          const revRes = await revalidateGit(devsecopsId);
+          expect(revRes.status).toBe(200);
+          expect(revRes.body.data.revalidation.status).toBe('OPERATIONAL_BLOCKED');
+          expect(revRes.body.data.revalidation.checks.permissionsRevoked).toBe(true);
+          expect((await state(devsecopsId)).setup.github_completed).toBe(false);
+        } finally {
+          linkedMock.permissions.push = true;
+        }
+
+        // Guardar y confirmar v2 alineada al nuevo snapshot recupera github_completed=true
+        const v2Draft = await saveGitDraft(devsecopsId, {
+          installationId: 12345678,
+          repoId: 9004,
+          repoOwner: 'exodo-org',
+          repoName: 'billetera-fintech-repo',
+          strategy: 'GITHUB_FLOW',
+          primaryBranch: 'main',
+          proposedBranches: [
+            { name: 'feature/sprint-1', purpose: 'FEATURE', baseBranch: 'main', protected: false, ecsPathPrefix: 'src/' },
+          ],
+          snapshotId: nextSnapshotId,
+          deliverablesRevisionId: null,
+          baseVersion: 1,
+          expectedRevision: null,
+        });
+        expect(v2Draft.status).toBe(200);
+        const v2Conf = await confirmGit(devsecopsId, {
+          draftRevision: v2Draft.body.data.draft.id,
+          snapshotId: nextSnapshotId,
+          deliverablesRevisionId: null,
+        });
+        expect(v2Conf.status).toBe(200);
+        expect(v2Conf.body.data.confirmed.version).toBe(2);
+        expect((await state(devsecopsId)).setup.github_completed).toBe(true);
+      });
+
+      it('persiste borrador, confirma operativamente y revalida cambios en Chromium con fixtures sintéticos', async () => {
+        await checkInChromium([devsecopsCode, noMetCode]);
+        const finalState = await state(devsecopsId);
+        expect(finalState.status).toBe('BORRADOR');
+        expect(finalState.ecs).toBe(0);
+        expect(finalState.baselines).toBe(0);
+      }, 90_000);
+    });
   }
 );

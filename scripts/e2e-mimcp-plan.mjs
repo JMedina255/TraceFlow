@@ -44,16 +44,17 @@ async function run() {
   const githubDiagnostics = projectCode === 'PRJ-C1-GITHUB';
   const githubDirectory = projectCode === 'PRJ-C21-DIR';
   const githubConfig = projectCode === 'PRJ-C22-DEVSECOPS';
+  const githubPersist = projectCode === 'PRJ-C23-DEVSECOPS';
   const planning = projectCode === 'PRJ-B33-INTERFAZ';
   const editing = projectCode === 'PRJ-B32-EDITOR';
-  const schedule = !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !deliverablesEditor && !deliverablesConfirm && !githubDiagnostics && !githubDirectory && !githubConfig && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
+  const schedule = !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !deliverablesEditor && !deliverablesConfirm && !githubDiagnostics && !githubDirectory && !githubConfig && !githubPersist && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
   const target = new URL(origin);
   assert.ok(target.protocol === 'http:' && target.hostname === '127.0.0.1' && target.port && target.origin === origin);
   assert.ok(schedule
     ? projectCodes.length === 5 && projectCodes.every(code => /^PRJ-B31-(CASCADA|SCRUM|SCRUMBAN|DEVSECOPS|SDD)$/.test(code))
-    : (teamRoles || teamConfirm || deliverablesDir || deliverablesEditor || deliverablesConfirm || githubConfig) ? projectCodes.length === 2 : projectCodes.length === 1);
+    : (teamRoles || teamConfirm || deliverablesDir || deliverablesEditor || deliverablesConfirm || githubConfig || githubPersist) ? projectCodes.length === 2 : projectCodes.length === 1);
   evidence = path.join(root, 'docs/evidence/mvp-h02',
-    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : teamConfirm ? 'h02-b4.3' : deliverablesDir ? 'h02-b5.1' : deliverablesEditor ? 'h02-b5.2' : deliverablesConfirm ? 'h02-b5.3' : githubDiagnostics ? 'h02-c1' : githubDirectory ? 'h02-c2.1' : githubConfig ? 'h02-c2.2' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
+    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : teamConfirm ? 'h02-b4.3' : deliverablesDir ? 'h02-b5.1' : deliverablesEditor ? 'h02-b5.2' : deliverablesConfirm ? 'h02-b5.3' : githubDiagnostics ? 'h02-c1' : githubDirectory ? 'h02-c2.1' : githubConfig ? 'h02-c2.2' : githubPersist ? 'h02-c2.3' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
   Object.assign(process.env, { VITE_SERVICE_MODE: 'api', VITE_API_BASE_URL: '/api/v1' });
   const { createServer } = await import('../prototype/node_modules/vite/dist/node/index.js');
   vite = await createServer({
@@ -108,6 +109,10 @@ async function run() {
   }
   if (githubConfig) {
     await checkGitHubConfig(page, frontend, projectCode, secondaryCode);
+    return;
+  }
+  if (githubPersist) {
+    await checkGitHubPersistence(page, frontend, projectCode, secondaryCode);
     return;
   }
   if (planning) {
@@ -1054,6 +1059,69 @@ async function checkGitHubConfig(page, frontend, code, noMetCode) {
 
   assert.deepEqual(writes, []);
   console.log('Chromium: H02-C.2.2 estrategia MIMCP, personalización, ramas, validaciones, preview y aviso de descarte verificados sin escrituras.');
+}
+
+async function checkGitHubPersistence(page, frontend, code, noMetCode) {
+  const writes = [];
+  page.on('request', req => {
+    const pathname = new URL(req.url()).pathname;
+    if (pathname.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method())) {
+      writes.push(`${req.method()} ${pathname}`);
+    }
+  });
+
+  stage = 'github: guardado de borrador solo lectura sin referencias residuales main/master';
+  await page.goto(frontend + '/projects/' + code + '/setup?paso=github&vista=config');
+  const cfg = page.getByRole('region', { name: 'Configuración Git temporal' });
+  await cfg.waitFor();
+  await cfg.getByText('Confirmada v2', { exact: true }).waitFor();
+
+  await cfg.getByLabel('Repositorio autorizado').selectOption('2479802079');
+  await cfg.getByText('├─ (master)', { exact: false }).first().waitFor();
+  await cfg.getByText('1. Validez estructural', { exact: true }).waitFor();
+  await cfg.getByText('2. Compatibilidad metodológica', { exact: true }).waitFor();
+  await cfg.getByText('3. Disponibilidad operativa', { exact: true }).waitFor();
+  await cfg.getByText('Solo borrador / bloqueada', { exact: true }).waitFor();
+
+  await cfg.getByRole('button', { name: 'Guardar borrador' }).click();
+  await cfg.getByText('Borrador guardado', { exact: true }).waitFor();
+  await cfg.getByText('Sin cambios pendientes', { exact: true }).waitFor();
+  await capture(page, '01-persistencia-git-borrador-solo-lectura.png', code);
+
+  await page.reload();
+  await cfg.waitFor();
+  await cfg.getByText('Borrador guardado', { exact: true }).waitFor();
+  await cfg.getByText('├─ (master)', { exact: false }).first().waitFor();
+
+  stage = 'github: confirmación operativa en modal con repo push';
+  await page.goto(frontend + '/projects/' + code);
+  const card = page.getByTestId('github-diagnostics-card');
+  await card.getByRole('button', { name: 'Configurar Git (temporal)' }).click();
+  const modal = page.getByRole('dialog', { name: 'Configuración Git temporal' });
+  await modal.waitFor();
+  await modal.getByLabel('Repositorio autorizado').selectOption('9004');
+  await modal.getByText('├─ (main)', { exact: false }).first().waitFor();
+  await modal.getByText('Lista para vinculación', { exact: true }).waitFor();
+  await modal.getByRole('button', { name: 'Guardar borrador' }).click();
+  await modal.getByText('Sin cambios pendientes', { exact: true }).waitFor();
+  await modal.getByRole('button', { name: 'Confirmar y vincular' }).click();
+  await modal.getByText('Confirmada v3', { exact: true }).waitFor();
+  await capture(page, '02-persistencia-git-confirmado-modal.png', code);
+  await modal.getByRole('button', { name: 'Cerrar ventana' }).click();
+  await modal.waitFor({ state: 'hidden' });
+
+  stage = 'github: borrador sin metodología y revalidación';
+  await page.goto(frontend + '/projects/' + noMetCode + '/setup?paso=github&vista=config');
+  const noMetCfg = page.getByRole('region', { name: 'Configuración Git temporal' });
+  await noMetCfg.waitFor();
+  await noMetCfg.getByText('Sin metodología MIMCP confirmada', { exact: true }).waitFor();
+  await noMetCfg.getByText('Borrador guardado', { exact: true }).waitFor();
+  await noMetCfg.getByRole('button', { name: 'Revalidar configuración' }).click();
+  await noMetCfg.getByText('Configuración Git revalidada', { exact: false }).waitFor();
+  await capture(page, '03-persistencia-git-sin-metodologia-y-revalidacion.png', noMetCode);
+
+  assert.ok(writes.every(w => /\/github\/config\/(draft|confirm|revalidate)$/.test(w)), `Escritura inesperada: ${writes.join(', ')}`);
+  console.log('Chromium: H02-C.2.3 persistencia de borrador, eliminación de residuales main/master, confirmación v3 y revalidación verificadas.');
 }
 
 try {

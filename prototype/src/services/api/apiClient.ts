@@ -377,6 +377,73 @@ export const projectsApi = {
 
   getGitHubConfigContext: (id: string, signal?: AbortSignal) =>
     request<{ data: GitHubConfigContextData }>(`/projects/${encodeURIComponent(id)}/github/config-context`, { signal }),
+
+  saveGitHubConfigDraft: (
+    id: string,
+    body: {
+      installationId: number;
+      repoId: number;
+      repoOwner: string;
+      repoName: string;
+      strategy: string;
+      primaryBranch: string;
+      proposedBranches: Array<{
+        name: string;
+        purpose: string;
+        baseBranch: string;
+        protected: boolean;
+        ecsPathPrefix: string;
+      }>;
+      snapshotId: string | null;
+      deliverablesRevisionId: string | null;
+      baseVersion: number;
+      expectedRevision: string | null;
+    },
+    signal?: AbortSignal,
+  ) =>
+    request<{
+      message: string;
+      data: { context: GitHubConfigContextData; draft: NonNullable<GitHubConfigContextData['persistence']>['draft']; wasIdempotent: boolean };
+    }>(`/projects/${encodeURIComponent(id)}/github/config/draft`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+      signal,
+    }),
+
+  confirmGitHubConfig: (
+    id: string,
+    body: {
+      draftRevision: string;
+      snapshotId: string | null;
+      deliverablesRevisionId: string | null;
+    },
+    signal?: AbortSignal,
+  ) =>
+    request<{
+      message: string;
+      data: {
+        context: GitHubConfigContextData;
+        confirmed: NonNullable<GitHubConfigContextData['persistence']>['confirmed'];
+        wasIdempotent: boolean;
+      };
+    }>(`/projects/${encodeURIComponent(id)}/github/config/confirm`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+      signal,
+    }),
+
+  revalidateGitHubConfig: (id: string, signal?: AbortSignal) =>
+    request<{
+      message: string;
+      data: {
+        context: GitHubConfigContextData;
+        revalidation: NonNullable<GitHubConfigContextData['persistence']>['revalidation'];
+      };
+    }>(`/projects/${encodeURIComponent(id)}/github/config/revalidate`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+      signal,
+    }),
 };
 
 export const methodologiesApi = {

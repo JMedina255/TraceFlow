@@ -224,6 +224,66 @@ export interface GitHubConfigContextEcsReference {
   source: 'OFFICIAL' | 'CONFIRMED_DELIVERABLE' | 'SNAPSHOT';
 }
 
+export interface PersistedProposedBranch {
+  name: string;
+  purpose: 'INTEGRATION' | 'RELEASE' | 'HOTFIX' | 'FEATURE' | 'SPEC' | 'IMPLEMENTATION' | 'AUDIT';
+  baseBranch: string;
+  protected: boolean;
+  ecsPathPrefix: string;
+}
+
+export interface PersistedGitHubConfig {
+  installationId: number;
+  accountLogin: string;
+  repoId: number;
+  repoOwner: string;
+  repoName: string;
+  repoFullName: string;
+  repoDefaultBranch: string;
+  repoVisibility: 'public' | 'private' | 'internal';
+  repoPermissions: { pull: boolean; push: boolean; admin: boolean };
+  repoEmptyAtEvaluation: boolean;
+  existingBranchesSample: string[];
+  strategy: GitStrategyCode;
+  primaryBranch: string;
+  proposedBranches: PersistedProposedBranch[];
+  sourceSnapshotId: string | null;
+  sourceSnapshotVersion: number | null;
+  sourceDeliverablesRevisionId: string | null;
+  sourceDeliverablesVersion: number | null;
+}
+
+export interface GitHubConfigRevision {
+  id: string;
+  projectId: string;
+  snapshotId: string | null;
+  deliverablesRevisionId: string | null;
+  githubIntegrationId: string | null;
+  baseVersion: number;
+  version: number | null;
+  installationId: number;
+  githubRepoId: number;
+  repoFullName: string;
+  config: PersistedGitHubConfig;
+  contentHash: string;
+  actorId: string;
+  updatedAt: string;
+}
+
+export interface GitHubConfigRevalidation {
+  required: boolean;
+  status: 'UNCONFIGURED' | 'DRAFT_ONLY' | 'VALID' | 'NEEDS_REVALIDATION' | 'OPERATIONAL_BLOCKED';
+  reasons: string[];
+  checks: {
+    methodologyChanged: boolean;
+    deliverablesChanged: boolean;
+    permissionsRevoked: boolean;
+    repoChangedOrUnavailable: boolean;
+    primaryBranchMissing: boolean;
+    ecsReferencesChanged: boolean;
+  };
+}
+
 export interface GitHubConfigContextData {
   project: {
     id: string;
@@ -245,6 +305,28 @@ export interface GitHubConfigContextData {
     autoTagPattern: string | null;
     scmDirectories: string[];
   };
+  deliverables?: {
+    hasConfirmedRevision: boolean;
+    revisionId: string | null;
+    version: number | null;
+  };
   ecsReferences: GitHubConfigContextEcsReference[];
   strategies: GitStrategyContract[];
+  persistence?: {
+    available: boolean;
+    draft: GitHubConfigRevision | null;
+    confirmed: GitHubConfigRevision | null;
+    linkedIntegration: {
+      id: string;
+      repoFullName: string;
+      githubRepoId: number;
+      defaultBranch: string;
+      installationId: number;
+      validationStatus: string;
+      hasPushPermission: boolean;
+      lastValidatedAt: string | null;
+      validationErrorMessage: string | null;
+    } | null;
+    revalidation: GitHubConfigRevalidation;
+  };
 }

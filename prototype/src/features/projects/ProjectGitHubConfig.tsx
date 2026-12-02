@@ -4,9 +4,11 @@ import {
   CheckCircle2,
   FolderGit2,
   GitBranch,
+  Link2,
   Plus,
   RefreshCw,
   RotateCcw,
+  Save,
   ShieldAlert,
   Sparkles,
   Trash2,
@@ -27,6 +29,7 @@ import {
   DEFAULT_GIT_STRATEGIES,
   hasTempGitConfigChanges,
   PURPOSE_LABELS,
+  rebaseTempGitConfigPrimary,
   validateTempGitConfig,
 } from './githubConfig';
 import type { ProposedBranchPurpose, TempGitConfigDraft } from './githubConfig';
@@ -35,6 +38,7 @@ interface ProjectGitHubConfigProps {
   projectId: string;
   wizard?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
+  onConfigUpdated?: () => void;
 }
 
 type LoadState =
@@ -43,7 +47,12 @@ type LoadState =
   | { kind: 'error'; message: string }
   | { kind: 'ready'; context: GitHubConfigContextData; directory: GitHubDirectoryData };
 
-export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }: ProjectGitHubConfigProps) {
+export function ProjectGitHubConfig({
+  projectId,
+  wizard = false,
+  onDirtyChange,
+  onConfigUpdated,
+}: ProjectGitHubConfigProps) {
   const pendingCtx = useContext(PendingEditContext);
   const [loadState, setLoadState] = useState<LoadState>({ kind: 'loading' });
   const [reloadTick, setReloadTick] = useState(0);
@@ -53,23 +62,43 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
   const [branchesData, setBranchesData] = useState<GitHubBranchesData | null>(null);
   const [branchesLoading, setBranchesLoading] = useState(false);
 
-  // 1. Cargar contexto MIMCP + ECS + directorio de instalaciones/repositorios
+  const [actionBusy, setActionBusy] = useState<'saving' | 'confirming' | 'revalidating' | null>(null);
+  const [actionFeedback, setActionFeedback] = useState<{ kind: 'ok' | 'err'; message: string } | null>(null);
+
+  // 1. Cargar contexto MIMCP/ECS/persistencia + directorio de instalaciones/repositorios
   useEffect(() => {
     if (!projectId) return;
     const controller = new AbortController();
-    void Promise.all([
-      projectsApi.getGitHubConfigContext(projectId, controller.signal),
-      projectsApi.getGitHubDirectory(projectId, { page: 1, pageSize: 50 }, controller.signal),
-    ])
-      .then(([ctxRes, dirRes]) => {
+    void projectsApi
+      .getGitHubConfigContext(projectId, controller.signal)
+      .then(async (ctxRes) => {
         if (controller.signal.aborted) return;
         const context = ctxRes.data;
+        const preferredInstId =
+          context.persistence?.draft?.installationId ??
+          context.persistence?.confirmed?.installationId ??
+          undefined;
+        const dirRes = await projectsApi.getGitHubDirectory(
+          projectId,
+          { installationId: preferredInstId, page: 1, pageSize: 50 },
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
         const directory = dirRes.data;
         setLoadState({ kind: 'ready', context, directory });
-        const initialRepo = directory.items.find(i => i.linkStatus === 'LINKED_CURRENT') ?? directory.items[0] ?? null;
+
+        const savedRepoId =
+          context.persistence?.draft?.githubRepoId ??
+          context.persistence?.confirmed?.githubRepoId ??
+          null;
+        const initialRepo =
+          (savedRepoId ? directory.items.find(i => i.id === savedRepoId) : undefined) ??
+          directory.items.find(i => i.linkStatus === 'LINKED_CURRENT') ??
+          directory.items[0] ??
+          null;
         const initialDraft = createInitialTempGitConfig(context, directory.selectedInstallationId, initialRepo);
         setBaseline(initialDraft);
-        setDraft(prev => prev ?? initialDraft);
+        setDraft(initialDraft);
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
@@ -78,7 +107,7 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
         } else {
           setLoadState({
             kind: 'error',
-            message: err instanceof Error ? err.message : 'No fue posible cargar la configuración Git temporal.',
+            message: err instanceof Error ? err.message : 'No fue posible cargar la configuración Git.',
           });
         }
       });
@@ -98,6 +127,7 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
   const repoName = selectedRepo?.name ?? '';
   const repoInstId = selectedRepo?.installationId;
   const canReadCatalog = Boolean(readyDirectory?.capabilities.readCatalog.enabled);
+  const canLinkApp = Boolean(readyDirectory?.capabilities.linkRepository.enabled);
 
   // 2. Consultar ramas existentes del repositorio seleccionado en solo lectura
   useEffect(() => {
@@ -148,7 +178,7 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
   const blocker = useBlocker(wizard && dirty);
   useEffect(() => {
     if (blocker.state === 'blocked') {
-      if (confirmPendingEditExit('Hay cambios en la configuración Git temporal en memoria. ¿Salir y descartarlos?')) {
+      if (confirmPendingEditExit('Hay cambios sin guardar en la configuración Git. ¿Salir y descartarlos?')) {
         blocker.proceed();
       } else {
         blocker.reset();
@@ -167,13 +197,17 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
       draft,
       canConfigure: readyContext.canConfigure,
       canReadCatalog: readyDirectory.capabilities.readCatalog.enabled,
+      canLinkApp,
       selectedRepo,
       existingBranches,
       ecsReferences: readyContext.ecsReferences,
+      hasConfirmedMethodology: readyContext.methodology.hasConfirmedSnapshot,
+      suggestedStrategy: readyContext.methodology.suggestedStrategy,
       currentSnapshotId: readyContext.methodology.snapshotId,
       currentSnapshotVersion: readyContext.methodology.snapshotVersion,
+      currentDeliverablesRevisionId: readyContext.deliverables?.revisionId ?? null,
     });
-  }, [draft, readyContext, readyDirectory, selectedRepo, existingBranches]);
+  }, [draft, readyContext, readyDirectory, canLinkApp, selectedRepo, existingBranches]);
 
   const preview = useMemo(() => {
     if (!draft || !readyContext) return null;
@@ -188,7 +222,7 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
   if (loadState.kind === 'loading') {
     return (
       <p role="status" className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950">
-        Cargando estrategia MIMCP, referencias ECS y repositorios autorizados…
+        Cargando estrategia MIMCP, entregables confirmados y estado Git del proyecto…
       </p>
     );
   }
@@ -227,27 +261,45 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
 
   const strategies = readyContext.strategies.length > 0 ? readyContext.strategies : Object.values(DEFAULT_GIT_STRATEGIES);
   const selectedStrategyContract = strategies.find(s => s.code === draft.strategy) ?? DEFAULT_GIT_STRATEGIES[draft.strategy];
+  const persistence = readyContext.persistence;
+  const savedDraft = persistence?.draft ?? null;
+  const confirmedRev = persistence?.confirmed ?? null;
+  const revalidation = persistence?.revalidation ?? null;
+  const baseOptions = Array.from(new Set([draft.primaryBranch.trim(), ...existingBranches].filter(Boolean)));
+
+  const applyContextSync = (nextContext: GitHubConfigContextData) => {
+    setLoadState(prev => (prev.kind === 'ready' ? { ...prev, context: nextContext } : prev));
+    const syncRepo = readyDirectory.items.find(i =>
+      i.id === (nextContext.persistence?.draft?.githubRepoId ?? nextContext.persistence?.confirmed?.githubRepoId ?? draft.repoId),
+    ) ?? selectedRepo;
+    const synced = createInitialTempGitConfig(nextContext, nextContext.persistence?.draft?.installationId ?? draft.installationId, syncRepo);
+    setBaseline(synced);
+    setDraft(synced);
+    onConfigUpdated?.();
+  };
 
   const handleInstallationChange = (instId: number) => {
     setLoadState({ kind: 'loading' });
     setBranchesData(null);
+    setActionFeedback(null);
     void projectsApi
       .getGitHubDirectory(projectId, { installationId: instId, page: 1, pageSize: 50 })
       .then(res => {
         setLoadState({ kind: 'ready', context: readyContext, directory: res.data });
         const nextRepo = res.data.items[0] ?? null;
-        setDraft(prev => prev ? {
-          ...prev,
-          installationId: instId,
-          repoId: nextRepo?.id ?? null,
-          primaryBranch: nextRepo?.defaultBranch || prev.primaryBranch,
-        } : prev);
+        setDraft(prev => prev
+          ? rebaseTempGitConfigPrimary(prev, nextRepo?.defaultBranch || prev.primaryBranch, {
+              installationId: instId,
+              repoId: nextRepo?.id ?? null,
+            })
+          : prev);
       });
   };
 
   const handleStrategySelect = (nextStrategy: GitStrategyCode) => {
     const contract = strategies.find(s => s.code === nextStrategy) ?? DEFAULT_GIT_STRATEGIES[nextStrategy];
     const nextPrimary = selectedRepo?.defaultBranch || contract.defaultPrimaryBranch || draft.primaryBranch;
+    setActionFeedback(null);
     setDraft(prev => prev ? {
       ...prev,
       strategy: nextStrategy,
@@ -267,6 +319,7 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
   };
 
   const handleAddProposedBranch = () => {
+    setActionFeedback(null);
     setDraft(prev => {
       if (!prev) return prev;
       const idx = prev.proposedBranches.length + 1;
@@ -278,7 +331,7 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
             id: `branch-custom-${Date.now()}-${idx}`,
             name: `feature/rama-${idx}`,
             purpose: 'FEATURE',
-            baseBranch: prev.primaryBranch || 'main',
+            baseBranch: prev.primaryBranch.trim() || 'main',
             protected: false,
             ecsPathPrefix: readyContext.methodology.scmDirectories[0] ?? '',
           },
@@ -289,26 +342,128 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
 
   const handleReset = () => {
     if (!baseline) return;
-    if (!dirty || confirmPendingEditExit('¿Descartar los cambios temporales de configuración Git y volver al borrador base?')) {
+    if (!dirty || confirmPendingEditExit('¿Descartar los cambios sin guardar y volver al último borrador?')) {
       setDraft(baseline);
+      setActionFeedback(null);
     }
   };
 
+  const handleSaveDraft = () => {
+    if (!selectedRepo || !draft.installationId || !validation.dimensions.operational.canSaveDraft) return;
+    setActionBusy('saving');
+    setActionFeedback(null);
+    void projectsApi
+      .saveGitHubConfigDraft(projectId, {
+        installationId: draft.installationId,
+        repoId: selectedRepo.id,
+        repoOwner: selectedRepo.ownerLogin,
+        repoName: selectedRepo.name,
+        strategy: draft.strategy,
+        primaryBranch: draft.primaryBranch.trim(),
+        proposedBranches: draft.proposedBranches.map(b => ({
+          name: b.name.trim(),
+          purpose: b.purpose,
+          baseBranch: b.baseBranch.trim() || draft.primaryBranch.trim(),
+          protected: b.protected,
+          ecsPathPrefix: b.ecsPathPrefix.trim(),
+        })),
+        snapshotId: readyContext.methodology.snapshotId,
+        deliverablesRevisionId: readyContext.deliverables?.revisionId ?? null,
+        baseVersion: confirmedRev?.version ?? 0,
+        expectedRevision: savedDraft?.id ?? null,
+      })
+      .then(res => {
+        applyContextSync(res.data.context);
+        setActionFeedback({ kind: 'ok', message: res.message });
+      })
+      .catch((err: unknown) => {
+        setActionFeedback({
+          kind: 'err',
+          message: err instanceof Error ? err.message : 'No fue posible guardar el borrador Git.',
+        });
+      })
+      .finally(() => setActionBusy(null));
+  };
+
+  const handleConfirmOperational = () => {
+    if (!savedDraft || dirty || !validation.dimensions.operational.canConfirmOperational) return;
+    setActionBusy('confirming');
+    setActionFeedback(null);
+    void projectsApi
+      .confirmGitHubConfig(projectId, {
+        draftRevision: savedDraft.id,
+        snapshotId: readyContext.methodology.snapshotId,
+        deliverablesRevisionId: readyContext.deliverables?.revisionId ?? null,
+      })
+      .then(res => {
+        applyContextSync(res.data.context);
+        setActionFeedback({ kind: 'ok', message: res.message });
+      })
+      .catch((err: unknown) => {
+        setActionFeedback({
+          kind: 'err',
+          message: err instanceof Error ? err.message : 'No fue posible confirmar la configuración Git.',
+        });
+      })
+      .finally(() => setActionBusy(null));
+  };
+
+  const handleRevalidate = () => {
+    if (!savedDraft && !confirmedRev) {
+      setReloadTick(t => t + 1);
+      return;
+    }
+    setActionBusy('revalidating');
+    setActionFeedback(null);
+    void projectsApi
+      .revalidateGitHubConfig(projectId)
+      .then(res => {
+        applyContextSync(res.data.context);
+        setActionFeedback({ kind: 'ok', message: res.message });
+      })
+      .catch((err: unknown) => {
+        setActionFeedback({
+          kind: 'err',
+          message: err instanceof Error ? err.message : 'Error al revalidar la configuración Git.',
+        });
+      })
+      .finally(() => setActionBusy(null));
+  };
+
+  const canConfirmNow = Boolean(
+    savedDraft &&
+      !dirty &&
+      validation.dimensions.operational.canConfirmOperational &&
+      actionBusy === null,
+  );
+
   return (
     <section aria-label="Configuración Git temporal" className="space-y-4">
-      {/* Cabecera temporal y guardas */}
+      {/* Cabecera de estado, persistencia y acciones */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-indigo-300 bg-white px-2.5 py-0.5 font-semibold text-indigo-900">
-              Configuración temporal en memoria
-            </span>
+            {confirmedRev && (
+              <span className="rounded-full border border-emerald-300 bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-950">
+                Confirmada v{confirmedRev.version}
+              </span>
+            )}
+            {savedDraft && (
+              <span className="rounded-full border border-sky-300 bg-sky-100 px-2.5 py-0.5 font-semibold text-sky-950">
+                Borrador guardado
+              </span>
+            )}
+            {!confirmedRev && !savedDraft && (
+              <span className="rounded-full border border-indigo-300 bg-white px-2.5 py-0.5 font-semibold text-indigo-900">
+                Sin borrador guardado
+              </span>
+            )}
             <span className={`rounded-full border px-2.5 py-0.5 font-semibold ${
               dirty
                 ? 'border-amber-300 bg-amber-100 text-amber-950'
                 : 'border-emerald-300 bg-emerald-100 text-emerald-950'
             }`}>
-              {dirty ? 'Cambios temporales sin guardar' : 'Sin cambios pendientes'}
+              {dirty ? 'Cambios sin guardar' : 'Sin cambios pendientes'}
             </span>
           </div>
           <p className="text-indigo-950">{readyContext.readOnlyNotice}</p>
@@ -317,23 +472,70 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => setReloadTick(t => t + 1)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 font-semibold text-indigo-900 hover:bg-indigo-100"
+            disabled={actionBusy !== null}
+            onClick={handleRevalidate}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 font-semibold text-indigo-900 hover:bg-indigo-100 disabled:opacity-40"
           >
-            <RefreshCw className="size-3.5" /> Revalidar contexto
+            <RefreshCw className="size-3.5" /> Revalidar configuración
           </button>
           <button
             type="button"
-            disabled={!dirty}
+            disabled={!dirty || actionBusy !== null}
             onClick={handleReset}
             className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-40"
           >
             <RotateCcw className="size-3.5" /> Descartar cambios
           </button>
+          {readyContext.canConfigure && (
+            <>
+              <button
+                type="button"
+                disabled={!validation.dimensions.operational.canSaveDraft || actionBusy !== null}
+                onClick={handleSaveDraft}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-600 px-3 py-1.5 font-semibold text-white hover:bg-sky-700 disabled:opacity-40"
+              >
+                <Save className="size-3.5" /> {actionBusy === 'saving' ? 'Guardando…' : 'Guardar borrador'}
+              </button>
+              <button
+                type="button"
+                disabled={!canConfirmNow}
+                onClick={handleConfirmOperational}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 font-semibold text-white hover:bg-emerald-800 disabled:opacity-40"
+              >
+                <Link2 className="size-3.5" /> {actionBusy === 'confirming' ? 'Confirmando…' : 'Confirmar y vincular'}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Sugerencia metodológica MIMCP */}
+      {actionFeedback && (
+        <div
+          role={actionFeedback.kind === 'err' ? 'alert' : 'status'}
+          className={`rounded-xl border px-4 py-2.5 text-xs font-medium ${
+            actionFeedback.kind === 'err'
+              ? 'border-rose-300 bg-rose-50 text-rose-900'
+              : 'border-emerald-300 bg-emerald-50 text-emerald-950'
+          }`}
+        >
+          {actionFeedback.message}
+        </div>
+      )}
+
+      {revalidation?.required && (
+        <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 space-y-1">
+          <p className="font-bold flex items-center gap-1.5">
+            <AlertTriangle className="size-4 shrink-0" /> Configuracion Git desactualizada o con bloqueo operativo ({revalidation.status})
+          </p>
+          <ul className="list-disc pl-5 space-y-0.5">
+            {revalidation.reasons.map(reason => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Referencia metodológica y de entregables */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm text-xs">
         <div>
           {readyContext.methodology.hasConfirmedSnapshot ? (
@@ -342,15 +544,17 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
                 Snapshot MIMCP vigente: {readyContext.methodology.templateCode} · Versión {readyContext.methodology.snapshotVersion}
               </p>
               <p className="text-gray-600 mt-0.5">
-                Estrategia Git recomendada por contrato: <strong className="font-mono text-indigo-800">{readyContext.methodology.suggestedStrategy}</strong>
-                {readyContext.methodology.autoTagPattern ? ` · Tag: ${readyContext.methodology.autoTagPattern}` : ''}
+                Estrategia recomendada: <strong className="font-mono text-indigo-800">{readyContext.methodology.suggestedStrategy}</strong>
+                {readyContext.deliverables?.hasConfirmedRevision
+                  ? ` · Entregables confirmados: v${readyContext.deliverables.version}`
+                  : ' · Sin revisión confirmada de entregables'}
               </p>
             </>
           ) : (
             <>
               <p className="font-bold text-gray-950">Sin metodología MIMCP confirmada</p>
               <p className="text-gray-600 mt-0.5">
-                Puedes configurar manualmente estrategia, rama principal y ramas propuestas mientras defines el Paso 3.
+                Puedes configurar y guardar borrador manualmente mientras defines el Paso 3.
               </p>
             </>
           )}
@@ -369,7 +573,6 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Columna izquierda: selección, estrategia, ramas */}
         <div className="lg:col-span-7 space-y-4">
-          {/* Selección de instalación y repositorio */}
           <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm space-y-3 text-xs">
             <h3 className="flex items-center gap-1.5 text-sm font-bold text-gray-950">
               <FolderGit2 className="size-4 text-indigo-700" /> Instalación y repositorio autorizado
@@ -406,11 +609,12 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
                     const nextId = Number(e.target.value);
                     const nextRepo = readyDirectory.items.find(i => i.id === nextId) ?? null;
                     setBranchesLoading(Boolean(nextRepo && canReadCatalog));
-                    setDraft(prev => prev ? {
-                      ...prev,
-                      repoId: Number.isFinite(nextId) && nextId > 0 ? nextId : null,
-                      primaryBranch: nextRepo?.defaultBranch || prev.primaryBranch,
-                    } : prev);
+                    setActionFeedback(null);
+                    setDraft(prev => prev
+                      ? rebaseTempGitConfigPrimary(prev, nextRepo?.defaultBranch || prev.primaryBranch, {
+                          repoId: Number.isFinite(nextId) && nextId > 0 ? nextId : null,
+                        })
+                      : prev);
                   }}
                   className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-gray-900"
                 >
@@ -428,7 +632,6 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
             </div>
           </div>
 
-          {/* Estrategia Git y rama principal */}
           <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm space-y-3 text-xs">
             <h3 className="flex items-center gap-1.5 text-sm font-bold text-gray-950">
               <GitBranch className="size-4 text-indigo-700" /> Estrategia Git y rama principal
@@ -455,7 +658,10 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
                 <input
                   type="text"
                   value={draft.primaryBranch}
-                  onChange={e => setDraft(prev => prev ? { ...prev, primaryBranch: e.target.value } : prev)}
+                  onChange={e => {
+                    const value = e.target.value;
+                    setDraft(prev => prev ? rebaseTempGitConfigPrimary(prev, value) : prev);
+                  }}
                   list="github-existing-branches"
                   placeholder="main o master"
                   className="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 font-mono text-xs text-gray-900"
@@ -472,7 +678,6 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
               {selectedStrategyContract.description}
             </p>
 
-            {/* Ramas existentes vs propuestas */}
             <div className="space-y-1.5 border-t border-gray-100 pt-2">
               <p className="font-semibold text-gray-900">
                 Ramas existentes en GitHub {branchesLoading ? '(consultando…)' : `(${existingBranches.length})`}
@@ -487,7 +692,7 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
                     <button
                       key={name}
                       type="button"
-                      onClick={() => setDraft(prev => prev ? { ...prev, primaryBranch: name } : prev)}
+                      onClick={() => setDraft(prev => prev ? rebaseTempGitConfigPrimary(prev, name) : prev)}
                       className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] ${
                         draft.primaryBranch.trim() === name
                           ? 'border-indigo-400 bg-indigo-100 font-bold text-indigo-950'
@@ -502,7 +707,6 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
             </div>
           </div>
 
-          {/* Ramas adicionales propuestas */}
           <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm space-y-3 text-xs">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-gray-950">Ramas adicionales propuestas</h3>
@@ -553,7 +757,7 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
                         </button>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                         <label className="font-medium text-gray-700">
                           <span className="mb-0.5 block text-[11px]">Nombre de rama</span>
                           <input
@@ -565,6 +769,21 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
                             } : prev)}
                             className="w-full rounded border border-gray-300 bg-white px-2 py-1 font-mono text-xs"
                           />
+                        </label>
+                        <label className="font-medium text-gray-700">
+                          <span className="mb-0.5 block text-[11px]">Rama base</span>
+                          <select
+                            value={branch.baseBranch}
+                            onChange={e => setDraft(prev => prev ? {
+                              ...prev,
+                              proposedBranches: prev.proposedBranches.map(b => b.id === branch.id ? { ...b, baseBranch: e.target.value } : b),
+                            } : prev)}
+                            className="w-full rounded border border-gray-300 bg-white px-2 py-1 font-mono text-xs"
+                          >
+                            {(baseOptions.includes(branch.baseBranch) ? baseOptions : [branch.baseBranch, ...baseOptions]).map(opt => (
+                              <option key={opt} value={opt}>{opt}</option>
+                            ))}
+                          </select>
                         </label>
                         <label className="font-medium text-gray-700">
                           <span className="mb-0.5 block text-[11px]">Propósito</span>
@@ -604,44 +823,94 @@ export function ProjectGitHubConfig({ projectId, wizard = false, onDirtyChange }
           </div>
         </div>
 
-        {/* Columna derecha: validaciones y vista previa de estructura Git */}
+        {/* Columna derecha: 3 dimensiones diferenciadas y vista previa de estructura Git */}
         <div className="lg:col-span-5 space-y-4">
           <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm space-y-3 text-xs" aria-label="Validaciones de configuración Git">
             <div className="flex items-center justify-between border-b border-gray-100 pb-2">
-              <h3 className="text-sm font-bold text-gray-950">Validaciones y guardas</h3>
-              <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                validation.valid ? 'bg-emerald-100 text-emerald-950' : 'bg-rose-100 text-rose-950'
-              }`}>
-                {validation.valid ? 'Estructura válida' : `${validation.errors.length} error(es)`}
-              </span>
+              <h3 className="text-sm font-bold text-gray-950">Validaciones y dimensiones</h3>
             </div>
 
-            {validation.errors.length > 0 && (
-              <ul className="space-y-1.5 rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-900">
-                {validation.errors.map(err => (
-                  <li key={err} className="flex items-start gap-1.5">
-                    <ShieldAlert className="size-3.5 shrink-0 mt-0.5" />
-                    <span>{err}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
+            {/* 1. Validez estructural */}
+            <div className="rounded-lg border border-gray-200 p-2.5 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-gray-900">1. Validez estructural</span>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  validation.dimensions.structural.valid ? 'bg-emerald-100 text-emerald-950' : 'bg-rose-100 text-rose-950'
+                }`}>
+                  {validation.dimensions.structural.valid ? 'Estructura válida' : `${validation.dimensions.structural.errors.length} error(es)`}
+                </span>
+              </div>
+              {validation.dimensions.structural.errors.map(err => (
+                <p key={err} className="flex items-start gap-1 text-rose-800">
+                  <ShieldAlert className="size-3.5 shrink-0 mt-0.5" /> {err}
+                </p>
+              ))}
+              {validation.dimensions.structural.warnings.map(warn => (
+                <p key={warn} className="flex items-start gap-1 text-amber-900">
+                  <AlertTriangle className="size-3.5 shrink-0 mt-0.5" /> {warn}
+                </p>
+              ))}
+            </div>
 
-            {validation.warnings.length > 0 ? (
-              <ul className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50/80 p-3 text-amber-950">
-                {validation.warnings.map(warn => (
-                  <li key={warn} className="flex items-start gap-1.5">
-                    <AlertTriangle className="size-3.5 shrink-0 mt-0.5" />
-                    <span>{warn}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-emerald-900">
-                <CheckCircle2 className="size-4 shrink-0" />
-                Sin advertencias de permisos, duplicidades o cambios metodológicos.
-              </p>
-            )}
+            {/* 2. Compatibilidad metodológica */}
+            <div className="rounded-lg border border-gray-200 p-2.5 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-gray-900">2. Compatibilidad metodológica</span>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  validation.dimensions.methodological.compatible
+                    ? 'bg-emerald-100 text-emerald-950'
+                    : 'bg-amber-100 text-amber-950'
+                }`}>
+                  {validation.dimensions.methodological.status === 'ALIGNED'
+                    ? 'Alineada a MIMCP'
+                    : validation.dimensions.methodological.status === 'CUSTOM_STRATEGY'
+                      ? 'Estrategia personalizada'
+                      : validation.dimensions.methodological.status === 'NO_METHODOLOGY'
+                        ? 'Sin metodología'
+                        : 'Referencias desactualizadas'}
+                </span>
+              </div>
+              {validation.dimensions.methodological.warnings.length > 0 ? (
+                validation.dimensions.methodological.warnings.map(warn => (
+                  <p key={warn} className="flex items-start gap-1 text-amber-900">
+                    <AlertTriangle className="size-3.5 shrink-0 mt-0.5" /> {warn}
+                  </p>
+                ))
+              ) : (
+                <p className="flex items-center gap-1 text-emerald-900">
+                  <CheckCircle2 className="size-3.5 shrink-0" /> Alineada con el snapshot y las referencias ECS vigentes.
+                </p>
+              )}
+            </div>
+
+            {/* 3. Disponibilidad operativa */}
+            <div className="rounded-lg border border-gray-200 p-2.5 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-gray-900">3. Disponibilidad operativa</span>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  validation.dimensions.operational.available
+                    ? 'bg-emerald-100 text-emerald-950'
+                    : 'bg-amber-100 text-amber-950'
+                }`}>
+                  {validation.dimensions.operational.available ? 'Lista para vinculación' : 'Solo borrador / bloqueada'}
+                </span>
+              </div>
+              {validation.dimensions.operational.blockingReasons.map(reason => (
+                <p key={reason} className="flex items-start gap-1 text-amber-950">
+                  <AlertTriangle className="size-3.5 shrink-0 mt-0.5" /> {reason}
+                </p>
+              ))}
+              {validation.dimensions.operational.warnings.map(warn => (
+                <p key={warn} className="flex items-start gap-1 text-gray-700">
+                  <AlertTriangle className="size-3.5 shrink-0 mt-0.5" /> {warn}
+                </p>
+              ))}
+              {validation.dimensions.operational.available && (
+                <p className="flex items-center gap-1 text-emerald-900">
+                  <CheckCircle2 className="size-3.5 shrink-0" /> Permiso push, contents:write y rama principal disponibles en GitHub.
+                </p>
+              )}
+            </div>
           </div>
 
           <div className="rounded-xl border border-gray-200 bg-slate-950 p-4 text-slate-100 shadow-sm space-y-3 text-xs" aria-label="Vista previa de estructura Git">

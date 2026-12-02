@@ -642,6 +642,21 @@ export class MockGitHubApiClient implements IGitHubApiClient {
     _installationId?: number
   ): Promise<{ name: string; sha: string }> {
     const repoDetails = await this.getRepository(owner, repo, _installationId);
+    const customBranches = this.mockBranchesByRepo.get(repoDetails.id);
+    if (customBranches !== undefined) {
+      if (customBranches.includes(branch)) {
+        return {
+          name: branch,
+          sha: 'e10adc3949ba59abbe56e057f20f883e12345678',
+        };
+      }
+      const error: any = new Error(
+        `[GitHubApiError 404] Rama '${branch}' no encontrada en el repositorio '${owner}/${repo}'.`
+      );
+      error.code = 'BRANCH_NOT_FOUND';
+      error.status = 404;
+      throw error;
+    }
     if (
       branch === repoDetails.default_branch ||
       ['main', 'develop', 'staging', 'master'].includes(branch)
@@ -675,7 +690,10 @@ export class MockGitHubApiClient implements IGitHubApiClient {
     perPage = 20,
   ): Promise<{ branches: GitHubBranchSummary[]; hasMore: boolean }> {
     const repoDetails = await this.getRepository(owner, repo, _installationId);
-    const names = Array.from(new Set([repoDetails.default_branch, 'develop', 'release/v1']));
+    const customBranches = this.mockBranchesByRepo.get(repoDetails.id);
+    const names = customBranches !== undefined
+      ? [...customBranches]
+      : Array.from(new Set([repoDetails.default_branch, 'develop', 'release/v1']));
     const allBranches: GitHubBranchSummary[] = names.map((name, idx) => ({
       name,
       commitSha: `${String(idx + 1).repeat(8)}49ba59abbe56e057f20f883e12345678`,
@@ -705,6 +723,12 @@ export class MockGitHubApiClient implements IGitHubApiClient {
   }
 
   private mockCommits: Map<string, GitHubCommitDetails> = new Map();
+  private mockBranchesByRepo: Map<number, string[]> = new Map();
+
+  setMockRepoBranches(repoId: number, branches: string[] | null): void {
+    if (branches === null) this.mockBranchesByRepo.delete(repoId);
+    else this.mockBranchesByRepo.set(repoId, [...branches]);
+  }
 
   addMockCommit(commit: GitHubCommitDetails): void {
     this.mockCommits.set(commit.sha, commit);

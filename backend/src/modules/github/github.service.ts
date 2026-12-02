@@ -39,6 +39,12 @@ import {
   READ_GITHUB_APP_PERMISSIONS,
   sanitizeGitHubDiagnosticText,
 } from './github-diagnostics.js';
+import {
+  GIT_STRATEGY_CONTRACTS,
+  type GitHubConfigContextEcsReference,
+  type GitHubConfigContextResponse,
+  resolveSuggestedGitStrategy,
+} from './github-config-context.js';
 
 @Injectable()
 export class GitHubService {
@@ -179,18 +185,24 @@ export class GitHubService {
     };
   }
 
+  private async canConfigureProject(
+    project: ProjectEntity,
+    callerUser: AuthenticatedUser,
+  ): Promise<boolean> {
+    try {
+      await this.assertAdminOrManager(project, callerUser);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async getDiagnostics(
     projectIdOrCode: string,
     callerUser: AuthenticatedUser,
   ): Promise<GitHubDiagnosticsResponse> {
     const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
-    let canConfigure = false;
-    try {
-      await this.assertAdminOrManager(project, callerUser);
-      canConfigure = true;
-    } catch {
-      canConfigure = false;
-    }
+    const canConfigure = await this.canConfigureProject(project, callerUser);
 
     const [integration, orgInstallations] = await Promise.all([
       this.githubRepo.findByProjectId(project.id),
@@ -922,6 +934,66 @@ export class GitHubService {
         sanitizeGitHubDiagnosticText(err?.message || 'Error al consultar último commit en GitHub.'),
       );
     }
+  }
+
+  async getConfigContext(
+    projectIdOrCode: string,
+    callerUser: AuthenticatedUser,
+  ): Promise<GitHubConfigContextResponse> {
+    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    const canConfigure = await this.canConfigureProject(project, callerUser);
+    const records = await this.githubRepo.findGitHubConfigContextRecords(project.id);
+    const methEntity = records.snapshot ? null : await this.planningRepo.findMethodologyByProjectId(project.id);
+
+    const templateCode = records.snapshot?.templateCode ?? methEntity?.methodology_type ?? null;
+    const explicitStrategy = records.snapshot?.branchingStrategy ??
+      (methEntity?.configuration_params?.branchingStrategy as string | undefined) ??
+      null;
+    const suggestedStrategy = resolveSuggestedGitStrategy(templateCode, explicitStrategy);
+
+    const seenEcs = new Set<string>();
+    const ecsReferences: GitHubConfigContextEcsReference[] = [];
+    for (const [source, list] of [
+      ['OFFICIAL', records.officialEcs],
+      ['CONFIRMED_DELIVERABLE', records.confirmedDeliverablesEcs],
+      ['SNAPSHOT', records.snapshot?.suggestedEcs ?? []],
+    ] as const) {
+      for (const item of list) {
+        if (!item.path || seenEcs.has(item.code)) continue;
+        seenEcs.add(item.code);
+        ecsReferences.push({
+          code: item.code,
+          name: item.name,
+          path: item.path,
+          source,
+        });
+      }
+    }
+
+    return {
+      project: {
+        id: project.id,
+        code: project.code,
+        name: project.name,
+        organizationId: project.organization_id ?? null,
+      },
+      canConfigure,
+      readOnlyNotice: 'Configuración temporal en memoria: no crea ramas, commits, webhooks ni vinculaciones persistentes.',
+      methodology: {
+        hasConfirmedSnapshot: Boolean(records.snapshot),
+        snapshotId: records.snapshot?.id ?? methEntity?.current_snapshot_id ?? null,
+        snapshotVersion: records.snapshot?.version ?? null,
+        templateId: records.snapshot?.templateId ?? null,
+        templateCode,
+        templateName: records.snapshot?.templateName ?? null,
+        suggestedStrategy,
+        requiresFormalCCB: Boolean(records.snapshot?.requiresFormalCCB),
+        autoTagPattern: records.snapshot?.autoTagPattern ?? null,
+        scmDirectories: records.snapshot?.scmDirectories ?? [],
+      },
+      ecsReferences,
+      strategies: Object.values(GIT_STRATEGY_CONTRACTS),
+    };
   }
 
   // ==========================================================================

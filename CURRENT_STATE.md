@@ -279,3 +279,12 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - [Capturas sintéticas](docs/evidence/mvp-h02/h02-c2.1) del modal en la ficha y del directorio con búsqueda, detalle, ramas y último commit en el asistente.
 
 **APTO PARA REVISIÓN VISUAL.** Detenido sin push, merge ni H02-C.2.2.
+
+## H02-C.2.2 — Configuración Git temporal (2026-12-02)
+
+- Base `39b6b87`. Implementado endpoint en solo lectura `GET /api/v1/projects/:id/github/config-context` (`github.controller.ts`, `github.service.ts`, `github.repository.ts`, `github-config-context.ts`) para exponer snapshot MIMCP vigente, contratos de estrategias (`GIT_FLOW`, `GITHUB_FLOW`, `TRUNK_BASED`, `SPEC_BRANCH`), referencias ECS oficiales y entregables confirmados, con RBAC (`PU-08` bloqueado), aislamiento `DA-06` y `0` escrituras en BD.
+- Interfaz temporal en memoria `ProjectGitHubConfig.tsx` (`githubConfig.ts`, `ProjectGitHubDiagnostics.tsx`) en el asistente (`?paso=github&vista=config`) y modal `"Configuración Git temporal"` desde la ficha: selección de instalación y repositorio autorizado, estrategia sugerida MIMCP personalizable (y soporte sin metodología confirmada), rama principal y ramas propuestas diferenciadas de las existentes en GitHub, validaciones (sintaxis Git, duplicidades, `push=false`, repositorio vacío, rutas ECS y cambio de versión/estrategia MIMCP), árbol de vista previa y confirmación de descarte (`PendingEditContext`, `useBlocker`, `beforeunload`, cambio de pestaña o cierre de modal).
+- Manteniendo GitHub real y `traceflow_mvp_dev` sin escrituras ni vinculaciones persistentes. Validación aprobada: `backend` lint/build, `prototype` lint/build/test, `Validar -Perfil C22` (`3/3` `github-config.spec.ts`, `3/3` `githubConfig.spec.mjs`, `8/8` `navigation.spec.mjs`) y `Certificar -Perfil C22 -Autorizado` (`2/2` en `traceflow_cert` y Chromium, `85` omitidas por `--c22-only`).
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-c2.2) en asistente (`01`), modal con validación `push=false` (`02`) y proyecto sin metodología (`03`).
+
+**APTO PARA REVISIÓN VISUAL.** Detenido sin push, merge ni H02-C.2.3.

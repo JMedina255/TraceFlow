@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)]
     [ValidateSet('Estado','Iniciar','Detener','Validar','Certificar','Respaldo','Resumen','Seguridad')]
     [string]$Accion,
-    [ValidateSet('Salud','Destino','Rapido','Pruebas','Http','Mimcp','H03','B23','B31','B32','B33','B41','B42','B43','B51','B52','B53','C1','C21','Integral')]
+    [ValidateSet('Salud','Destino','Rapido','Pruebas','Http','Mimcp','H03','B23','B31','B32','B33','B41','B42','B43','B51','B52','B53','C1','C21','C22','Integral')]
     [string]$Perfil,
     [string]$Archivo,
     [ValidatePattern('^[a-fA-F0-9]{64}$')]
@@ -320,6 +320,10 @@ function Invoke-Validation {
                 Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/features/projects/githubDirectory.spec.mjs') $environment
                 Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/features/projects/githubDiagnostics.spec.mjs') $environment
                 Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/services/navigation.spec.mjs') $environment
+            } elseif ($Perfil -eq 'C22') {
+                Invoke-Tool 'node.exe' $backend @('node_modules/vitest/vitest.mjs','run','test/github-config.spec.ts') $environment
+                Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/features/projects/githubConfig.spec.mjs') $environment
+                Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/services/navigation.spec.mjs') $environment
             } else {
                 Invoke-Tool 'node.exe' $backend @('node_modules/vitest/vitest.mjs','run','test/cert-runner-safeguards.spec.ts') $environment
             }
@@ -328,7 +332,7 @@ function Invoke-Validation {
 }
 
 try {
-    $profiles = @{ Validar = @('Salud','Destino','Rapido','Pruebas','B32','B33','B42','B43','B51','B52','B53','C1','C21'); Certificar = @('Http','Mimcp','H03','B23','B31','B32','B33','B41','B42','B43','B51','B52','B53','C1','C21','Integral') }
+    $profiles = @{ Validar = @('Salud','Destino','Rapido','Pruebas','B32','B33','B42','B43','B51','B52','B53','C1','C21','C22'); Certificar = @('Http','Mimcp','H03','B23','B31','B32','B33','B41','B42','B43','B51','B52','B53','C1','C21','C22','Integral') }
     if ((!$profiles.ContainsKey($Accion) -and $Perfil) -or
         ($profiles.ContainsKey($Accion) -and $Perfil -notin $profiles[$Accion])) {
         throw 'Indique un perfil permitido para la acción. Consulte scripts/ops/README.md.'
@@ -341,7 +345,7 @@ try {
     $sensitive = $Accion -in 'Iniciar','Detener','Certificar' -or ($Accion -eq 'Respaldo' -and !$Archivo)
     $runnerArgs = @('--import','tsx','test/scripts/run-real-postgres.ts')
     if ($Accion -eq 'Certificar') {
-        $certModes = @{ Http = '--http-only'; Mimcp = '--mimcp'; H03 = '--h03-only'; B23 = '--b23-only'; B31 = '--b31-only'; B32 = '--b32-only'; B33 = '--b33-only'; B41 = '--b41-only'; B42 = '--b42-only'; B43 = '--b43-only'; B51 = '--b51-only'; B52 = '--b52-only'; B53 = '--b53-only'; C1 = '--c1-only'; C21 = '--c21-only'; Integral = '' }
+        $certModes = @{ Http = '--http-only'; Mimcp = '--mimcp'; H03 = '--h03-only'; B23 = '--b23-only'; B31 = '--b31-only'; B32 = '--b32-only'; B33 = '--b33-only'; B41 = '--b41-only'; B42 = '--b42-only'; B43 = '--b43-only'; B51 = '--b51-only'; B52 = '--b52-only'; B53 = '--b53-only'; C1 = '--c1-only'; C21 = '--c21-only'; C22 = '--c22-only'; Integral = '' }
         if ($certModes[$Perfil]) { $runnerArgs += $certModes[$Perfil] }
     }
     if (($Plan -or $Autorizado) -and !$sensitive) {

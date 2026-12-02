@@ -1722,4 +1722,132 @@ export class GitHubRepository {
   resetMockConfigItems(): void {
     this.mockConfigItems = [];
   }
+
+  async findGitHubConfigContextRecords(projectId: string): Promise<{
+    snapshot: {
+      id: string;
+      version: number;
+      templateId: string;
+      templateCode: string;
+      templateName: string;
+      branchingStrategy: string | null;
+      requiresFormalCCB: boolean;
+      autoTagPattern: string | null;
+      scmDirectories: string[];
+      suggestedEcs: Array<{ code: string; name: string; path: string }>;
+    } | null;
+    officialEcs: Array<{ code: string; name: string; path: string }>;
+    confirmedDeliverablesEcs: Array<{ code: string; name: string; path: string }>;
+  }> {
+    if (this.db.getDatabaseMode() !== 'postgres') {
+      return {
+        snapshot: null,
+        officialEcs: this.mockConfigItems
+          .filter((ci) => ci.project_id === projectId)
+          .map((ci) => ({
+            code: String(ci.code || ''),
+            name: String(ci.name || ''),
+            path: String(ci.file_path || ''),
+          })),
+        confirmedDeliverablesEcs: [],
+      };
+    }
+
+    const snapRes = await this.db.query<{
+      id: string;
+      snapshot_version: number;
+      template_id: string;
+      template_code: string;
+      template_name: string;
+      parameters: any;
+      scm_governance_snapshot: any;
+      suggested_ecs_snapshot: any;
+      default_parameters: any;
+    }>(
+      `SELECT s.id, s.snapshot_version, s.template_id, t.code AS template_code, t.name AS template_name,
+              s.parameters, s.scm_governance_snapshot, s.suggested_ecs_snapshot, t.default_parameters
+       FROM traceflow.project_methodology_snapshot s
+       JOIN traceflow.methodology_template t ON t.id = s.template_id
+       WHERE s.project_id = $1 AND s.is_current = TRUE
+       ORDER BY s.snapshot_version DESC
+       LIMIT 1;`,
+      [projectId],
+    );
+
+    const ecsRes = await this.db.query<{ code: string; name: string; file_path: string }>(
+      `SELECT code, name, file_path
+       FROM traceflow.config_item
+       WHERE project_id = $1
+       ORDER BY code ASC;`,
+      [projectId],
+    );
+
+    const delivTableCheck = await this.db.query<{ available: boolean }>(
+      `SELECT to_regclass('traceflow.project_deliverables_revision') IS NOT NULL AS available;`,
+    );
+    const delivRes = delivTableCheck.rows[0]?.available
+      ? await this.db.query<{ config: any }>(
+          `SELECT config
+           FROM traceflow.project_deliverables_revision
+           WHERE project_id = $1 AND version IS NOT NULL
+           ORDER BY version DESC
+           LIMIT 1;`,
+          [projectId],
+        )
+      : { rows: [] as Array<{ config: any }> };
+
+    const row = snapRes.rows[0];
+    const scmGov = row?.scm_governance_snapshot ?? null;
+    const defParams = row?.default_parameters ?? null;
+    const snapshot = row
+      ? {
+          id: row.id,
+          version: Number(row.snapshot_version || 1),
+          templateId: row.template_id,
+          templateCode: row.template_code,
+          templateName: row.template_name,
+          branchingStrategy:
+            (scmGov?.branchingStrategy as string | undefined) ??
+            (row.parameters?.branchingStrategy as string | undefined) ??
+            (defParams?.defaultBranchingStrategy as string | undefined) ??
+            null,
+          requiresFormalCCB: Boolean(scmGov?.requiresFormalCCB ?? row.parameters?.requiresFormalCCB),
+          autoTagPattern:
+            (scmGov?.autoTagPattern as string | undefined) ??
+            (defParams?.autoTagPattern as string | undefined) ??
+            null,
+          scmDirectories: Array.isArray(scmGov?.suggestedDirectoryStructure)
+            ? scmGov.suggestedDirectoryStructure.map((d: unknown) => String(d))
+            : [],
+          suggestedEcs: Array.isArray(row.suggested_ecs_snapshot)
+            ? row.suggested_ecs_snapshot.map((e: any) => ({
+                code: String(e.ecsCode || e.code || ''),
+                name: String(e.name || ''),
+                path: String(e.defaultPath || e.path || ''),
+              }))
+            : [],
+        }
+      : null;
+
+    const confirmedItems = Array.isArray(delivRes.rows[0]?.config?.items)
+      ? delivRes.rows[0].config.items
+      : [];
+    const confirmedDeliverablesEcs = confirmedItems
+      .filter((item: any) => item?.ecsCode && (item?.ecsPath || item?.suggestedPath))
+      .map((item: any) => ({
+        code: String(item.ecsCode),
+        name: String(item.ecsName || item.name || item.ecsCode),
+        path: String(item.ecsPath || item.suggestedPath),
+      }));
+
+    return {
+      snapshot,
+      officialEcs: ecsRes.rows.map((ci) => ({
+        code: ci.code,
+        name: ci.name,
+        path: ci.file_path,
+      })),
+      confirmedDeliverablesEcs,
+    };
+  }
 }

@@ -1137,6 +1137,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-c2.1), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil C21` y `-Accion Certificar -Perfil C21 -Plan` (con `-Autorizado` en `traceflow_cert`).
 - **APTO PARA REVISIÓN VISUAL.** Detenido sin push, merge ni H02-C.2.2.
 
+## 49. H02-C.2.2 — Configuración Git temporal (2026-12-02)
+
+- Reutilizados los servicios C21 (`github.controller.ts`, `github.service.ts`, `github.repository.ts`) y añadido `GET /api/v1/projects/:id/github/config-context` junto con `github-config-context.ts` para servir estrategia MIMCP vigente, contratos (`GIT_FLOW`, `GITHUB_FLOW`, `TRUNK_BASED`, `SPEC_BRANCH`), rutas ECS oficiales y entregables confirmados con RBAC (`PU-08` denegado), aislamiento `DA-06` y `0` mutaciones.
+- Implementada configuración temporal en memoria en `ProjectGitHubConfig.tsx` (`githubConfig.ts`, `githubConfig.spec.mjs`) y `ProjectGitHubDiagnostics.tsx` (`?paso=github&vista=config` y modal `"Configuración Git temporal"` en ficha): selección de instalación/repositorio, personalización de estrategia, rama principal y ramas propuestas vs. existentes, validaciones en vivo (nombre Git, duplicados, `push=false`, repositorio sin ramas, rutas ECS y cambio metodológico), vista previa estructural y protección contra descarte sin confirmar.
+- GitHub real y `traceflow_mvp_dev` permanecen en solo lectura sin creación de ramas, archivos, commits, webhooks ni vinculaciones persistentes. Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-c2.2), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil C22` y `-Accion Certificar -Perfil C22 -Plan` (con `-Autorizado` en `traceflow_cert`).
+- **APTO PARA REVISIÓN VISUAL.** Detenido sin push, merge ni H02-C.2.3.
+
 
 
 

@@ -19,6 +19,7 @@ import type {
 } from '../../types/deliverablesDirectory';
 import type {
   GitHubBranchesData,
+  GitHubConfigContextData,
   GitHubDiagnosticsData,
   GitHubDirectoryData,
   GitHubLastCommitData,
@@ -373,6 +374,9 @@ export const projectsApi = {
       { signal },
     );
   },
+
+  getGitHubConfigContext: (id: string, signal?: AbortSignal) =>
+    request<{ data: GitHubConfigContextData }>(`/projects/${encodeURIComponent(id)}/github/config-context`, { signal }),
 };
 
 export const methodologiesApi = {

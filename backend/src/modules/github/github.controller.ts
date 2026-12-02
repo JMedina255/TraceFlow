@@ -132,6 +132,18 @@ export class GitHubController {
     };
   }
 
+  @Get('config-context')
+  async getConfigContext(
+    @Param('id') projectId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const data = await this.githubService.getConfigContext(projectId, user);
+    return {
+      message: 'Contexto de configuración Git temporal recuperado en solo lectura',
+      data,
+    };
+  }
+
   @Get('available-repos')
   async getAvailableRepos(
     @Param('id') projectId: string,

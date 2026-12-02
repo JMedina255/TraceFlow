@@ -17,9 +17,11 @@ import {
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AdminModal } from '../../components/common/AdminModal';
+import { confirmPendingEditExit } from '../../components/layout/PendingEditContext';
 import { projectsApi, TraceFlowApiError } from '../../services/api/apiClient';
 import { GITHUB_STATE_META } from '../../types/github';
 import type { GitHubDiagnosticsData } from '../../types/github';
+import { ProjectGitHubConfig } from './ProjectGitHubConfig';
 import { ProjectGitHubDirectory } from './ProjectGitHubDirectory';
 import {
   getGitHubCardHeadline,
@@ -56,7 +58,20 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
   const [refreshing, setRefreshing] = useState(false);
   const [showGuide, setShowGuide] = useState(wizard);
   const [directoryModalOpen, setDirectoryModalOpen] = useState(false);
-  const activeTab = searchParams.get('vista') === 'directorio' ? 'directorio' : 'diagnostico';
+  const [configModalOpen, setConfigModalOpen] = useState(false);
+  const [configDirty, setConfigDirty] = useState(false);
+  const vistaParam = searchParams.get('vista');
+  const activeTab = vistaParam === 'directorio' ? 'directorio' : vistaParam === 'config' ? 'config' : 'diagnostico';
+
+  const switchWizardTab = (next: 'diagnostico' | 'directorio' | 'config') => {
+    if (next === activeTab) return;
+    if (activeTab === 'config' && configDirty && !confirmPendingEditExit('Hay cambios en la configuración Git temporal en memoria. ¿Cambiar de pestaña y descartarlos?')) {
+      return;
+    }
+    setConfigDirty(false);
+    if (next === 'diagnostico') setSearchParams({ paso: 'github' });
+    else setSearchParams({ paso: 'github', vista: next });
+  };
 
   const loadDiagnostics = useCallback(async (signal?: AbortSignal, silent = false) => {
     if (!projectId) return;
@@ -215,6 +230,13 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
             >
               Directorio de repositorios
             </button>
+            <button
+              type="button"
+              onClick={() => setConfigModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-semibold text-gray-800 hover:bg-gray-50"
+            >
+              Configurar Git (temporal)
+            </button>
             <Link
               to={`/projects/${encodeURIComponent(data.project.code || projectId)}/setup?paso=github`}
               className="inline-flex items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
@@ -232,6 +254,21 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
           maxWidthClass="max-w-5xl"
         >
           <ProjectGitHubDirectory projectId={data.project.code || projectId} />
+        </AdminModal>
+
+        <AdminModal
+          open={configModalOpen}
+          onClose={() => {
+            if (!configDirty || confirmPendingEditExit('Hay cambios en la configuración Git temporal en memoria. ¿Salir y descartarlos?')) {
+              setConfigDirty(false);
+              setConfigModalOpen(false);
+            }
+          }}
+          title="Configuración Git temporal"
+          subtitle={`${data.project.code} · Estrategia MIMCP, ramas propuestas y vista previa en memoria`}
+          maxWidthClass="max-w-6xl"
+        >
+          <ProjectGitHubConfig projectId={data.project.code || projectId} onDirtyChange={setConfigDirty} />
         </AdminModal>
       </div>
     );
@@ -309,7 +346,7 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
           type="button"
           role="tab"
           aria-selected={activeTab === 'diagnostico'}
-          onClick={() => setSearchParams({ paso: 'github' })}
+          onClick={() => switchWizardTab('diagnostico')}
           className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
             activeTab === 'diagnostico'
               ? 'bg-indigo-600 text-white'
@@ -322,7 +359,7 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
           type="button"
           role="tab"
           aria-selected={activeTab === 'directorio'}
-          onClick={() => setSearchParams({ paso: 'github', vista: 'directorio' })}
+          onClick={() => switchWizardTab('directorio')}
           className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
             activeTab === 'directorio'
               ? 'bg-indigo-600 text-white'
@@ -331,10 +368,25 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
         >
           Directorio de repositorios
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'config'}
+          onClick={() => switchWizardTab('config')}
+          className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
+            activeTab === 'config'
+              ? 'bg-indigo-600 text-white'
+              : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+          }`}
+        >
+          Configuración Git
+        </button>
       </div>
 
       {activeTab === 'directorio' ? (
         <ProjectGitHubDirectory projectId={project?.code ?? projectId} />
+      ) : activeTab === 'config' ? (
+        <ProjectGitHubConfig projectId={project?.code ?? projectId} wizard onDirtyChange={setConfigDirty} />
       ) : (
         <>
           {state.kind === 'loading' && (

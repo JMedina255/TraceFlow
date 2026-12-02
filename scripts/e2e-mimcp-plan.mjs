@@ -43,16 +43,17 @@ async function run() {
   const deliverablesConfirm = projectCode === 'PRJ-B53-DEVSECOPS';
   const githubDiagnostics = projectCode === 'PRJ-C1-GITHUB';
   const githubDirectory = projectCode === 'PRJ-C21-DIR';
+  const githubConfig = projectCode === 'PRJ-C22-DEVSECOPS';
   const planning = projectCode === 'PRJ-B33-INTERFAZ';
   const editing = projectCode === 'PRJ-B32-EDITOR';
-  const schedule = !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !deliverablesEditor && !deliverablesConfirm && !githubDiagnostics && !githubDirectory && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
+  const schedule = !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !deliverablesEditor && !deliverablesConfirm && !githubDiagnostics && !githubDirectory && !githubConfig && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
   const target = new URL(origin);
   assert.ok(target.protocol === 'http:' && target.hostname === '127.0.0.1' && target.port && target.origin === origin);
   assert.ok(schedule
     ? projectCodes.length === 5 && projectCodes.every(code => /^PRJ-B31-(CASCADA|SCRUM|SCRUMBAN|DEVSECOPS|SDD)$/.test(code))
-    : (teamRoles || teamConfirm || deliverablesDir || deliverablesEditor || deliverablesConfirm) ? projectCodes.length === 2 : projectCodes.length === 1);
+    : (teamRoles || teamConfirm || deliverablesDir || deliverablesEditor || deliverablesConfirm || githubConfig) ? projectCodes.length === 2 : projectCodes.length === 1);
   evidence = path.join(root, 'docs/evidence/mvp-h02',
-    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : teamConfirm ? 'h02-b4.3' : deliverablesDir ? 'h02-b5.1' : deliverablesEditor ? 'h02-b5.2' : deliverablesConfirm ? 'h02-b5.3' : githubDiagnostics ? 'h02-c1' : githubDirectory ? 'h02-c2.1' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
+    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : teamConfirm ? 'h02-b4.3' : deliverablesDir ? 'h02-b5.1' : deliverablesEditor ? 'h02-b5.2' : deliverablesConfirm ? 'h02-b5.3' : githubDiagnostics ? 'h02-c1' : githubDirectory ? 'h02-c2.1' : githubConfig ? 'h02-c2.2' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
   Object.assign(process.env, { VITE_SERVICE_MODE: 'api', VITE_API_BASE_URL: '/api/v1' });
   const { createServer } = await import('../prototype/node_modules/vite/dist/node/index.js');
   vite = await createServer({
@@ -103,6 +104,10 @@ async function run() {
   }
   if (githubDirectory) {
     await checkGitHubDirectory(page, frontend, projectCode);
+    return;
+  }
+  if (githubConfig) {
+    await checkGitHubConfig(page, frontend, projectCode, secondaryCode);
     return;
   }
   if (planning) {
@@ -997,6 +1002,58 @@ async function checkGitHubDirectory(page, frontend, code) {
 
   assert.deepEqual(writes, []);
   console.log('Chromium: H02-C.2.1 directorio, indicadores, filtros, paginación, ramas y último commit verificados sin escrituras.');
+}
+
+async function checkGitHubConfig(page, frontend, code, noMetCode) {
+  const writes = [];
+  page.on('request', req => {
+    const pathname = new URL(req.url()).pathname;
+    if (pathname.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method())) {
+      writes.push(`${req.method()} ${pathname}`);
+    }
+  });
+
+  stage = 'github: configuración temporal en asistente con estrategia MIMCP';
+  await page.goto(frontend + '/projects/' + code + '/setup?paso=github&vista=config');
+  const cfg = page.getByRole('region', { name: 'Configuración Git temporal' });
+  await cfg.waitFor();
+  await cfg.getByText('Snapshot MIMCP vigente: DEVSECOPS · Versión 1', { exact: true }).waitFor();
+  await cfg.getByText('TRUNK_BASED', { exact: false }).first().waitFor();
+  await cfg.getByLabel('Estrategia Git (personalizable)').selectOption('GIT_FLOW');
+  await cfg.getByText('Cambios temporales sin guardar', { exact: true }).waitFor();
+  await cfg.getByText('Propuesta temporal', { exact: true }).first().waitFor();
+  await cfg.getByText('Ya existe en GitHub', { exact: true }).first().waitFor();
+  await capture(page, '01-configuracion-git-asistente.png', code);
+
+  stage = 'github: validaciones de nombre/duplicidad y aviso al descartar en ficha';
+  await cfg.getByRole('button', { name: 'Añadir rama propuesta' }).click();
+  const branchInputs = cfg.getByLabel('Nombre de rama');
+  await branchInputs.last().fill('main');
+  await cfg.getByText(/duplica la rama principal/).first().waitFor();
+  await answerPrompt(page, () => page.getByRole('tab', { name: 'Directorio de repositorios' }).click(), false, /configuración Git temporal/);
+  await cfg.waitFor();
+  await answerPrompt(page, () => page.getByRole('tab', { name: 'Diagnóstico y guía' }).click(), true, /configuración Git temporal/);
+
+  await page.goto(frontend + '/projects/' + code);
+  const card = page.getByTestId('github-diagnostics-card');
+  await card.getByRole('button', { name: 'Configurar Git (temporal)' }).click();
+  const modal = page.getByRole('dialog', { name: 'Configuración Git temporal' });
+  await modal.waitFor();
+  await modal.getByLabel('Repositorio autorizado').selectOption('1479802079');
+  await modal.getByText(/solo lectura \(push=false\)/).waitFor();
+  await capture(page, '02-configuracion-git-validacion-y-modal.png', code);
+  await answerPrompt(page, () => modal.getByRole('button', { name: 'Cerrar ventana' }).click(), true, /configuración Git temporal/);
+  await modal.waitFor({ state: 'hidden' });
+
+  stage = 'github: configuración temporal sin metodología confirmada';
+  await page.goto(frontend + '/projects/' + noMetCode + '/setup?paso=github&vista=config');
+  const noMetCfg = page.getByRole('region', { name: 'Configuración Git temporal' });
+  await noMetCfg.waitFor();
+  await noMetCfg.getByText('Sin metodología MIMCP confirmada', { exact: true }).waitFor();
+  await capture(page, '03-configuracion-git-sin-metodologia.png', noMetCode);
+
+  assert.deepEqual(writes, []);
+  console.log('Chromium: H02-C.2.2 estrategia MIMCP, personalización, ramas, validaciones, preview y aviso de descarte verificados sin escrituras.');
 }
 
 try {

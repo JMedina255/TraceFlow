@@ -201,3 +201,50 @@ export interface GitHubLastCommitData {
   committedAt: string;
   filesCount: number;
 }
+
+export type GitStrategyCode = 'GIT_FLOW' | 'GITHUB_FLOW' | 'TRUNK_BASED' | 'SPEC_BRANCH';
+
+export interface GitStrategyContract {
+  code: GitStrategyCode;
+  label: string;
+  description: string;
+  defaultPrimaryBranch: string;
+  suggestedAdditionalBranches: Array<{
+    name: string;
+    purpose: 'INTEGRATION' | 'RELEASE' | 'HOTFIX' | 'FEATURE' | 'SPEC' | 'IMPLEMENTATION' | 'AUDIT';
+    protected: boolean;
+  }>;
+  shortLivedRecommended: boolean;
+}
+
+export interface GitHubConfigContextEcsReference {
+  code: string;
+  name: string;
+  path: string;
+  source: 'OFFICIAL' | 'CONFIRMED_DELIVERABLE' | 'SNAPSHOT';
+}
+
+export interface GitHubConfigContextData {
+  project: {
+    id: string;
+    code: string;
+    name: string;
+    organizationId: string | null;
+  };
+  canConfigure: boolean;
+  readOnlyNotice: string;
+  methodology: {
+    hasConfirmedSnapshot: boolean;
+    snapshotId: string | null;
+    snapshotVersion: number | null;
+    templateId: string | null;
+    templateCode: string | null;
+    templateName: string | null;
+    suggestedStrategy: GitStrategyCode | null;
+    requiresFormalCCB: boolean;
+    autoTagPattern: string | null;
+    scmDirectories: string[];
+  };
+  ecsReferences: GitHubConfigContextEcsReference[];
+  strategies: GitStrategyContract[];
+}

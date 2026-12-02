@@ -2745,5 +2745,133 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
         expect(await state(projectId)).toEqual(beforeState);
       }, 90_000);
     });
+
+    describe('H02-C.2.2: configuración Git temporal', () => {
+      const devsecopsCode = 'PRJ-C22-DEVSECOPS';
+      const noMetCode = 'PRJ-C22-SIN-MET';
+      const pu08User = { id: randomUUID(), code: 'USR-C22-ADM', name: 'Admin C22', email: 'usr-c22-adm@exodo.pe' };
+      const readerUser = { id: randomUUID(), code: 'USR-C22-ARQ', name: 'Elena C22', email: 'usr-c22-arq@exodo.pe' };
+      const unassignedUser = { id: randomUUID(), code: 'USR-C22-DEV', name: 'No Asignado C22', email: 'usr-c22-dev@exodo.pe' };
+
+      let devsecopsId = '';
+      let noMetId = '';
+      let pu08Cookie = '';
+      let readerCookie = '';
+      let unassignedCookie = '';
+
+      const cfgCtx = (target: string, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(projectPath(target) + '/github/config-context').set('Cookie', cookie);
+
+      beforeAll(async () => {
+        for (const [u, roleId] of [[pu08User, 8], [readerUser, 3], [unassignedUser, 6]] as const) {
+          await adminPool.query(`INSERT INTO traceflow.app_user (id,code,username,email,full_name,password_hash,position,status)
+            SELECT $1,$2::text,lower($2::text),$3,$4,password_hash,'Área técnica','ACTIVE'
+            FROM traceflow.app_user WHERE id=$5`, [u.id, u.code, u.email, u.name, userPu09Authorized.id]);
+          await adminPool.query("INSERT INTO traceflow.user_role_assignment (user_id,role_id,status) VALUES ($1,$2,'ACTIVE')", [u.id, roleId]);
+          await adminPool.query("INSERT INTO traceflow.organization_member (organization_id,user_id,status) VALUES ($1,$2,'ACTIVE')", [orgExodoId, u.id]);
+        }
+        const login = async (email: string, roleId: string) => {
+          const res = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email, password: testPassword, requestedRoleId: roleId });
+          expect(res.status).toBe(200);
+          return res.headers['set-cookie']?.[0] || '';
+        };
+        pu08Cookie = await login(pu08User.email, 'PU-08');
+        readerCookie = await login(readerUser.email, 'PU-03');
+        unassignedCookie = await login(unassignedUser.email, 'PU-06');
+
+        devsecopsId = await project(devsecopsCode);
+        noMetId = await project(noMetCode);
+        await adminPool.query(
+          'INSERT INTO traceflow.user_project_assignment (user_id, project_id, assigned_by) VALUES ($1, $2, $3)',
+          [readerUser.id, devsecopsId, userPu09Authorized.id],
+        );
+
+        const tpl = new MethodologyCatalogService().getTemplateByCode('DEVSECOPS')!;
+        const input = { templateId: tpl.id, startDate: '2027-01-04', totalDurationDays: 90 };
+        const gen = await preview(devsecopsId, input);
+        expect(gen.status).toBe(201);
+        expect((await confirm(devsecopsId, input, gen.body.data.metadata.deterministicHash, null)).status).toBe(200);
+
+        await adminPool.query(
+          `UPDATE traceflow.organization_github_installation
+           SET status = 'ACTIVE', target_id = 501, account_login = 'exodo-org'
+           WHERE organization_id = $1 AND installation_id = 12345678`,
+          [orgExodoId],
+        );
+
+        const mockClient = app.get<any>('IGitHubApiClient');
+        if (typeof mockClient?.addMockRepository === 'function') {
+          mockClient.addMockRepository({
+            id: 1479802079,
+            name: 'TraceFlow_SCM_Sandbox',
+            full_name: 'JMedina255/TraceFlow_SCM_Sandbox',
+            owner: { login: 'JMedina255', id: 127976668, type: 'User' },
+            private: false,
+            default_branch: 'master',
+            visibility: 'public',
+            permissions: { pull: true, push: false, admin: false },
+            html_url: 'https://github.com/JMedina255/TraceFlow_SCM_Sandbox',
+            description: 'Sandbox de solo lectura',
+          });
+        }
+      });
+
+      afterAll(async () => {
+        const mockClient = app.get<any>('IGitHubApiClient');
+        if (Array.isArray(mockClient?.mockRepositories)) {
+          mockClient.mockRepositories = mockClient.mockRepositories.filter((r: { id: number }) => r.id !== 1479802079);
+        }
+        await adminPool.query(
+          `UPDATE traceflow.organization_github_installation
+           SET status = 'SUSPENDED'
+           WHERE organization_id = $1 AND installation_id = 12345678`,
+          [orgExodoId],
+        );
+      });
+
+      it('expone contexto MIMCP/ECS en solo lectura con RBAC y DA-06 y 0 escrituras', async () => {
+        const beforeState = await state(devsecopsId);
+        const beforeAudits = await adminPool.query<{ n: number }>('SELECT count(*)::int AS n FROM traceflow.audit_log WHERE project_id=$1', [devsecopsId]);
+
+        expect((await request(app.getHttpServer()).get(projectPath(devsecopsId) + '/github/config-context')).status).toBe(401);
+        expect((await cfgCtx(devsecopsId, pu08Cookie)).status).toBe(403);
+        expect((await cfgCtx(devsecopsId, pu09ForeignCookie)).status).toBe(403);
+        expect((await cfgCtx(devsecopsId, unassignedCookie)).status).toBe(403);
+
+        const readerRes = await cfgCtx(devsecopsId, readerCookie);
+        expect(readerRes.status).toBe(200);
+        expect(readerRes.body.data).toMatchObject({
+          canConfigure: false,
+          methodology: {
+            hasConfirmedSnapshot: true,
+            templateCode: 'DEVSECOPS',
+            suggestedStrategy: 'TRUNK_BASED',
+          },
+        });
+        expect(readerRes.body.data.ecsReferences.length).toBeGreaterThan(0);
+
+        const noMetRes = await cfgCtx(noMetId, pu09AuthCookie);
+        expect(noMetRes.status).toBe(200);
+        expect(noMetRes.body.data).toMatchObject({
+          canConfigure: true,
+          methodology: {
+            hasConfirmedSnapshot: false,
+            suggestedStrategy: null,
+          },
+        });
+
+        const afterAudits = await adminPool.query<{ n: number }>('SELECT count(*)::int AS n FROM traceflow.audit_log WHERE project_id=$1', [devsecopsId]);
+        expect(afterAudits.rows[0].n).toBe(beforeAudits.rows[0].n);
+        expect(await state(devsecopsId)).toEqual(beforeState);
+      });
+
+      it('configura estrategia, ramas, validaciones, vista previa y aviso al descartar en Chromium sin escrituras', async () => {
+        const beforeDev = await state(devsecopsId);
+        const beforeNoMet = await state(noMetId);
+        await checkInChromium([devsecopsCode, noMetCode]);
+        expect(await state(devsecopsId)).toEqual(beforeDev);
+        expect(await state(noMetId)).toEqual(beforeNoMet);
+      }, 90_000);
+    });
   }
 );

@@ -38,16 +38,23 @@ async function run() {
   const teamDirectory = projectCode === 'PRJ-B41-DIRECTORIO';
   const teamRoles = projectCode === 'PRJ-B42-EQUIPO';
   const teamConfirm = projectCode === 'PRJ-B43-EQUIPO';
+  const deliverablesDir = projectCode === 'PRJ-B51-DEVSECOPS';
+  const deliverablesEditor = projectCode === 'PRJ-B52-DEVSECOPS';
+  const deliverablesConfirm = projectCode === 'PRJ-B53-DEVSECOPS';
+  const githubDiagnostics = projectCode === 'PRJ-C1-GITHUB';
+  const githubDirectory = projectCode === 'PRJ-C21-DIR';
+  const githubConfig = projectCode === 'PRJ-C22-DEVSECOPS';
+  const githubPersist = projectCode === 'PRJ-C23-DEVSECOPS' || projectCode === 'PRJ-C23R-DEVSECOPS';
   const planning = projectCode === 'PRJ-B33-INTERFAZ';
   const editing = projectCode === 'PRJ-B32-EDITOR';
-  const schedule = !teamDirectory && !teamRoles && !teamConfirm && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
+  const schedule = !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !deliverablesEditor && !deliverablesConfirm && !githubDiagnostics && !githubDirectory && !githubConfig && !githubPersist && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
   const target = new URL(origin);
   assert.ok(target.protocol === 'http:' && target.hostname === '127.0.0.1' && target.port && target.origin === origin);
   assert.ok(schedule
     ? projectCodes.length === 5 && projectCodes.every(code => /^PRJ-B31-(CASCADA|SCRUM|SCRUMBAN|DEVSECOPS|SDD)$/.test(code))
-    : (teamRoles || teamConfirm) ? projectCodes.length === 2 : projectCodes.length === 1);
+    : (teamRoles || teamConfirm || deliverablesDir || deliverablesEditor || deliverablesConfirm || githubConfig || githubPersist) ? projectCodes.length === 2 : projectCodes.length === 1);
   evidence = path.join(root, 'docs/evidence/mvp-h02',
-    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : teamConfirm ? 'h02-b4.3' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
+    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : teamConfirm ? 'h02-b4.3' : deliverablesDir ? 'h02-b5.1' : deliverablesEditor ? 'h02-b5.2' : deliverablesConfirm ? 'h02-b5.3' : githubDiagnostics ? 'h02-c1' : githubDirectory ? 'h02-c2.1' : githubConfig ? 'h02-c2.2' : githubPersist ? 'h02-c2.3' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
   Object.assign(process.env, { VITE_SERVICE_MODE: 'api', VITE_API_BASE_URL: '/api/v1' });
   const { createServer } = await import('../prototype/node_modules/vite/dist/node/index.js');
   vite = await createServer({
@@ -78,6 +85,34 @@ async function run() {
   }
   if (teamConfirm) {
     await checkTeamPersistence(page, frontend, projectCode, secondaryCode);
+    return;
+  }
+  if (deliverablesDir) {
+    await checkDeliverablesDirectory(page, frontend, projectCode, secondaryCode);
+    return;
+  }
+  if (deliverablesEditor) {
+    await checkDeliverablesEditor(page, frontend, projectCode, secondaryCode);
+    return;
+  }
+  if (deliverablesConfirm) {
+    await checkDeliverablesPersistence(page, frontend, projectCode, secondaryCode);
+    return;
+  }
+  if (githubDiagnostics) {
+    await checkGitHubDiagnostics(page, frontend, projectCode);
+    return;
+  }
+  if (githubDirectory) {
+    await checkGitHubDirectory(page, frontend, projectCode);
+    return;
+  }
+  if (githubConfig) {
+    await checkGitHubConfig(page, frontend, projectCode, secondaryCode);
+    return;
+  }
+  if (githubPersist) {
+    await checkGitHubPersistence(page, frontend, projectCode, secondaryCode);
     return;
   }
   if (planning) {
@@ -730,13 +765,374 @@ async function checkTeamPersistence(page, frontend, code, noMetCode) {
   console.log('Chromium: H02-B4.3 borrador, recuperación, confirmación, invitaciones y ficha verificados.');
 }
 
+async function checkDeliverablesDirectory(page, frontend, code, noMetCode) {
+  const writes = [];
+  page.on('request', request => {
+    if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method());
+  });
+
+  stage = 'entregables: paso 4 asistente con catálogo, RACI e hitos';
+  await page.goto(frontend + '/projects/' + code + '/setup?paso=4');
+  const directory = page.getByRole('region', { name: 'Directorio de entregables' });
+  const table = directory.getByRole('table');
+  await table.getByText('DEL-THREAT-MODEL', { exact: true }).waitFor();
+  await directory.getByText('Consulta sin escrituras', { exact: true }).waitFor();
+  const detail = directory.getByRole('complementary', { name: 'Detalle del entregable' });
+  await detail.getByText('DEL-THREAT-MODEL', { exact: true }).waitFor();
+  await detail.getByText('Matriz RACI', { exact: true }).waitFor();
+  await capture(page, '01-directorio-entregables-paso-4.png', code);
+
+  stage = 'entregables: búsqueda, filtro de inconsistencias y detalle oficial';
+  await directory.getByLabel('Estado').selectOption('INCONSISTENT');
+  await table.getByText('DEL-PIPELINE-CFG', { exact: true }).waitFor();
+  await table.getByRole('row', { name: /DEL-PIPELINE-CFG/ }).getByRole('button', { name: /Ver detalle|En vista/ }).click();
+  await detail.getByText('DEL-PIPELINE-CFG', { exact: true }).waitFor();
+  await detail.getByText('Registro oficial en BD', { exact: true }).waitFor();
+  await detail.getByText(/Inconsistencia:/).first().waitFor();
+  await capture(page, '02-detalle-raci-inconsistencias.png', code);
+
+  stage = 'entregables: ficha sin metodología, planificación ni equipo';
+  await page.goto(frontend + '/projects/' + noMetCode);
+  await page.getByRole('button', { name: 'Ver directorio de entregables' }).click();
+  const modal = page.getByRole('dialog', { name: 'Directorio de entregables' });
+  await modal.getByText('Sin metodología confirmada', { exact: true }).waitFor();
+  await modal.getByText('Sin equipo confirmado', { exact: true }).waitFor();
+  await modal.getByRole('table').getByText('ENT-HIST-01', { exact: true }).waitFor();
+  await capture(page, '03-entregables-ficha-sin-metodologia.png', noMetCode);
+  await modal.getByRole('button', { name: 'Cerrar ventana' }).click();
+  await modal.waitFor({ state: 'hidden' });
+
+  assert.deepEqual(writes, []);
+  console.log('Chromium: H02-B5.1 asistente Paso 4, ficha, filtros, RACI, inconsistencias y solo lectura verificados.');
+}
+
+async function checkDeliverablesEditor(page, frontend, code, noMetCode) {
+  const writes = [];
+  page.on('request', request => {
+    if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method());
+  });
+
+  stage = 'entregables: sugerencias ECS MIMCP y preservación entre pestañas';
+  await page.goto(frontend + '/projects/' + code + '/setup?paso=4');
+  const directory = page.getByRole('region', { name: 'Directorio de entregables' });
+  await directory.getByRole('button', { name: /^Configurar entregables y ECS/ }).click();
+  await directory.getByRole('button', { name: 'Aplicar sugerencias ECS MIMCP' }).click();
+  await directory.getByText('ECS vinculados: 6/6', { exact: true }).waitFor();
+  await directory.getByText('Errores: 0', { exact: true }).waitFor();
+  await directory.getByRole('button', { name: /^Catálogo y detalle/ }).click();
+  await directory.getByRole('button', { name: /^Configurar entregables y ECS/ }).click();
+  await directory.getByText(/Cambios pendientes sin guardar|Cambios temporales en memoria/).waitFor();
+  await capture(page, '01-ecs-sugerencias-paso-4.png', code);
+
+  stage = 'entregables: validación compuerta formal, ruta duplicada ECS y avisos';
+  await directory.getByLabel('Obligatoriedad').selectOption('OPTIONAL');
+  await directory.getByRole('button', { name: 'Añadir entregable' }).click();
+  const editorCard = directory.getByLabel('Editor de entregable y ECS');
+  await editorCard.getByRole('button', { name: 'Sugerir ECS' }).click();
+  await editorCard.getByLabel('Ruta ECS en repositorio').fill('docs/seguridad/THREAT_MODEL.md');
+  const errorBox = directory.getByRole('alert', { name: 'Errores en configuración de entregables y ECS' });
+  await errorBox.getByText(/respalda una compuerta formal/i).waitFor();
+  await errorBox.getByText(/Duplicidad de ruta ECS/i).waitFor();
+  await capture(page, '02-validacion-compuerta-duplicidad.png', code);
+
+  await answerPrompt(page, () => page.getByRole('link', { name: 'Paso 3 · Metodología y WBS' }).click(), false, /entregables y ECS/);
+  assert.equal(new URL(page.url()).search, '?paso=4');
+  await answerPrompt(page, () => directory.getByRole('button', { name: 'Descartar cambios' }).click(), true, /Descartar los cambios/);
+  await directory.getByText('Errores: 0', { exact: true }).waitFor();
+
+  stage = 'entregables: configuración temporal sin metodología desde la ficha';
+  await page.goto(frontend + '/projects/' + noMetCode);
+  await page.getByRole('button', { name: 'Ver directorio de entregables' }).click();
+  const modal = page.getByRole('dialog', { name: 'Directorio de entregables' });
+  await modal.getByRole('button', { name: /^Configurar entregables y ECS/ }).click();
+  await modal.getByText(/Configuración (temporal )?sin metodología confirmada/).waitFor();
+  await modal.getByRole('button', { name: 'Añadir entregable' }).click();
+  await modal.getByRole('button', { name: 'Sugerir ECS' }).click();
+  await modal.getByText('ECS vinculados: 1/1', { exact: true }).waitFor();
+  await capture(page, '03-entregables-ficha-sin-metodologia.png', noMetCode);
+  await answerPrompt(page, () => modal.getByRole('button', { name: 'Cerrar ventana' }).click(), false, /entregables y ECS/);
+  await modal.waitFor({ state: 'visible' });
+  await answerPrompt(page, () => modal.getByRole('button', { name: 'Cerrar ventana' }).click(), true, /entregables y ECS/);
+  await modal.waitFor({ state: 'hidden' });
+
+  assert.deepEqual(writes, []);
+  console.log('Chromium: H02-B5.2 configurador temporal de entregables, ECS, compuertas, duplicidades, ficha y avisos verificados sin escrituras.');
+}
+
+async function checkDeliverablesPersistence(page, frontend, code, noMetCode) {
+  stage = 'entregables: guardado de borrador, vinculación ECS y recuperación tras recarga';
+  await page.goto(frontend + '/projects/' + code + '/setup?paso=4');
+  const directory = page.getByRole('region', { name: 'Directorio de entregables' });
+  await directory.getByRole('button', { name: /^Configurar entregables y ECS/ }).click();
+  await directory.getByRole('button', { name: 'Aplicar sugerencias ECS MIMCP' }).click();
+  await directory.getByRole('button', { name: 'Añadir entregable' }).click();
+  const editorCard = directory.getByLabel('Editor de entregable y ECS');
+  await editorCard.getByLabel('Origen del ECS').selectOption('OFFICIAL');
+  await directory.getByText('Cambios pendientes sin guardar', { exact: true }).first().waitFor();
+  await directory.getByText('Errores: 0', { exact: true }).waitFor();
+
+  await directory.getByRole('button', { name: 'Guardar borrador' }).click();
+  await directory.getByText('Borrador de entregables y ECS guardado.', { exact: true }).waitFor();
+
+  await page.reload();
+  await directory.getByRole('button', { name: /^Configurar entregables y ECS/ }).click();
+  await directory.getByText('Borrador guardado', { exact: true }).first().waitFor();
+  await directory.getByText('ECS vinculados: 7/7', { exact: true }).waitFor();
+  await directory.getByText('ECS: ECS-OFICIAL-B53', { exact: true }).waitFor();
+  await capture(page, '01-borrador-entregables-recuperado.png', code);
+
+  stage = 'entregables: confirmación versionada, trazabilidad en catálogo y avance de Paso 4';
+  await directory.getByRole('button', { name: 'Confirmar configuración' }).click();
+  const confirmModal = page.getByRole('dialog', { name: 'Confirmar configuración de entregables y ECS' });
+  await confirmModal.getByRole('button', { name: 'Confirmar versión' }).click();
+  await directory.getByText('Configuración confirmada · Versión 1', { exact: true }).first().waitFor();
+  await page.getByRole('list', { name: 'Progreso del asistente' })
+    .locator('li', { hasText: 'Aprobación final' })
+    .getByText('Completado', { exact: true })
+    .waitFor();
+
+  await directory.getByRole('button', { name: /^Catálogo y detalle/ }).click();
+  await directory.getByText('Confirmado · v1', { exact: true }).first().waitFor();
+  await directory.getByRole('table').getByText('DEL-CUSTOM-01', { exact: true }).waitFor();
+  await directory.getByRole('complementary', { name: 'Detalle del entregable' })
+    .getByText(/Trazabilidad confirmada · Versión 1/).waitFor();
+  await capture(page, '02-entregables-confirmados-paso-4.png', code);
+
+  stage = 'entregables: confirmación desde la ficha sin metodología confirmada';
+  await page.goto(frontend + '/projects/' + noMetCode);
+  await page.getByRole('button', { name: 'Ver directorio de entregables' }).click();
+  const modal = page.getByRole('dialog', { name: 'Directorio de entregables' });
+  await modal.getByRole('button', { name: /^Configurar entregables y ECS/ }).click();
+  await modal.getByText('Configuración sin metodología confirmada', { exact: true }).waitFor();
+  await modal.getByRole('button', { name: 'Añadir entregable' }).click();
+  await modal.getByRole('button', { name: 'Sugerir ECS' }).click();
+  await modal.getByRole('button', { name: 'Guardar borrador' }).click();
+  await modal.getByText('Borrador de entregables y ECS guardado.', { exact: true }).waitFor();
+  await modal.getByRole('button', { name: 'Confirmar configuración' }).click();
+  await page.getByRole('dialog', { name: 'Confirmar configuración de entregables y ECS' })
+    .getByRole('button', { name: 'Confirmar versión' }).click();
+  await modal.getByText('Configuración confirmada · Versión 1', { exact: true }).first().waitFor();
+  await capture(page, '03-entregables-ficha-sin-metodologia-confirmado.png', noMetCode);
+  await modal.getByRole('button', { name: 'Cerrar ventana' }).click();
+  await modal.waitFor({ state: 'hidden' });
+
+  console.log('Chromium: H02-B5.3 borrador, recuperación, confirmación versionada, trazabilidad ECS y ficha sin metodología verificados.');
+}
+
+async function checkGitHubDiagnostics(page, frontend, code) {
+  const writes = [];
+  page.on('request', req => {
+    const pathname = new URL(req.url()).pathname;
+    if (pathname.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method())) {
+      writes.push(`${req.method()} ${pathname}`);
+    }
+  });
+
+  stage = 'github: tarjeta de diagnóstico seguro en ficha del proyecto';
+  await page.goto(frontend + '/projects/' + code);
+  const card = page.getByTestId('github-diagnostics-card');
+  await card.waitFor();
+  await card.getByText('Simulado', { exact: true }).waitFor();
+  await card.getByText('Sin vincular', { exact: true }).waitFor();
+  const detailLink = card.getByRole('link', { name: 'Diagnóstico y guía GitHub App' });
+  await detailLink.waitFor();
+  await card.scrollIntoViewIfNeeded();
+  await capture(page, '01-diagnostico-github-ficha.png', code);
+
+  stage = 'github: vista dedicada de diagnóstico, estados y guía mínima en asistente';
+  await detailLink.click();
+  await page.waitForURL(url => url.searchParams.get('paso') === 'github');
+  await page.getByRole('heading', { name: 'Configuración segura de GitHub App' }).waitFor();
+  const statePanel = page.getByRole('region', { name: 'Estado actual de GitHub App' });
+  await statePanel.waitFor();
+  await statePanel.getByText('Sin fallback silencioso', { exact: true }).waitFor();
+  for (const stateCode of [
+    'NOT_CONFIGURED',
+    'MOCK',
+    'AUTHENTICATED',
+    'INSTALLATION_AVAILABLE',
+    'INSUFFICIENT_PERMISSIONS',
+    'CONNECTION_ERROR',
+  ]) {
+    await statePanel.getByText(stateCode, { exact: true }).waitFor();
+  }
+  await page.getByText('metadata: read', { exact: true }).waitFor();
+  await page.getByText('contents: read', { exact: true }).waitFor();
+  await page.getByText('contents: write', { exact: true }).waitFor();
+  await page.getByText('GITHUB_APP_PRIVATE_KEY_PATH', { exact: true }).waitFor();
+  await capture(page, '02-diagnostico-github-asistente.png', code);
+
+  assert.deepEqual(writes, []);
+  console.log('Chromium: H02-C.1 diagnóstico seguro GitHub App, 6 estados, permisos mínimos y guía verificados sin escrituras.');
+}
+
+async function checkGitHubDirectory(page, frontend, code) {
+  const writes = [];
+  page.on('request', req => {
+    const pathname = new URL(req.url()).pathname;
+    if (pathname.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method())) {
+      writes.push(`${req.method()} ${pathname}`);
+    }
+  });
+
+  stage = 'github: apertura de modal directorio desde la ficha';
+  await page.goto(frontend + '/projects/' + code);
+  const card = page.getByTestId('github-diagnostics-card');
+  await card.waitFor();
+  await card.getByRole('button', { name: 'Directorio de repositorios' }).click();
+  const modal = page.getByRole('dialog', { name: 'Directorio de repositorios GitHub' });
+  await modal.waitFor();
+  await modal.getByRole('table').getByText('JMedina255/TraceFlow', { exact: true }).waitFor();
+  await modal.getByRole('button', { name: 'Siguiente' }).click();
+  await modal.getByRole('table').getByText('JMedina255/TraceFlow_SCM_Sandbox', { exact: true }).waitFor();
+  await modal.getByRole('button', { name: 'Anterior' }).click();
+  await capture(page, '01-directorio-repositorios-ficha.png', code);
+  await modal.getByRole('button', { name: 'Cerrar ventana' }).click();
+  await modal.waitFor({ state: 'hidden' });
+
+  stage = 'github: directorio en asistente, búsqueda, detalle, ramas y último commit';
+  await page.goto(frontend + '/projects/' + code + '/setup?paso=github&vista=directorio');
+  const dir = page.getByRole('region', { name: 'Directorio de repositorios GitHub' });
+  await dir.waitFor();
+  await dir.getByText('Solo lectura · Sin vinculación automática', { exact: true }).waitFor();
+  await dir.getByLabel('Buscar repositorio').fill('Sandbox');
+  await dir.getByLabel('Permisos').selectOption('READ_ONLY');
+  await dir.getByRole('table').getByText('JMedina255/TraceFlow_SCM_Sandbox', { exact: true }).waitFor();
+  const detail = dir.getByRole('complementary', { name: 'Detalle del repositorio' });
+  await detail.getByRole('heading', { name: 'JMedina255/TraceFlow_SCM_Sandbox' }).waitFor();
+  await detail.getByText('pull: sí · push: no', { exact: true }).waitFor();
+  await detail.getByText('develop', { exact: true }).waitFor();
+  await detail.getByText('feat: sincronización git de componentes ECS', { exact: true }).waitFor();
+  await capture(page, '02-directorio-repositorios-asistente.png', code);
+
+  assert.deepEqual(writes, []);
+  console.log('Chromium: H02-C.2.1 directorio, indicadores, filtros, paginación, ramas y último commit verificados sin escrituras.');
+}
+
+async function checkGitHubConfig(page, frontend, code, noMetCode) {
+  const writes = [];
+  page.on('request', req => {
+    const pathname = new URL(req.url()).pathname;
+    if (pathname.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method())) {
+      writes.push(`${req.method()} ${pathname}`);
+    }
+  });
+
+  stage = 'github: configuración temporal en asistente con estrategia MIMCP';
+  await page.goto(frontend + '/projects/' + code + '/setup?paso=github&vista=config');
+  const cfg = page.getByRole('region', { name: 'Configuración Git temporal' });
+  await cfg.waitFor();
+  await cfg.getByText('Snapshot MIMCP vigente: DEVSECOPS · Versión 1', { exact: true }).waitFor();
+  await cfg.getByText('TRUNK_BASED', { exact: false }).first().waitFor();
+  await cfg.getByLabel('Estrategia Git (personalizable)').selectOption('GIT_FLOW');
+  await cfg.getByText('Cambios sin guardar', { exact: true }).waitFor();
+  await cfg.getByText('Propuesta sin crear', { exact: true }).first().waitFor();
+  await cfg.getByText('Existente (origen no verificado)', { exact: true }).first().waitFor();
+  await capture(page, '01-configuracion-git-asistente.png', code);
+
+  stage = 'github: validaciones de nombre/duplicidad y aviso al descartar en ficha';
+  await cfg.getByRole('button', { name: 'Añadir rama propuesta' }).click();
+  const branchInputs = cfg.getByLabel('Nombre de rama');
+  await branchInputs.last().fill('main');
+  await cfg.getByText(/duplica la rama principal/).first().waitFor();
+  await answerPrompt(page, () => page.getByRole('tab', { name: 'Directorio de repositorios' }).click(), false, /configuración Git/);
+  await cfg.waitFor();
+  await answerPrompt(page, () => page.getByRole('tab', { name: 'Diagnóstico y guía' }).click(), true, /configuración Git/);
+
+  await page.goto(frontend + '/projects/' + code);
+  const card = page.getByTestId('github-diagnostics-card');
+  await card.getByRole('button', { name: 'Configurar y vincular Git' }).click();
+  const modal = page.getByRole('dialog', { name: 'Configuración y vinculación Git' });
+  await modal.waitFor();
+  await modal.getByLabel('Repositorio autorizado').selectOption('1479802079');
+  await modal.getByText(/solo lectura \(push=false\)/).waitFor();
+  await capture(page, '02-configuracion-git-validacion-y-modal.png', code);
+  await answerPrompt(page, () => modal.getByRole('button', { name: 'Cerrar ventana' }).click(), true, /configuración Git/);
+  await modal.waitFor({ state: 'hidden' });
+
+  stage = 'github: configuración temporal sin metodología confirmada';
+  await page.goto(frontend + '/projects/' + noMetCode + '/setup?paso=github&vista=config');
+  const noMetCfg = page.getByRole('region', { name: 'Configuración Git temporal' });
+  await noMetCfg.waitFor();
+  await noMetCfg.getByText('Sin metodología MIMCP confirmada', { exact: true }).waitFor();
+  await capture(page, '03-configuracion-git-sin-metodologia.png', noMetCode);
+
+  assert.deepEqual(writes, []);
+  console.log('Chromium: H02-C.2.2 estrategia MIMCP, personalización, ramas, validaciones, preview y aviso de descarte verificados sin escrituras.');
+}
+
+async function checkGitHubPersistence(page, frontend, code, noMetCode) {
+  const writes = [];
+  page.on('request', req => {
+    const pathname = new URL(req.url()).pathname;
+    if (pathname.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method())) {
+      writes.push(`${req.method()} ${pathname}`);
+    }
+  });
+
+  stage = 'github: guardado de borrador solo lectura sin referencias residuales main/master';
+  await page.goto(frontend + '/projects/' + code + '/setup?paso=github&vista=config');
+  const cfg = page.getByRole('region', { name: 'Configuración Git temporal' });
+  await cfg.waitFor();
+  await cfg.getByText('Confirmación simulada v2', { exact: true }).waitFor();
+
+  await cfg.getByLabel('Repositorio autorizado').selectOption('2479802079');
+  await cfg.getByText('Diferencia de repositorio:', { exact: false }).waitFor();
+  await cfg.getByText('Existente (origen no verificado)', { exact: true }).first().waitFor();
+  await cfg.getByText('├─ (desde master)', { exact: false }).first().waitFor();
+  await cfg.getByText('1. Validez estructural', { exact: true }).waitFor();
+  await cfg.getByText('2. Compatibilidad metodológica', { exact: true }).waitFor();
+  await cfg.getByText('3. Disponibilidad operativa', { exact: true }).waitFor();
+  await cfg.getByText('Solo borrador / bloqueada', { exact: true }).waitFor();
+
+  await cfg.getByRole('button', { name: 'Guardar borrador' }).click();
+  await cfg.getByText('Borrador en otro repo (exodo-org/ReadOnly_Sandbox)', { exact: true }).waitFor();
+  await cfg.getByText('Sin cambios pendientes', { exact: true }).waitFor();
+  await capture(page, '01-persistencia-git-borrador-solo-lectura.png', code);
+
+  await page.reload();
+  await cfg.waitFor();
+  await cfg.getByText('Borrador en otro repo (exodo-org/ReadOnly_Sandbox)', { exact: true }).waitFor();
+  await cfg.getByText('├─ (desde master)', { exact: false }).first().waitFor();
+
+  stage = 'github: confirmación simulada en modal con repo push sin acreditar vinculación real';
+  await page.goto(frontend + '/projects/' + code);
+  const card = page.getByTestId('github-diagnostics-card');
+  await card.getByRole('button', { name: 'Configurar y vincular Git' }).click();
+  const modal = page.getByRole('dialog', { name: 'Configuración y vinculación Git' });
+  await modal.waitFor();
+  await modal.getByLabel('Repositorio autorizado').selectOption('9004');
+  await modal.getByText('├─ (desde main)', { exact: false }).first().waitFor();
+  await modal.getByText('Simulación lista (mock)', { exact: true }).waitFor();
+  await modal.getByRole('button', { name: 'Guardar borrador' }).click();
+  await modal.getByText('Sin cambios pendientes', { exact: true }).waitFor();
+  await modal.getByRole('button', { name: 'Confirmar simulación' }).click();
+  await modal.getByText('Confirmación simulada v3', { exact: true }).waitFor();
+  await capture(page, '02-persistencia-git-confirmado-modal.png', code);
+  await modal.getByRole('button', { name: 'Cerrar ventana' }).click();
+  await modal.waitFor({ state: 'hidden' });
+
+  stage = 'github: borrador sin metodología y revalidación';
+  await page.goto(frontend + '/projects/' + noMetCode + '/setup?paso=github&vista=config');
+  const noMetCfg = page.getByRole('region', { name: 'Configuración Git temporal' });
+  await noMetCfg.waitFor();
+  await noMetCfg.getByText('Sin metodología MIMCP confirmada', { exact: true }).waitFor();
+  await noMetCfg.getByText('Borrador guardado', { exact: true }).waitFor();
+  await noMetCfg.getByRole('button', { name: 'Revalidar configuración' }).click();
+  await noMetCfg.getByText('Configuración Git revalidada', { exact: false }).waitFor();
+  await capture(page, '03-persistencia-git-sin-metodologia-y-revalidacion.png', noMetCode);
+
+  assert.ok(writes.every(w => /\/github\/config\/(draft|confirm|revalidate)$/.test(w)), `Escritura inesperada: ${writes.join(', ')}`);
+  console.log('Chromium: H02-C.2.3 persistencia de borrador, eliminación de residuales main/master, confirmación v3 y revalidación verificadas.');
+}
+
 try {
   await run();
 } catch (error) {
   console.error('Falló la verificación visual en ' + stage + ' (' + error.name + ').');
   if (stage !== 'inicio de sesión') {
     console.error(error.message.split('\n').slice(0, 4).join('\n'));
-    if ((stage === 'editor: apertura del asistente' || stage.startsWith('roles:') || stage.startsWith('equipo:')) && currentPage) {
+    if ((stage === 'editor: apertura del asistente' || stage.startsWith('roles:') || stage.startsWith('equipo:') || stage.startsWith('entregables:') || stage.startsWith('github:')) && currentPage) {
       const path = new URL(currentPage.url()).pathname;
       const alert = await currentPage.getByRole('alert').allTextContents();
       const titles = await currentPage.getByRole('heading').allTextContents();

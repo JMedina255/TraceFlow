@@ -16,6 +16,8 @@ import { IGitHubApiClient } from './github-api.client.js';
 import type { AuthenticatedUser } from '../../common/types/index.js';
 import type { LinkRepoDto } from './dtos/link-repo.dto.js';
 import type { CreateRepoDraftDto } from './dtos/create-repo-draft.dto.js';
+import type { ConfirmGitConfigDto, SaveGitConfigDraftDto } from './dtos/git-config.dto.js';
+import * as fs from 'node:fs';
 import type {
   GitHubIntegrationEntity,
   GitHubRepoDetails,
@@ -23,6 +25,32 @@ import type {
   OrganizationGitHubInstallationEntity,
   GitHubInstallationDetails,
 } from './github.entity.js';
+import {
+  buildGitHubInstallUrl,
+  evaluateMissingAppPermissions,
+  type GitHubBranchesResponse,
+  type GitHubCapabilitiesMatrix,
+  type GitHubConnectionState,
+  type GitHubDiagnosticsResponse,
+  type GitHubDirectoryRepositoryItem,
+  type GitHubDirectoryResponse,
+  type GitHubInstallationDiagnostic,
+  type GitHubLastCommitResponse,
+  LINK_GITHUB_APP_PERMISSIONS,
+  READ_GITHUB_APP_PERMISSIONS,
+  sanitizeGitHubDiagnosticText,
+} from './github-diagnostics.js';
+import {
+  evaluateGitConfigRevalidation,
+  GIT_STRATEGY_CONTRACTS,
+  type GitHubConfigContextEcsReference,
+  type GitHubConfigContextResponse,
+  type GitHubConfigRevalidation,
+  type GitHubConfigRevision,
+  resolveSuggestedGitStrategy,
+  validateAndNormalizeGitConfig,
+} from './github-config-context.js';
+import type pg from 'pg';
 
 @Injectable()
 export class GitHubService {
@@ -50,6 +78,11 @@ export class GitHubService {
     projectIdOrCode: string,
     callerUser: AuthenticatedUser
   ): Promise<ProjectEntity> {
+    if (callerUser.activeRoleId === 'PU-08') {
+      throw new ForbiddenException(
+        'Acceso denegado: el perfil administrativo PU-08 no opera proyectos ni integraciones GitHub.'
+      );
+    }
     const project = await this.projectsRepo.findByIdOrCode(projectIdOrCode);
     if (!project) {
       throw new NotFoundException(`Proyecto '${projectIdOrCode}' no encontrado.`);
@@ -158,6 +191,357 @@ export class GitHubService {
     };
   }
 
+  private async canConfigureProject(
+    project: ProjectEntity,
+    callerUser: AuthenticatedUser,
+  ): Promise<boolean> {
+    try {
+      await this.assertAdminOrManager(project, callerUser);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async getDiagnostics(
+    projectIdOrCode: string,
+    callerUser: AuthenticatedUser,
+  ): Promise<GitHubDiagnosticsResponse> {
+    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    const canConfigure = await this.canConfigureProject(project, callerUser);
+
+    const [integration, orgInstallations] = await Promise.all([
+      this.githubRepo.findByProjectId(project.id),
+      project.organization_id
+        ? this.githubRepo.findActiveInstallationsByOrg(project.organization_id)
+        : Promise.resolve([]),
+    ]);
+
+    const appIdConfigured = Boolean(process.env.GITHUB_APP_ID?.trim());
+    const keyInline = Boolean(process.env.GITHUB_APP_PRIVATE_KEY?.trim());
+    const keyPath = process.env.GITHUB_APP_PRIVATE_KEY_PATH?.trim() || '';
+    const keyFileAvailable = Boolean(keyPath && fs.existsSync(keyPath));
+    const privateKeySource: 'ENV' | 'FILE' | 'NONE' = keyInline
+      ? 'ENV'
+      : keyPath
+        ? 'FILE'
+        : 'NONE';
+    const privateKeyConfigured = keyInline || keyFileAvailable;
+    const webhookSecretConfigured = Boolean(process.env.GITHUB_WEBHOOK_SECRET?.trim());
+    const clientMode = (process.env.GITHUB_CLIENT_MODE || '').trim() || (this.githubClient.isMock ? 'mock' : 'live');
+    const allowMockEnv = process.env.ALLOW_MOCK_GITHUB === 'true';
+
+    const probe = await this.githubClient.probeAppConnection();
+    const isMockMode = this.githubClient.isMock;
+    const appSlug = probe.app?.slug || process.env.GITHUB_APP_SLUG?.trim() || null;
+    const installUrl = buildGitHubInstallUrl(appSlug);
+
+    const installations: GitHubInstallationDiagnostic[] = [];
+    let liveConnectionFailure: string | null = null;
+
+    for (const orgInst of orgInstallations) {
+      if (isMockMode || probe.state === 'AUTHENTICATED') {
+        try {
+          const remote = await this.githubClient.getInstallation(orgInst.installation_id);
+          const loginMatches = remote.account.login.toLowerCase() === orgInst.account_login.toLowerCase();
+          const targetMatches = !orgInst.target_id
+            || !remote.account.id
+            || Number(orgInst.target_id) === Number(remote.account.id);
+          const identityVerified = loginMatches && targetMatches;
+          const granted = (remote.permissions && Object.keys(remote.permissions).length > 0)
+            ? remote.permissions
+            : (orgInst.permissions ?? {});
+          installations.push({
+            installationId: orgInst.installation_id,
+            accountLogin: orgInst.account_login,
+            accountType: orgInst.account_type,
+            status: orgInst.status,
+            repositorySelection: remote.repository_selection || orgInst.repository_selection || 'selected',
+            reachable: true,
+            identityVerified,
+            permissions: granted,
+            missingPermissions: evaluateMissingAppPermissions(granted, READ_GITHUB_APP_PERMISSIONS),
+            error: identityVerified ? null : 'La cuenta remota de la instalación no coincide con la registrada en la organización.',
+          });
+        } catch (err: any) {
+          const status = err?.status;
+          const isMissing = status === 404 || err?.code === 'INSTALLATION_NOT_FOUND';
+          const msg = sanitizeGitHubDiagnosticText(
+            isMissing
+              ? `Instalación ${orgInst.installation_id} no encontrada o desinstalada en GitHub.`
+              : (err?.message || 'Fallo de comunicación al consultar la instalación en GitHub.'),
+          );
+          if (!isMockMode && !isMissing && !liveConnectionFailure) {
+            liveConnectionFailure = msg;
+          }
+          installations.push({
+            installationId: orgInst.installation_id,
+            accountLogin: orgInst.account_login,
+            accountType: orgInst.account_type,
+            status: orgInst.status,
+            repositorySelection: orgInst.repository_selection || 'selected',
+            reachable: false,
+            identityVerified: false,
+            permissions: orgInst.permissions ?? {},
+            missingPermissions: evaluateMissingAppPermissions(orgInst.permissions, READ_GITHUB_APP_PERMISSIONS),
+            error: msg,
+          });
+        }
+      } else {
+        installations.push({
+          installationId: orgInst.installation_id,
+          accountLogin: orgInst.account_login,
+          accountType: orgInst.account_type,
+          status: orgInst.status,
+          repositorySelection: orgInst.repository_selection || 'selected',
+          reachable: false,
+          identityVerified: false,
+          permissions: orgInst.permissions ?? {},
+          missingPermissions: evaluateMissingAppPermissions(orgInst.permissions, READ_GITHUB_APP_PERMISSIONS),
+          error: null,
+        });
+      }
+    }
+
+    const activeRepo = integration && integration.validation_status !== 'UNLINKED' ? integration : null;
+    const repoPermissionDenied = Boolean(
+      activeRepo && (activeRepo.validation_status === 'PERMISSION_DENIED' || !activeRepo.permissions?.push),
+    );
+    const hasProbePermissions = Boolean(!isMockMode && probe.ok && probe.app?.permissions && Object.keys(probe.app.permissions).length > 0);
+    const appMissingReadPermissions = hasProbePermissions
+      ? evaluateMissingAppPermissions(probe.app?.permissions, READ_GITHUB_APP_PERMISSIONS)
+      : [];
+    const appMissingLinkPermissions = hasProbePermissions
+      ? evaluateMissingAppPermissions(probe.app?.permissions, LINK_GITHUB_APP_PERMISSIONS)
+      : [];
+    const healthyInstallations = installations.filter(
+      inst => inst.reachable && inst.identityVerified && inst.missingPermissions.length === 0,
+    );
+    const hasHealthyInstallation = appMissingReadPermissions.length === 0 && healthyInstallations.length > 0;
+    const writableInstallations = healthyInstallations.filter(
+      inst => evaluateMissingAppPermissions(inst.permissions, LINK_GITHUB_APP_PERMISSIONS).length === 0,
+    );
+    const hasPermissionGap = repoPermissionDenied
+      || appMissingReadPermissions.length > 0
+      || installations.some(
+        inst => inst.reachable && (inst.missingPermissions.length > 0 || !inst.identityVerified),
+      );
+
+    const canReadApp = (isMockMode || (probe.ok && appMissingReadPermissions.length === 0)) && !liveConnectionFailure;
+    const canReadCatalog = canReadApp && (installations.length === 0 || hasHealthyInstallation);
+    const linkMissing: string[] = [];
+    if (!canReadApp) {
+      linkMissing.push(...(appMissingReadPermissions.length > 0 ? appMissingReadPermissions : ['autenticación GitHub App']));
+    }
+    if (!hasHealthyInstallation) {
+      linkMissing.push('instalación organizacional activa');
+    }
+    if (appMissingLinkPermissions.length > 0 || (healthyInstallations.length > 0 && writableInstallations.length === 0)) {
+      for (const perm of (appMissingLinkPermissions.length > 0 ? appMissingLinkPermissions : ['contents:write'])) {
+        if (!linkMissing.includes(perm)) linkMissing.push(perm);
+      }
+    }
+    if (repoPermissionDenied && !linkMissing.includes('push en repositorio')) {
+      linkMissing.push('push en repositorio');
+    }
+
+    const canLink =
+      !isMockMode &&
+      canReadApp &&
+      hasHealthyInstallation &&
+      appMissingLinkPermissions.length === 0 &&
+      writableInstallations.length > 0 &&
+      !repoPermissionDenied;
+    const writeMissing = isMockMode
+      ? ['GITHUB_CLIENT_MODE=live', ...linkMissing]
+      : [...new Set([...(canLink ? [] : linkMissing), ...(appMissingLinkPermissions.length > 0 ? appMissingLinkPermissions : [])])];
+    const linkMissingEffective = isMockMode
+      ? ['GITHUB_CLIENT_MODE=live', ...linkMissing]
+      : linkMissing;
+    const webhookMissing: string[] = [];
+    if (isMockMode) webhookMissing.push('GITHUB_CLIENT_MODE=live');
+    if (!webhookSecretConfigured) webhookMissing.push('GITHUB_WEBHOOK_SECRET');
+    if (!hasHealthyInstallation) webhookMissing.push('instalación organizacional activa');
+    const repoActivated = !isMockMode && Boolean(activeRepo && activeRepo.validation_status === 'VALIDATED' && activeRepo.permissions?.push);
+    const activationMissing: string[] = [];
+    if (isMockMode) activationMissing.push('GITHUB_CLIENT_MODE=live (modo mock no acredita vinculación real ni habilita activación)');
+    if (!activeRepo || activeRepo.validation_status !== 'VALIDATED' || !activeRepo.permissions?.push) {
+      activationMissing.push('vinculación VALIDATED con permiso push (github_completed)');
+    }
+
+    const capabilities: GitHubCapabilitiesMatrix = {
+      readCatalog: {
+        enabled: canReadCatalog,
+        missingRequirements: canReadApp
+          ? (installations.length > 0 && !hasHealthyInstallation ? ['instalación organizacional accesible y verificada'] : [])
+          : (appMissingReadPermissions.length > 0 ? appMissingReadPermissions : ['credenciales/conexión GitHub App']),
+        reason: canReadCatalog
+          ? 'Permite autenticación /app, verificación de instalaciones y consulta de repositorios/ramas en solo lectura.'
+          : 'No es posible consultar el catálogo GitHub hasta autenticar con metadata:read y contents:read.',
+      },
+      linkRepository: {
+        enabled: canLink,
+        missingRequirements: linkMissingEffective,
+        reason: isMockMode
+          ? 'Modo simulado activo (mock): permite validar flujos locales, pero no acredita vinculación real con GitHub.'
+          : canLink
+            ? 'Permite vincular y revalidar repositorios existentes verificando permiso push (contents:write).'
+            : 'Bloqueado hasta contar con instalación organizacional activa y permiso push / contents:write.',
+      },
+      writeOperations: {
+        enabled: canLink,
+        missingRequirements: writeMissing,
+        reason: isMockMode
+          ? 'Modo simulado activo (mock): no ejecuta escrituras reales sobre repositorios en GitHub.'
+          : canLink
+            ? 'Escritura SCM habilitada sobre contenidos/ramas (nota: mutaciones remotas de PRs/Issues no implementadas).'
+            : 'Operaciones de escritura bloqueadas: requieren contents:write (push) e instalación verificada.',
+      },
+      webhooks: {
+        enabled: !isMockMode && webhookSecretConfigured && hasHealthyInstallation,
+        missingRequirements: webhookMissing,
+        reason: isMockMode
+          ? 'Webhooks deshabilitados en modo simulado (mock).'
+          : webhookSecretConfigured && hasHealthyInstallation
+            ? 'Recepción HMAC-SHA256 lista para eventos firmados de la instalación.'
+            : 'Webhooks deshabilitados hasta configurar GITHUB_WEBHOOK_SECRET y registrar instalación activa.',
+      },
+      projectActivation: {
+        enabled: repoActivated,
+        missingRequirements: activationMissing,
+        reason: isMockMode
+          ? 'El modo mock no acredita una vinculación real ni permite activación del proyecto.'
+          : repoActivated
+            ? 'Integración SCM acreditada para requisito github_completed en activación integral.'
+            : 'La consulta en solo lectura no habilita activación integral; exige vinculación VALIDATED con push.',
+      },
+    };
+
+    let state: GitHubConnectionState;
+    let summary: string;
+    const remediationSteps: string[] = [];
+
+    if (isMockMode) {
+      state = 'MOCK';
+      summary = 'Modo simulado activo (sin llamadas reales a GitHub API). Prohibido en producción.';
+      remediationSteps.push(
+        'Configura GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY_PATH y GITHUB_WEBHOOK_SECRET con GITHUB_CLIENT_MODE=live y ALLOW_MOCK_GITHUB=false para operar con una GitHub App real.',
+      );
+      if (installations.length === 0) {
+        remediationSteps.push('No hay instalaciones activas registradas para la organización en la base local.');
+      }
+    } else if (probe.state === 'NOT_CONFIGURED') {
+      state = 'NOT_CONFIGURED';
+      summary = probe.reason || 'GitHub App no configurada en el servidor backend.';
+      remediationSteps.push(
+        'Registra la GitHub App siguiendo la guía mínima (docs/guias/GUIA_GITHUB_APP_MINIMA.md).',
+        'Configura GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY_PATH (o GITHUB_APP_PRIVATE_KEY) y GITHUB_CLIENT_MODE=live.',
+      );
+    } else if (probe.state === 'CONNECTION_ERROR' || liveConnectionFailure) {
+      state = 'CONNECTION_ERROR';
+      summary = liveConnectionFailure || probe.reason || 'Error de conexión o autenticación con GitHub API.';
+      remediationSteps.push(
+        'Verifica que GITHUB_APP_ID corresponda a la clave privada PEM vigente y que el reloj del servidor esté sincronizado.',
+        'Confirma conectividad saliente TLS hacia https://api.github.com.',
+      );
+    } else if (hasPermissionGap) {
+      state = 'INSUFFICIENT_PERMISSIONS';
+      summary = appMissingReadPermissions.length > 0
+        ? `GitHub App autenticada (${appSlug ?? 'app'}), pero faltan permisos mínimos de consulta: ${appMissingReadPermissions.join(', ')}.`
+        : 'GitHub App autenticada, pero la instalación o repositorio presenta permisos insuficientes o identidad inconsistente.';
+      remediationSteps.push(
+        'Para consulta en solo lectura otorga Metadata (Read) y Contents (Read); para vincular repositorios con push otorga Contents (Read & write).',
+      );
+      if (appMissingReadPermissions.length > 0) {
+        remediationSteps.push(`Permisos de lectura faltantes en la GitHub App: ${appMissingReadPermissions.join(', ')}.`);
+      }
+      if (installUrl) {
+        remediationSteps.push(`Revisa los permisos de instalación en ${installUrl}.`);
+      }
+    } else if (hasHealthyInstallation) {
+      state = 'INSTALLATION_AVAILABLE';
+      const pendingOps: string[] = [];
+      if (!capabilities.linkRepository.enabled) pendingOps.push('vinculación/escritura (contents:write / push)');
+      if (!capabilities.webhooks.enabled) pendingOps.push('webhooks (GITHUB_WEBHOOK_SECRET)');
+      if (!capabilities.projectActivation.enabled) pendingOps.push('activación integral (github_completed)');
+      summary = activeRepo
+        ? `GitHub App operativa con instalación verificada y repositorio ${activeRepo.repo_full_name} vinculado.`
+        : pendingOps.length > 0
+          ? `Conexión e instalación válidas para consulta en solo lectura; capacidades operativas pendientes: ${pendingOps.join(', ')}.`
+          : 'GitHub App autenticada e instalación verificada disponible para la organización del proyecto.';
+      if (!capabilities.linkRepository.enabled) {
+        remediationSteps.push('Consulta en solo lectura lista. Para vincular repositorios existentes (linkExistingRepository) se requiere Contents: Read & write (push).');
+      }
+      if (!webhookSecretConfigured) {
+        remediationSteps.push('Configura GITHUB_WEBHOOK_SECRET antes de recibir webhooks firmados de GitHub.');
+      }
+    } else {
+      state = 'AUTHENTICATED';
+      const writeNote = appMissingLinkPermissions.length > 0
+        ? ` Lectura mínima lista (${Object.keys(READ_GITHUB_APP_PERMISSIONS).join(', ')}); vinculación/escritura pendiente (${appMissingLinkPermissions.join(', ')}).`
+        : '';
+      summary = installations.length === 0
+        ? `GitHub App autenticada en solo lectura; falta registrar la instalación en la organización del proyecto.${writeNote}`
+        : `GitHub App autenticada, pero las instalaciones registradas no están accesibles en GitHub.${writeNote}`;
+      remediationSteps.push(
+        installUrl
+          ? `Instala la GitHub App en la organización propietaria desde ${installUrl} y registra su installation_id.`
+          : 'Instala la GitHub App en la organización propietaria y registra el installation_id obtenido.',
+      );
+      if (appMissingLinkPermissions.length > 0) {
+        remediationSteps.push(`Capacidades de vinculación y escritura en espera: requieren ${appMissingLinkPermissions.join(', ')} (push).`);
+      }
+      if (!webhookSecretConfigured) {
+        remediationSteps.push('Webhooks entrantes inactivos hasta configurar GITHUB_WEBHOOK_SECRET.');
+      }
+    }
+
+    return {
+      project: {
+        id: project.id,
+        code: project.code,
+        name: project.name,
+        organizationId: project.organization_id ?? null,
+      },
+      canConfigure,
+      state,
+      mode: isMockMode ? 'mock' : 'live',
+      silentFallbackAllowed: false,
+      summary,
+      checkedAt: new Date().toISOString(),
+      credentials: {
+        appIdConfigured,
+        privateKeyConfigured,
+        privateKeySource,
+        webhookSecretConfigured,
+        clientMode,
+        allowMockEnv,
+      },
+      app: {
+        verified: probe.ok && !isMockMode,
+        slug: appSlug,
+        name: probe.app?.name || null,
+        htmlUrl: probe.app?.htmlUrl || null,
+        installUrl,
+      },
+      requiredPermissions: { ...READ_GITHUB_APP_PERMISSIONS },
+      linkRequiredPermissions: { ...LINK_GITHUB_APP_PERMISSIONS },
+      capabilities,
+      installations,
+      repository: {
+        linked: Boolean(activeRepo),
+        repoFullName: activeRepo?.repo_full_name ?? null,
+        defaultBranch: activeRepo?.default_branch ?? null,
+        visibility: activeRepo?.visibility ?? null,
+        validationStatus: activeRepo?.validation_status ?? null,
+        hasPushPermission: Boolean(activeRepo?.permissions?.push),
+        lastValidatedAt: activeRepo?.last_validated_at ?? null,
+        validationErrorMessage: sanitizeGitHubDiagnosticText(activeRepo?.validation_error_message),
+      },
+      remediationSteps,
+    };
+  }
+
   async getAvailableRepositories(
     projectIdOrCode: string,
     installationId: number | undefined,
@@ -234,6 +618,1185 @@ export class GitHubService {
     }
 
     return this.githubClient.listInstallationRepositories(targetInstallationId);
+  }
+
+  private async resolveVerifiedOrgInstallation(
+    project: ProjectEntity,
+    installationId: number | undefined,
+  ): Promise<{
+    orgInstallation: OrganizationGitHubInstallationEntity;
+    installDetails: GitHubInstallationDetails;
+    permissions: Record<string, string>;
+  }> {
+    const activeInstallations = project.organization_id
+      ? await this.githubRepo.findActiveInstallationsByOrg(project.organization_id)
+      : [];
+    if (activeInstallations.length === 0) {
+      throw new ForbiddenException(
+        `La organización del proyecto '${project.code}' no tiene instalaciones GitHub App activas registradas.`,
+      );
+    }
+
+    const orgInstallation = installationId
+      ? activeInstallations.find((inst) => inst.installation_id === installationId)
+      : activeInstallations[0];
+
+    if (!orgInstallation || orgInstallation.status !== 'ACTIVE') {
+      throw new ForbiddenException(
+        `Acceso denegado: la instalación GitHub ${installationId} no pertenece a la organización del proyecto.`,
+      );
+    }
+
+    let installDetails: GitHubInstallationDetails;
+    try {
+      installDetails = await this.githubClient.getInstallation(orgInstallation.installation_id);
+    } catch (err: any) {
+      if (err?.code === 'INSTALLATION_NOT_FOUND' || err?.status === 404) {
+        throw new NotFoundException(
+          `La instalación GitHub ${orgInstallation.installation_id} no existe o fue retirada en GitHub.`,
+        );
+      }
+      throw new BadRequestException(
+        sanitizeGitHubDiagnosticText(err?.message || 'Error al verificar instalación GitHub.'),
+      );
+    }
+
+    if (installDetails.account.login.toLowerCase() !== orgInstallation.account_login.toLowerCase()) {
+      throw new ForbiddenException(
+        `Inconsistencia de cuenta GitHub: '${installDetails.account.login}' no coincide con '${orgInstallation.account_login}'.`,
+      );
+    }
+    if (
+      orgInstallation.target_id &&
+      installDetails.account.id &&
+      Number(orgInstallation.target_id) !== Number(installDetails.account.id)
+    ) {
+      throw new ForbiddenException(
+        'Inconsistencia crítica de identidad numérica de cuenta GitHub (SEC-04).',
+      );
+    }
+
+    const permissions = (installDetails.permissions && Object.keys(installDetails.permissions).length > 0)
+      ? installDetails.permissions
+      : (orgInstallation.permissions ?? {});
+    const missingRead = evaluateMissingAppPermissions(permissions, READ_GITHUB_APP_PERMISSIONS);
+    if (missingRead.length > 0) {
+      throw new ForbiddenException(
+        `Permisos insuficientes para consulta en solo lectura: faltan ${missingRead.join(', ')}.`,
+      );
+    }
+
+    return { orgInstallation, installDetails, permissions };
+  }
+
+  async getRepositoriesDirectory(
+    projectIdOrCode: string,
+    query: {
+      installationId?: number;
+      q?: string;
+      visibility?: string;
+      linkStatus?: string;
+      permission?: string;
+      page?: number;
+      pageSize?: number;
+    },
+    callerUser: AuthenticatedUser,
+  ): Promise<GitHubDirectoryResponse> {
+    const diagnostics = await this.getDiagnostics(projectIdOrCode, callerUser);
+    const installationsWithLinkGap = diagnostics.installations.map((inst) => ({
+      ...inst,
+      missingLinkPermissions: evaluateMissingAppPermissions(inst.permissions, LINK_GITHUB_APP_PERMISSIONS),
+    }));
+
+    if (query.installationId !== undefined) {
+      const requested = installationsWithLinkGap.find((i) => i.installationId === query.installationId);
+      if (!requested) {
+        throw new ForbiddenException(
+          `Acceso denegado: la instalación GitHub ${query.installationId} no pertenece a la organización del proyecto.`,
+        );
+      }
+    }
+
+    const selected =
+      (query.installationId !== undefined
+        ? installationsWithLinkGap.find((i) => i.installationId === query.installationId)
+        : undefined)
+      ?? installationsWithLinkGap.find((i) => i.reachable && i.identityVerified && i.missingPermissions.length === 0)
+      ?? installationsWithLinkGap[0]
+      ?? null;
+
+    let rawRepos: GitHubRepoDetails[] = [];
+    const remediationSteps = [...diagnostics.remediationSteps];
+    let effectiveSummary = diagnostics.summary;
+    let effectiveState = diagnostics.state;
+    const effectiveCapabilities = {
+      ...diagnostics.capabilities,
+      readCatalog: { ...diagnostics.capabilities.readCatalog },
+    };
+
+    if (selected && selected.missingPermissions.length > 0) {
+      effectiveState = 'INSUFFICIENT_PERMISSIONS';
+      effectiveCapabilities.readCatalog = {
+        enabled: false,
+        missingRequirements: [...selected.missingPermissions],
+        reason: `La instalación seleccionada (${selected.accountLogin}) carece de permisos mínimos de lectura: ${selected.missingPermissions.join(', ')}.`,
+      };
+      effectiveSummary = effectiveCapabilities.readCatalog.reason;
+      remediationSteps.unshift(effectiveCapabilities.readCatalog.reason);
+    }
+
+    const selectedCanRead = Boolean(
+      selected &&
+      selected.reachable &&
+      selected.identityVerified &&
+      selected.missingPermissions.length === 0 &&
+      effectiveCapabilities.readCatalog.enabled,
+    );
+
+    if (selected && selectedCanRead) {
+      try {
+        rawRepos = await this.githubClient.listInstallationRepositories(selected.installationId);
+      } catch (err: any) {
+        effectiveSummary = sanitizeGitHubDiagnosticText(
+          err?.message || 'Error al consultar repositorios autorizados de la instalación GitHub.',
+        );
+        remediationSteps.unshift(effectiveSummary);
+        rawRepos = [];
+      }
+    }
+
+    const activeLinks = await this.githubRepo.findActiveIntegrationsByRepoIds(rawRepos.map((r) => r.id));
+    const linkByRepoId = new Map(activeLinks.map((link) => [link.github_repo_id, link]));
+    const selectedAllowsWrite = Boolean(selected && selected.missingLinkPermissions.length === 0);
+
+    const allItems: GitHubDirectoryRepositoryItem[] = rawRepos.map((repo) => {
+      const link = linkByRepoId.get(repo.id);
+      const linkStatus = !link
+        ? 'UNLINKED'
+        : link.project_id === diagnostics.project.id
+          ? 'LINKED_CURRENT'
+          : 'LINKED_OTHER';
+      const canPush = Boolean(repo.permissions?.push) && selectedAllowsWrite;
+      const canPull = Boolean(repo.permissions?.pull ?? true);
+      const effectiveAccess = canPush ? 'WRITE_PUSH' : canPull ? 'READ_ONLY' : 'NO_ACCESS';
+      return {
+        id: repo.id,
+        installationId: selected!.installationId,
+        name: repo.name,
+        fullName: repo.full_name,
+        ownerLogin: repo.owner.login,
+        ownerType: repo.owner.type,
+        visibility: repo.visibility,
+        isPrivate: repo.private,
+        defaultBranch: repo.default_branch,
+        htmlUrl: repo.html_url,
+        description: sanitizeGitHubDiagnosticText(repo.description ?? null) || null,
+        permissions: {
+          pull: canPull,
+          push: Boolean(repo.permissions?.push),
+          admin: Boolean(repo.permissions?.admin),
+        },
+        effectiveAccess,
+        linkStatus,
+        linkedProjectCode: linkStatus === 'LINKED_CURRENT' ? diagnostics.project.code : null,
+        canLinkWithCurrentPermissions: canPush && diagnostics.canConfigure && linkStatus !== 'LINKED_OTHER',
+      };
+    });
+
+    const q = (query.q || '').trim().toLowerCase();
+    const visibilityFilter = (query.visibility || 'ALL').trim().toLowerCase();
+    const linkFilter = (query.linkStatus || 'ALL').trim().toUpperCase();
+    const permFilter = (query.permission || 'ALL').trim().toUpperCase();
+
+    const filtered = allItems.filter((item) => {
+      if (q) {
+        const hay = `${item.fullName} ${item.ownerLogin} ${item.description ?? ''} ${item.defaultBranch}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (visibilityFilter !== 'all' && item.visibility.toLowerCase() !== visibilityFilter) {
+        return false;
+      }
+      if (linkFilter !== 'ALL' && item.linkStatus !== linkFilter) {
+        return false;
+      }
+      if (permFilter === 'PUSH' && item.effectiveAccess !== 'WRITE_PUSH') {
+        return false;
+      }
+      if (permFilter === 'READ_ONLY' && item.effectiveAccess !== 'READ_ONLY') {
+        return false;
+      }
+      return true;
+    });
+
+    const pageSize = Math.max(1, Math.min(Number(query.pageSize) || 10, 50));
+    const totalItems = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+    const page = Math.max(1, Math.min(Number(query.page) || 1, totalPages));
+    const start = (page - 1) * pageSize;
+
+    return {
+      project: diagnostics.project,
+      canConfigure: diagnostics.canConfigure,
+      state: effectiveState,
+      mode: diagnostics.mode,
+      silentFallbackAllowed: false,
+      summary: effectiveSummary,
+      checkedAt: diagnostics.checkedAt,
+      capabilities: effectiveCapabilities,
+      installations: installationsWithLinkGap,
+      selectedInstallationId: selected?.installationId ?? null,
+      indicators: {
+        totalInstallations: installationsWithLinkGap.length,
+        reachableInstallations: installationsWithLinkGap.filter((i) => i.reachable && i.identityVerified).length,
+        totalRepositories: allItems.length,
+        filteredRepositories: filtered.length,
+        linkedCurrentCount: allItems.filter((i) => i.linkStatus === 'LINKED_CURRENT').length,
+        linkedOtherCount: allItems.filter((i) => i.linkStatus === 'LINKED_OTHER').length,
+        pushReadyCount: allItems.filter((i) => i.effectiveAccess === 'WRITE_PUSH').length,
+        readOnlyCount: allItems.filter((i) => i.effectiveAccess === 'READ_ONLY').length,
+      },
+      pagination: {
+        page,
+        pageSize,
+        totalItems,
+        totalPages,
+      },
+      items: filtered.slice(start, start + pageSize),
+      remediationSteps,
+    };
+  }
+
+  async getRepositoryBranches(
+    projectIdOrCode: string,
+    owner: string,
+    repo: string,
+    query: { installationId?: number; page?: number; pageSize?: number },
+    callerUser: AuthenticatedUser,
+  ): Promise<GitHubBranchesResponse> {
+    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    const { orgInstallation } = await this.resolveVerifiedOrgInstallation(project, query.installationId);
+
+    const safePage = Math.max(1, Number(query.page) || 1);
+    const safePageSize = Math.max(1, Math.min(Number(query.pageSize) || 20, 50));
+
+    let repoDetails: GitHubRepoDetails;
+    try {
+      repoDetails = await this.githubClient.getRepository(owner, repo, orgInstallation.installation_id);
+      const { branches, hasMore } = await this.githubClient.listBranches(
+        repoDetails.owner.login,
+        repoDetails.name,
+        orgInstallation.installation_id,
+        safePage,
+        safePageSize,
+      );
+      return {
+        projectId: project.id,
+        installationId: orgInstallation.installation_id,
+        repoFullName: repoDetails.full_name,
+        defaultBranch: repoDetails.default_branch,
+        pagination: {
+          page: safePage,
+          pageSize: safePageSize,
+          hasMore,
+        },
+        branches,
+      };
+    } catch (err: any) {
+      if (err instanceof ForbiddenException || err instanceof NotFoundException || err instanceof BadRequestException) {
+        throw err;
+      }
+      if (err?.code === 'REPO_NOT_FOUND' || err?.status === 404) {
+        throw new NotFoundException(`Repositorio '${owner}/${repo}' no encontrado o no accesible por la instalación.`);
+      }
+      throw new BadRequestException(
+        sanitizeGitHubDiagnosticText(err?.message || 'Error al consultar ramas del repositorio GitHub.'),
+      );
+    }
+  }
+
+  async getRepositoryLastCommit(
+    projectIdOrCode: string,
+    owner: string,
+    repo: string,
+    query: { installationId?: number; branch?: string },
+    callerUser: AuthenticatedUser,
+  ): Promise<GitHubLastCommitResponse> {
+    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    const { orgInstallation } = await this.resolveVerifiedOrgInstallation(project, query.installationId);
+
+    try {
+      const repoDetails = await this.githubClient.getRepository(owner, repo, orgInstallation.installation_id);
+      const targetBranch = (query.branch || '').trim() || repoDetails.default_branch;
+      const branchDetails = await this.githubClient.getBranch(
+        repoDetails.owner.login,
+        repoDetails.name,
+        targetBranch,
+        orgInstallation.installation_id,
+      );
+      const commit = await this.githubClient.getCommit(
+        repoDetails.owner.login,
+        repoDetails.name,
+        branchDetails.sha,
+        orgInstallation.installation_id,
+      );
+      return {
+        projectId: project.id,
+        installationId: orgInstallation.installation_id,
+        repoFullName: repoDetails.full_name,
+        branch: branchDetails.name,
+        sha: commit.sha,
+        shortMessage: sanitizeGitHubDiagnosticText(String(commit.message || '').split(/\r?\n/)[0]),
+        authorName: sanitizeGitHubDiagnosticText(commit.author?.name || 'Desconocido'),
+        committedAt: commit.author?.date || '',
+        filesCount: Array.isArray(commit.files) ? commit.files.length : 0,
+      };
+    } catch (err: any) {
+      if (err instanceof ForbiddenException || err instanceof NotFoundException || err instanceof BadRequestException) {
+        throw err;
+      }
+      if (['REPO_NOT_FOUND', 'BRANCH_NOT_FOUND', 'COMMIT_NOT_FOUND'].includes(err?.code) || err?.status === 404) {
+        throw new NotFoundException(
+          sanitizeGitHubDiagnosticText(err?.message || `Recurso GitHub no encontrado en '${owner}/${repo}'.`),
+        );
+      }
+      throw new BadRequestException(
+        sanitizeGitHubDiagnosticText(err?.message || 'Error al consultar último commit en GitHub.'),
+      );
+    }
+  }
+
+  private async loadConfigReferences(
+    projectId: string,
+    client?: pg.PoolClient | null,
+  ) {
+    const records = await this.githubRepo.findGitHubConfigContextRecords(projectId, client);
+    const methEntity = records.snapshot ? null : await this.planningRepo.findMethodologyByProjectId(projectId, client ?? undefined);
+
+    const templateCode = records.snapshot?.templateCode ?? methEntity?.methodology_type ?? null;
+    const explicitStrategy = records.snapshot?.branchingStrategy ??
+      (methEntity?.configuration_params?.branchingStrategy as string | undefined) ??
+      null;
+    const suggestedStrategy = resolveSuggestedGitStrategy(templateCode, explicitStrategy);
+
+    const seenEcs = new Set<string>();
+    const ecsReferences: GitHubConfigContextEcsReference[] = [];
+    for (const [source, list] of [
+      ['OFFICIAL', records.officialEcs],
+      ['CONFIRMED_DELIVERABLE', records.confirmedDeliverablesEcs],
+      ['SNAPSHOT', records.snapshot?.suggestedEcs ?? []],
+    ] as const) {
+      for (const item of list) {
+        if (!item.path || seenEcs.has(item.code)) continue;
+        seenEcs.add(item.code);
+        ecsReferences.push({
+          code: item.code,
+          name: item.name,
+          path: item.path,
+          source,
+        });
+      }
+    }
+
+    const methodology = {
+      hasConfirmedSnapshot: Boolean(records.snapshot),
+      snapshotId: records.snapshot?.id ?? methEntity?.current_snapshot_id ?? null,
+      snapshotVersion: records.snapshot?.version ?? null,
+      templateId: records.snapshot?.templateId ?? null,
+      templateCode,
+      templateName: records.snapshot?.templateName ?? null,
+      suggestedStrategy,
+      requiresFormalCCB: Boolean(records.snapshot?.requiresFormalCCB),
+      autoTagPattern: records.snapshot?.autoTagPattern ?? null,
+      scmDirectories: records.snapshot?.scmDirectories ?? [],
+    };
+
+    return {
+      methodology,
+      deliverables: records.deliverables,
+      ecsReferences,
+    };
+  }
+
+  private async inspectRemoteForRevision(
+    project: ProjectEntity,
+    target: GitHubConfigRevision | null,
+  ): Promise<{
+    remoteRepoReachable: boolean;
+    remoteHasPush: boolean;
+    remoteHasPrimaryBranch: boolean;
+    appCanLink: boolean;
+    validationFailureReason: string | null;
+    validationStatusOnFailure: GitHubValidationStatus | null;
+  }> {
+    if (!target) {
+      return {
+        remoteRepoReachable: false,
+        remoteHasPush: false,
+        remoteHasPrimaryBranch: false,
+        appCanLink: false,
+        validationFailureReason: null,
+        validationStatusOnFailure: null,
+      };
+    }
+
+    try {
+      const { permissions } = await this.resolveVerifiedOrgInstallation(project, target.installationId);
+      const missingLink = evaluateMissingAppPermissions(permissions, LINK_GITHUB_APP_PERMISSIONS);
+      const appCanLink = missingLink.length === 0;
+      const repoDetails = await this.githubClient.getRepository(
+        target.config.repoOwner,
+        target.config.repoName,
+        target.installationId,
+      );
+      if (Number(repoDetails.id) !== Number(target.githubRepoId)) {
+        return {
+          remoteRepoReachable: false,
+          remoteHasPush: false,
+          remoteHasPrimaryBranch: false,
+          appCanLink,
+          validationFailureReason: 'El repositorio remoto no coincide con el identificador numérico configurado.',
+          validationStatusOnFailure: 'REPO_NOT_FOUND',
+        };
+      }
+      const remoteHasPush = Boolean(repoDetails.permissions?.push);
+      let remoteHasPrimaryBranch = false;
+      try {
+        const branch = await this.githubClient.getBranch(
+          repoDetails.owner.login,
+          repoDetails.name,
+          target.config.primaryBranch,
+          target.installationId,
+        );
+        remoteHasPrimaryBranch = Boolean(branch);
+      } catch {
+        remoteHasPrimaryBranch = false;
+      }
+
+      if (!appCanLink || !remoteHasPush) {
+        return {
+          remoteRepoReachable: true,
+          remoteHasPush,
+          remoteHasPrimaryBranch,
+          appCanLink,
+          validationFailureReason: !remoteHasPush
+            ? 'Permisos insuficientes: el repositorio está en solo lectura (push=false).'
+            : `Faltan permisos en GitHub App: ${missingLink.join(', ')}.`,
+          validationStatusOnFailure: 'PERMISSION_DENIED',
+        };
+      }
+
+      if (!remoteHasPrimaryBranch) {
+        return {
+          remoteRepoReachable: true,
+          remoteHasPush,
+          remoteHasPrimaryBranch: false,
+          appCanLink,
+          validationFailureReason: `La rama principal '${target.config.primaryBranch}' no existe en '${repoDetails.full_name}'.`,
+          validationStatusOnFailure: 'INVALID_CREDENTIALS',
+        };
+      }
+
+      return {
+        remoteRepoReachable: true,
+        remoteHasPush,
+        remoteHasPrimaryBranch,
+        appCanLink,
+        validationFailureReason: null,
+        validationStatusOnFailure: null,
+      };
+    } catch (err: any) {
+      const notFound = err instanceof NotFoundException || err?.code === 'REPO_NOT_FOUND' || err?.status === 404;
+      return {
+        remoteRepoReachable: false,
+        remoteHasPush: false,
+        remoteHasPrimaryBranch: false,
+        appCanLink: false,
+        validationFailureReason: sanitizeGitHubDiagnosticText(err?.message || 'Error al verificar repositorio GitHub.'),
+        validationStatusOnFailure: notFound ? 'REPO_NOT_FOUND' : 'INVALID_CREDENTIALS',
+      };
+    }
+  }
+
+  private async assembleConfigContext(
+    project: ProjectEntity,
+    canConfigure: boolean,
+    client?: pg.PoolClient | null,
+  ): Promise<GitHubConfigContextResponse> {
+    const { methodology, deliverables, ecsReferences } = await this.loadConfigReferences(project.id, client);
+    const available = await this.githubRepo.hasGitHubConfigRevisions(client);
+    const linkedIntegration = await this.githubRepo.findByProjectId(project.id, client);
+
+    const revisions = available
+      ? await this.githubRepo.findGitConfigRevisions(project.id, true, client)
+      : { draft: null, confirmed: null };
+    const targetForReval = revisions.confirmed ?? revisions.draft;
+    const remote = await this.inspectRemoteForRevision(project, targetForReval);
+
+    const revalidation = evaluateGitConfigRevalidation({
+      draft: revisions.draft,
+      confirmed: revisions.confirmed,
+      currentSnapshotId: methodology.snapshotId,
+      currentSnapshotVersion: methodology.snapshotVersion,
+      currentDeliverablesRevisionId: deliverables.revisionId,
+      currentDeliverablesVersion: deliverables.version,
+      ecsReferences,
+      remoteRepoReachable: remote.remoteRepoReachable,
+      remoteHasPush: remote.remoteHasPush,
+      remoteHasPrimaryBranch: remote.remoteHasPrimaryBranch,
+      appCanLink: remote.appCanLink,
+      linkedIntegration,
+    });
+
+    const visibleDraft = canConfigure ? revisions.draft : null;
+    const isMockMode = this.githubClient.isMock;
+    const realLinkAccredited = Boolean(
+      !isMockMode &&
+        revisions.confirmed &&
+        linkedIntegration &&
+        linkedIntegration.validation_status === 'VALIDATED' &&
+        linkedIntegration.permissions?.push &&
+        !revalidation.required,
+    );
+    const notice = revisions.confirmed
+      ? isMockMode
+        ? `Confirmación simulada v${revisions.confirmed.version} sobre ${revisions.confirmed.repoFullName} (modo mock: no acredita vinculación real con GitHub ni habilita activación).`
+        : `Configuración Git confirmada v${revisions.confirmed.version} vinculada realmente a ${revisions.confirmed.repoFullName}.`
+      : visibleDraft
+        ? `Borrador Git guardado para ${visibleDraft.repoFullName} (sin crear ramas, commits ni activar el proyecto).`
+        : 'Configuración temporal en memoria hasta guardar o confirmar: no crea ramas, commits, webhooks ni vinculaciones persistentes.';
+
+    return {
+      project: {
+        id: project.id,
+        code: project.code,
+        name: project.name,
+        organizationId: project.organization_id ?? null,
+      },
+      canConfigure,
+      readOnlyNotice: notice,
+      methodology,
+      deliverables,
+      ecsReferences,
+      strategies: Object.values(GIT_STRATEGY_CONTRACTS),
+      persistence: {
+        available,
+        clientMode: isMockMode ? 'mock' : 'live',
+        realLinkAccredited,
+        draft: visibleDraft,
+        confirmed: revisions.confirmed,
+        linkedIntegration: linkedIntegration && linkedIntegration.validation_status !== 'UNLINKED'
+          ? {
+              id: linkedIntegration.id,
+              repoFullName: linkedIntegration.repo_full_name,
+              githubRepoId: Number(linkedIntegration.github_repo_id),
+              defaultBranch: linkedIntegration.default_branch,
+              installationId: Number(linkedIntegration.installation_id),
+              validationStatus: linkedIntegration.validation_status,
+              hasPushPermission: Boolean(linkedIntegration.permissions?.push),
+              lastValidatedAt: linkedIntegration.last_validated_at ?? null,
+              validationErrorMessage: sanitizeGitHubDiagnosticText(linkedIntegration.validation_error_message),
+            }
+          : null,
+        revalidation,
+      },
+    };
+  }
+
+  async getConfigContext(
+    projectIdOrCode: string,
+    callerUser: AuthenticatedUser,
+  ): Promise<GitHubConfigContextResponse> {
+    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    const canConfigure = await this.canConfigureProject(project, callerUser);
+    return this.assembleConfigContext(project, canConfigure);
+  }
+
+  private async fetchRemoteRepoSnapshotForConfig(
+    project: ProjectEntity,
+    installationId: number,
+    repoOwner: string,
+    repoName: string,
+    expectedRepoId: number | null,
+    primaryBranch: string,
+  ): Promise<{
+    orgInstallation: OrganizationGitHubInstallationEntity;
+    installPermissions: Record<string, string>;
+    canLinkWithAppPermissions: boolean;
+    repoDetails: GitHubRepoDetails;
+    existingBranches: string[];
+    primaryBranchExistsRemote: boolean;
+  }> {
+    const { orgInstallation, permissions } = await this.resolveVerifiedOrgInstallation(project, installationId);
+    const missingLink = evaluateMissingAppPermissions(permissions, LINK_GITHUB_APP_PERMISSIONS);
+    const canLinkWithAppPermissions = missingLink.length === 0;
+
+    let repoDetails: GitHubRepoDetails;
+    try {
+      repoDetails = await this.githubClient.getRepository(repoOwner, repoName, installationId);
+    } catch (err: any) {
+      if (err?.code === 'REPO_NOT_FOUND' || err?.status === 404) {
+        throw new NotFoundException(
+          `El repositorio '${repoOwner}/${repoName}' no existe en GitHub o no está autorizado en la instalación ${installationId}.`,
+        );
+      }
+      throw new BadRequestException(
+        sanitizeGitHubDiagnosticText(err?.message || 'Error al consultar repositorio en GitHub.'),
+      );
+    }
+
+    if (expectedRepoId !== null && Number(repoDetails.id) !== Number(expectedRepoId)) {
+      throw new BadRequestException(
+        `Inconsistencia de repositorio: el ID remoto (${repoDetails.id}) no coincide con el seleccionado (${expectedRepoId}).`,
+      );
+    }
+
+    let existingBranches: string[] = [];
+    try {
+      const { branches } = await this.githubClient.listBranches(
+        repoDetails.owner.login,
+        repoDetails.name,
+        installationId,
+        1,
+        50,
+      );
+      existingBranches = branches.map((b) => b.name);
+    } catch {
+      existingBranches = [];
+    }
+
+    let primaryBranchExistsRemote = existingBranches.includes(primaryBranch.trim());
+    if (!primaryBranchExistsRemote && existingBranches.length > 0 && primaryBranch.trim()) {
+      try {
+        const directBranch = await this.githubClient.getBranch(
+          repoDetails.owner.login,
+          repoDetails.name,
+          primaryBranch.trim(),
+          installationId,
+        );
+        primaryBranchExistsRemote = Boolean(directBranch);
+      } catch {
+        primaryBranchExistsRemote = false;
+      }
+    }
+
+    return {
+      orgInstallation,
+      installPermissions: permissions,
+      canLinkWithAppPermissions,
+      repoDetails,
+      existingBranches,
+      primaryBranchExistsRemote,
+    };
+  }
+
+  async saveGitConfigDraft(
+    projectIdOrCode: string,
+    dto: SaveGitConfigDraftDto,
+    callerUser: AuthenticatedUser,
+  ): Promise<{
+    context: GitHubConfigContextResponse;
+    draft: GitHubConfigRevision;
+    wasIdempotent: boolean;
+  }> {
+    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    await this.assertAdminOrManager(project, callerUser);
+
+    const remote = await this.fetchRemoteRepoSnapshotForConfig(
+      project,
+      dto.installationId,
+      dto.repoOwner,
+      dto.repoName,
+      dto.repoId,
+      dto.primaryBranch,
+    );
+
+    return this.db.transaction(async (client) => {
+      if (client && !(await this.githubRepo.hasGitHubConfigRevisions(client))) {
+        throw new ConflictException('El esquema de persistencia de configuración Git no está disponible.');
+      }
+      if (client) {
+        await this.githubRepo.lockProjectForGitConfig(project.id, client);
+      }
+
+      const { methodology, deliverables, ecsReferences } = await this.loadConfigReferences(project.id, client);
+      const revisions = await this.githubRepo.findGitConfigRevisions(project.id, true, client);
+      const activeById = await this.githubRepo.findActiveByRepoId(remote.repoDetails.id, client);
+      const activeByName = await this.githubRepo.findActiveByRepo(
+        remote.repoDetails.owner.login,
+        remote.repoDetails.name,
+        client,
+      );
+
+      if (
+        dto.snapshotId !== methodology.snapshotId ||
+        dto.deliverablesRevisionId !== deliverables.revisionId
+      ) {
+        throw new ConflictException(
+          'La versión de metodología MIMCP o de entregables cambió. Recarga la configuración Git antes de guardar.',
+        );
+      }
+
+      if ((revisions.confirmed?.version ?? 0) !== dto.baseVersion) {
+        throw new ConflictException(
+          'Existe una configuración Git confirmada más reciente. Recarga antes de continuar.',
+        );
+      }
+
+      const repoLinkedToOther = Boolean(
+        (activeById && activeById.project_id !== project.id) ||
+        (activeByName && activeByName.project_id !== project.id),
+      );
+      if (repoLinkedToOther) {
+        throw new ConflictException(
+          `Conflicto de gobernanza SCM: el repositorio '${remote.repoDetails.full_name}' ya está vinculado a otro proyecto.`,
+        );
+      }
+
+      const { config, hash } = validateAndNormalizeGitConfig({
+        mode: 'DRAFT',
+        installationId: remote.orgInstallation.installation_id,
+        accountLogin: remote.orgInstallation.account_login,
+        repoId: remote.repoDetails.id,
+        repoOwner: remote.repoDetails.owner.login,
+        repoName: remote.repoDetails.name,
+        repoFullName: remote.repoDetails.full_name,
+        repoDefaultBranch: remote.repoDetails.default_branch,
+        repoVisibility: remote.repoDetails.visibility,
+        repoPermissions: remote.repoDetails.permissions,
+        repoLinkedToOther,
+        existingBranches: remote.existingBranches,
+        primaryBranchExistsRemote: remote.primaryBranchExistsRemote,
+        strategy: dto.strategy,
+        primaryBranch: dto.primaryBranch,
+        proposedBranches: dto.proposedBranches,
+        sourceSnapshotId: methodology.snapshotId,
+        sourceSnapshotVersion: methodology.snapshotVersion,
+        sourceDeliverablesRevisionId: deliverables.revisionId,
+        sourceDeliverablesVersion: deliverables.version,
+        hasConfirmedMethodology: methodology.hasConfirmedSnapshot,
+        suggestedStrategy: methodology.suggestedStrategy,
+        ecsReferences,
+        canReadCatalog: true,
+        canLinkWithAppPermissions: remote.canLinkWithAppPermissions,
+      });
+
+      if (
+        revisions.draft?.contentHash === hash &&
+        revisions.draft.snapshotId === methodology.snapshotId &&
+        revisions.draft.deliverablesRevisionId === deliverables.revisionId
+      ) {
+        const context = await this.assembleConfigContext(project, true, client);
+        return { context, draft: revisions.draft, wasIdempotent: true };
+      }
+
+      if ((revisions.draft?.id ?? null) !== dto.expectedRevision) {
+        throw new ConflictException(
+          'El borrador de configuración Git cambió en otra sesión. Recarga la última revisión.',
+        );
+      }
+
+      const draft = await this.githubRepo.saveGitConfigDraft(
+        {
+          projectId: project.id,
+          snapshotId: methodology.snapshotId,
+          deliverablesRevisionId: deliverables.revisionId,
+          baseVersion: dto.baseVersion,
+          installationId: config.installationId,
+          githubRepoId: config.repoId,
+          repoFullName: config.repoFullName,
+          config,
+          hash,
+          actorId: callerUser.id,
+        },
+        client,
+      );
+
+      await this.auditService.logEvent(
+        {
+          eventCode: 'PROJECT_GIT_CONFIG_DRAFT_SAVED',
+          actorUserId: callerUser.id,
+          actorRole: callerUser.activeRoleId,
+          operation: 'SAVE_GIT_CONFIG_DRAFT',
+          entityName: 'project_github_config_revision',
+          entityId: draft.id,
+          projectId: project.id,
+          resultStatus: 'SUCCESS',
+          payloadDiff: {
+            snapshotId: draft.snapshotId,
+            deliverablesRevisionId: draft.deliverablesRevisionId,
+            baseVersion: draft.baseVersion,
+            contentHash: draft.contentHash,
+            installationId: draft.installationId,
+            githubRepoId: draft.githubRepoId,
+            repoFullName: draft.repoFullName,
+            strategy: draft.config.strategy,
+            primaryBranch: draft.config.primaryBranch,
+            proposedBranchesCount: draft.config.proposedBranches.length,
+            hasPushPermission: draft.config.repoPermissions.push,
+          },
+        },
+        client ?? undefined,
+      );
+
+      const context = await this.assembleConfigContext(project, true, client);
+      return { context, draft, wasIdempotent: false };
+    });
+  }
+
+  async confirmAndLinkGitConfig(
+    projectIdOrCode: string,
+    dto: ConfirmGitConfigDto,
+    callerUser: AuthenticatedUser,
+  ): Promise<{
+    context: GitHubConfigContextResponse;
+    confirmed: GitHubConfigRevision;
+    integration: GitHubIntegrationEntity | null;
+    wasIdempotent: boolean;
+    wasMock: boolean;
+  }> {
+    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    await this.assertAdminOrManager(project, callerUser);
+
+    if (process.env.NODE_ENV === 'production' && this.githubClient.isMock) {
+      throw new ForbiddenException(
+        'Operación rechazada: No se permite confirmar vinculaciones GitHub con cliente simulado en producción.',
+      );
+    }
+
+    const isMockMode = this.githubClient.isMock;
+    const preRevisions = await this.githubRepo.findGitConfigRevisions(project.id, true);
+    if (preRevisions.confirmed?.id === dto.draftRevision) {
+      const [context, integration] = await Promise.all([
+        this.assembleConfigContext(project, true),
+        this.githubRepo.findByProjectId(project.id),
+      ]);
+      return {
+        context,
+        confirmed: preRevisions.confirmed,
+        integration,
+        wasIdempotent: true,
+        wasMock: isMockMode,
+      };
+    }
+
+    if (!preRevisions.draft || preRevisions.draft.id !== dto.draftRevision) {
+      throw new ConflictException(
+        'No existe un borrador Git vigente para confirmar o la revisión ya cambió. Guarda el borrador antes de confirmar.',
+      );
+    }
+
+    const remote = await this.fetchRemoteRepoSnapshotForConfig(
+      project,
+      preRevisions.draft.installationId,
+      preRevisions.draft.config.repoOwner,
+      preRevisions.draft.config.repoName,
+      preRevisions.draft.githubRepoId,
+      preRevisions.draft.config.primaryBranch,
+    );
+
+    return this.db.transaction(async (client) => {
+      if (client && !(await this.githubRepo.hasGitHubConfigRevisions(client))) {
+        throw new ConflictException('El esquema de persistencia de configuración Git no está disponible.');
+      }
+      if (client) {
+        await this.githubRepo.lockProjectForGitConfig(project.id, client);
+      }
+
+      const { methodology, deliverables, ecsReferences } = await this.loadConfigReferences(project.id, client);
+      const revisions = await this.githubRepo.findGitConfigRevisions(project.id, true, client);
+      const existingForProject = await this.githubRepo.findByProjectId(project.id, client);
+      const activeById = await this.githubRepo.findActiveByRepoId(remote.repoDetails.id, client);
+      const activeByName = await this.githubRepo.findActiveByRepo(
+        remote.repoDetails.owner.login,
+        remote.repoDetails.name,
+        client,
+      );
+
+      if (revisions.confirmed?.id === dto.draftRevision) {
+        const context = await this.assembleConfigContext(project, true, client);
+        return {
+          context,
+          confirmed: revisions.confirmed,
+          integration: existingForProject,
+          wasIdempotent: true,
+          wasMock: isMockMode,
+        };
+      }
+
+      if (
+        dto.snapshotId !== methodology.snapshotId ||
+        dto.deliverablesRevisionId !== deliverables.revisionId
+      ) {
+        throw new ConflictException(
+          'La versión de metodología o de entregables cambió. Revalida y guarda el borrador antes de confirmar.',
+        );
+      }
+
+      const draft = revisions.draft;
+      if (!draft || draft.id !== dto.draftRevision || draft.baseVersion !== (revisions.confirmed?.version ?? 0)) {
+        throw new ConflictException('La revisión del borrador Git ya no está vigente. Recarga antes de confirmar.');
+      }
+
+      if (
+        draft.snapshotId !== methodology.snapshotId ||
+        draft.deliverablesRevisionId !== deliverables.revisionId
+      ) {
+        throw new ConflictException(
+          'El borrador Git corresponde a otra versión metodológica o de entregables. Guarda nuevamente.',
+        );
+      }
+
+      const repoLinkedToOther = Boolean(
+        (activeById && activeById.project_id !== project.id) ||
+        (activeByName && activeByName.project_id !== project.id),
+      );
+      if (repoLinkedToOther) {
+        throw new ConflictException(
+          `Conflicto de gobernanza SCM: el repositorio '${remote.repoDetails.full_name}' ya está vinculado a otro proyecto.`,
+        );
+      }
+
+      if (
+        existingForProject &&
+        existingForProject.validation_status !== 'UNLINKED' &&
+        Number(existingForProject.github_repo_id) !== Number(remote.repoDetails.id)
+      ) {
+        throw new ConflictException(
+          `El proyecto '${project.code}' ya tiene vinculado el repositorio '${existingForProject.repo_full_name}'. Desvincúlelo antes de confirmar otro repositorio.`,
+        );
+      }
+
+      const { config, hash } = validateAndNormalizeGitConfig({
+        mode: 'CONFIRM',
+        installationId: remote.orgInstallation.installation_id,
+        accountLogin: remote.orgInstallation.account_login,
+        repoId: remote.repoDetails.id,
+        repoOwner: remote.repoDetails.owner.login,
+        repoName: remote.repoDetails.name,
+        repoFullName: remote.repoDetails.full_name,
+        repoDefaultBranch: remote.repoDetails.default_branch,
+        repoVisibility: remote.repoDetails.visibility,
+        repoPermissions: remote.repoDetails.permissions,
+        repoLinkedToOther: false,
+        existingBranches: remote.existingBranches,
+        primaryBranchExistsRemote: remote.primaryBranchExistsRemote,
+        strategy: draft.config.strategy,
+        primaryBranch: draft.config.primaryBranch,
+        proposedBranches: draft.config.proposedBranches,
+        sourceSnapshotId: methodology.snapshotId,
+        sourceSnapshotVersion: methodology.snapshotVersion,
+        sourceDeliverablesRevisionId: deliverables.revisionId,
+        sourceDeliverablesVersion: deliverables.version,
+        hasConfirmedMethodology: methodology.hasConfirmedSnapshot,
+        suggestedStrategy: methodology.suggestedStrategy,
+        ecsReferences,
+        canReadCatalog: true,
+        canLinkWithAppPermissions: remote.canLinkWithAppPermissions,
+      });
+
+      if (hash !== draft.contentHash) {
+        throw new ConflictException('El contenido del borrador Git requiere guardarse nuevamente antes de confirmar.');
+      }
+
+      const savedIntegration = await this.githubRepo.saveIntegration(
+        {
+          projectId: project.id,
+          integrationMode: 'LINK_EXISTING',
+          repoOwner: remote.repoDetails.owner.login,
+          repoName: remote.repoDetails.name,
+          repoFullName: remote.repoDetails.full_name,
+          githubRepoId: remote.repoDetails.id,
+          defaultBranch: config.primaryBranch,
+          installationId: config.installationId,
+          visibility: remote.repoDetails.visibility,
+          permissions: remote.repoDetails.permissions,
+          validationStatus: 'VALIDATED',
+        },
+        client,
+      );
+
+      const confirmed = await this.githubRepo.confirmGitConfigDraft(
+        project.id,
+        draft.id,
+        savedIntegration.id,
+        callerUser.id,
+        client,
+      );
+
+      const accreditSetupActivation = !isMockMode || process.env.NODE_ENV === 'test';
+      await this.planningRepo.saveSetup(
+        project.id,
+        {
+          github_completed: accreditSetupActivation,
+          last_saved_by: callerUser.id,
+        },
+        client,
+      );
+
+      await this.auditService.logEvent(
+        {
+          eventCode: 'PROJECT_GIT_CONFIG_CONFIRMED',
+          actorUserId: callerUser.id,
+          actorRole: callerUser.activeRoleId,
+          operation: 'CONFIRM_GIT_CONFIG',
+          entityName: 'project_github_config_revision',
+          entityId: confirmed.id,
+          projectId: project.id,
+          resultStatus: 'SUCCESS',
+          payloadDiff: {
+            snapshotId: confirmed.snapshotId,
+            deliverablesRevisionId: confirmed.deliverablesRevisionId,
+            githubIntegrationId: savedIntegration.id,
+            baseVersion: confirmed.baseVersion,
+            version: confirmed.version,
+            contentHash: confirmed.contentHash,
+            repoFullName: savedIntegration.repo_full_name,
+            githubRepoId: savedIntegration.github_repo_id,
+            defaultBranch: config.primaryBranch,
+            strategy: config.strategy,
+            proposedBranchesCount: config.proposedBranches.length,
+            simulatedMode: isMockMode,
+            realLinkAccredited: !isMockMode,
+            github_completed: accreditSetupActivation,
+          },
+        },
+        client ?? undefined,
+      );
+
+      await this.auditService.logEvent(
+        {
+          eventCode: 'GITHUB_REPO_LINKED',
+          actorUserId: callerUser.id,
+          actorRole: callerUser.activeRoleId,
+          operation: 'LINK_GITHUB_REPO',
+          entityName: 'github_integration',
+          entityId: savedIntegration.id,
+          projectId: project.id,
+          resultStatus: 'SUCCESS',
+          payloadDiff: {
+            projectId: project.id,
+            projectCode: project.code,
+            repoFullName: savedIntegration.repo_full_name,
+            githubRepoId: savedIntegration.github_repo_id,
+            installationId: savedIntegration.installation_id,
+            defaultBranch: savedIntegration.default_branch,
+            visibility: savedIntegration.visibility,
+            gitConfigVersion: confirmed.version,
+            simulatedMode: isMockMode,
+            realLinkAccredited: !isMockMode,
+          },
+        },
+        client ?? undefined,
+      );
+
+      const context = await this.assembleConfigContext(project, true, client);
+      return {
+        context,
+        confirmed,
+        integration: savedIntegration,
+        wasIdempotent: false,
+        wasMock: isMockMode,
+      };
+    });
+  }
+
+  async revalidateGitConfig(
+    projectIdOrCode: string,
+    callerUser: AuthenticatedUser,
+  ): Promise<{
+    context: GitHubConfigContextResponse;
+    revalidation: GitHubConfigRevalidation;
+  }> {
+    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    await this.assertAdminOrManager(project, callerUser);
+
+    return this.db.transaction(async (client) => {
+      if (client) {
+        await this.githubRepo.lockProjectForGitConfig(project.id, client);
+      }
+
+      const available = await this.githubRepo.hasGitHubConfigRevisions(client);
+      const linkedIntegration = await this.githubRepo.findByProjectId(project.id, client);
+      const revisions = available
+        ? await this.githubRepo.findGitConfigRevisions(project.id, true, client)
+        : { draft: null, confirmed: null };
+      const target = revisions.confirmed ?? revisions.draft;
+      if (!target) {
+        throw new NotFoundException(
+          `El proyecto '${project.code}' no tiene borrador ni configuración Git confirmada para revalidar.`,
+        );
+      }
+
+      const { methodology, deliverables, ecsReferences } = await this.loadConfigReferences(project.id, client);
+      const remote = await this.inspectRemoteForRevision(project, target);
+
+      const revalidation = evaluateGitConfigRevalidation({
+        draft: revisions.draft,
+        confirmed: revisions.confirmed,
+        currentSnapshotId: methodology.snapshotId,
+        currentSnapshotVersion: methodology.snapshotVersion,
+        currentDeliverablesRevisionId: deliverables.revisionId,
+        currentDeliverablesVersion: deliverables.version,
+        ecsReferences,
+        remoteRepoReachable: remote.remoteRepoReachable,
+        remoteHasPush: remote.remoteHasPush,
+        remoteHasPrimaryBranch: remote.remoteHasPrimaryBranch,
+        appCanLink: remote.appCanLink,
+        linkedIntegration,
+      });
+
+      if (linkedIntegration && linkedIntegration.validation_status !== 'UNLINKED') {
+        const nextStatus: GitHubValidationStatus = remote.validationStatusOnFailure ?? 'VALIDATED';
+        await this.githubRepo.updateValidationStatus(
+          linkedIntegration.id,
+          nextStatus,
+          remote.validationFailureReason,
+          client,
+        );
+      }
+
+      const accreditSetupActivation = !this.githubClient.isMock || process.env.NODE_ENV === 'test';
+      const setupCompleted = Boolean(
+        accreditSetupActivation &&
+          revisions.confirmed &&
+          !revalidation.required &&
+          revalidation.status === 'VALID',
+      );
+      await this.planningRepo.saveSetup(
+        project.id,
+        {
+          github_completed: setupCompleted,
+          last_saved_by: callerUser.id,
+        },
+        client,
+      );
+
+      await this.auditService.logEvent(
+        {
+          eventCode: 'PROJECT_GIT_CONFIG_REVALIDATED',
+          actorUserId: callerUser.id,
+          actorRole: callerUser.activeRoleId,
+          operation: 'REVALIDATE_GIT_CONFIG',
+          entityName: 'project_github_config_revision',
+          entityId: target.id,
+          projectId: project.id,
+          resultStatus: revalidation.status === 'OPERATIONAL_BLOCKED' ? 'FAILURE' : 'SUCCESS',
+          payloadDiff: {
+            revisionId: target.id,
+            version: target.version,
+            status: revalidation.status,
+            required: revalidation.required,
+            checks: revalidation.checks,
+            reasons: revalidation.reasons,
+            github_completed: setupCompleted,
+          },
+        },
+        client ?? undefined,
+      );
+
+      const context = await this.assembleConfigContext(project, true, client);
+      return { context, revalidation };
+    });
   }
 
   // ==========================================================================

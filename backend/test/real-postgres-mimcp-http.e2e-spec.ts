@@ -1856,5 +1856,1692 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
         expect(noMetDir.teamConfig.confirmed.config.coverage.evaluationStatus).toBe('NOT_EVALUABLE_NO_METHODOLOGY');
       }, 90_000);
     });
+
+    describe('H02-B5.1: directorio de entregables', () => {
+      const devsecopsCode = 'PRJ-B51-DEVSECOPS';
+      const noMetCode = 'PRJ-B51-SIN-MET';
+      const pu08User = { id: randomUUID(), code: 'USR-B51-ADM', name: 'Admin B51', email: 'usr-b51-adm@exodo.pe' };
+      const unassignedUser = { id: randomUUID(), code: 'USR-B51-NOASIG', name: 'No Asignado B51', email: 'usr-b51-noasig@exodo.pe' };
+      const assignedReader = { id: randomUUID(), code: 'USR-B51-DEV', name: 'Sofía B51', email: 'usr-b51-dev@exodo.pe' };
+
+      let pu08Cookie = '';
+      let unassignedCookie = '';
+      let readerCookie = '';
+      let devsecopsId = '';
+      let noMetId = '';
+
+      const delivDir = (target: string, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(projectPath(target) + '/deliverables-directory').set('Cookie', cookie);
+
+      beforeAll(async () => {
+        await migrateFileB51();
+        for (const [u, roleId] of [[pu08User, 8], [unassignedUser, 6], [assignedReader, 3]] as const) {
+          await adminPool.query(`INSERT INTO traceflow.app_user (id,code,username,email,full_name,password_hash,position,status)
+            SELECT $1,$2::text,lower($2::text),$3,$4,password_hash,'Área técnica','ACTIVE'
+            FROM traceflow.app_user WHERE id=$5`, [u.id, u.code, u.email, u.name, userPu09Authorized.id]);
+          await adminPool.query("INSERT INTO traceflow.user_role_assignment (user_id,role_id,status) VALUES ($1,$2,'ACTIVE')", [u.id, roleId]);
+          await adminPool.query("INSERT INTO traceflow.organization_member (organization_id,user_id,status) VALUES ($1,$2,'ACTIVE')", [orgExodoId, u.id]);
+        }
+        const login = async (email: string, roleId: string) => {
+          const res = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email, password: testPassword, requestedRoleId: roleId });
+          expect(res.status).toBe(200);
+          return res.headers['set-cookie']?.[0] || '';
+        };
+        pu08Cookie = await login(pu08User.email, 'PU-08');
+        unassignedCookie = await login(unassignedUser.email, 'PU-06');
+        readerCookie = await login(assignedReader.email, 'PU-03');
+
+        devsecopsId = await project(devsecopsCode);
+        noMetId = await project(noMetCode);
+
+        const tpl = new MethodologyCatalogService().getTemplateByCode('DEVSECOPS')!;
+        const input = { templateId: tpl.id, startDate: '2027-01-04', totalDurationDays: 90 };
+        const gen = await preview(devsecopsId, input);
+        expect(gen.status).toBe(201);
+        const confMethod = await confirm(devsecopsId, input, gen.body.data.metadata.deterministicHash, null);
+        expect(confMethod.status).toBe(200);
+        const snapId = confMethod.body.data.methodology.snapshot.id as string;
+
+        const planActs = originalActivities(buildSchedule(gen.body.data));
+        const pDraft = await request(app.getHttpServer()).patch(projectPath(devsecopsId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({ planningDraft: { snapshotId: snapId, baseVersion: 0, expectedRevision: null, activities: planActs } });
+        expect(pDraft.status).toBe(200);
+        const pConf = await request(app.getHttpServer()).put(projectPath(devsecopsId) + '/setup/step-3')
+          .set('Cookie', pu09AuthCookie).send({ planningConfirmation: { snapshotId: snapId, draftRevision: pDraft.body.data.planning.draft.id } });
+        expect(pConf.status).toBe(200);
+        const planRevId = pConf.body.data.planning.confirmed.id as string;
+
+        const tDraft = await request(app.getHttpServer()).patch(projectPath(devsecopsId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({
+            teamDraft: {
+              snapshotId: snapId,
+              planningRevisionId: planRevId,
+              baseVersion: 0,
+              expectedRevision: null,
+              assignments: [
+                {
+                  userId: userPu09Authorized.id,
+                  roleCodes: [],
+                  responsibilityIds: ['DEVSECOPS_LEAD', 'PLATFORM_ENGINEER'],
+                  activityCodes: [],
+                  deliverableLinks: [{ deliverableCode: 'DEL-THREAT-MODEL', raciRole: 'ACCOUNTABLE' }],
+                },
+                {
+                  userId: assignedReader.id,
+                  roleCodes: ['PU-03'],
+                  responsibilityIds: ['SECURITY_CHAMPION'],
+                  activityCodes: [],
+                  deliverableLinks: [{ deliverableCode: 'DEL-THREAT-MODEL', raciRole: 'RESPONSIBLE' }],
+                },
+              ],
+              invitations: [],
+            },
+          });
+        expect(tDraft.status).toBe(200);
+        expect((await request(app.getHttpServer()).put(projectPath(devsecopsId) + '/setup/step-2')
+          .set('Cookie', pu09AuthCookie).send({
+            teamConfirmation: { snapshotId: snapId, planningRevisionId: planRevId, draftRevision: tDraft.body.data.teamConfig.draft.id },
+          })).status).toBe(200);
+
+        // Registro oficial vinculado con fecha distinta para comprobar diferenciación + inconsistencia
+        await adminPool.query(
+          `INSERT INTO traceflow.project_deliverable (project_id,code,name,description,expected_type,status,responsible_user_id,target_date)
+           VALUES ($1,'DEL-PIPELINE-CFG','Configuración CI/CD','Oficial','TECHNICAL_DOCUMENT','ACCEPTED',$2,'2028-01-15'),
+                  ($3,'ENT-HIST-01','Acta heredada sin metodología','Oficial histórico','TECHNICAL_DOCUMENT','PENDING',NULL,'2027-02-01')`,
+          [devsecopsId, assignedReader.id, noMetId],
+        );
+      });
+
+      async function migrateFileB51() {
+        for (const f of ['202612010001_mimcp_planning_versions', '202612010002_mimcp_team_versions']) {
+          await adminPool.query(certMigrationSql(fs.readFileSync(path.resolve('../supabase/migrations', f + '.sql'), 'utf8')));
+        }
+      }
+
+      it.each(['CASCADA', 'SCRUM', 'SCRUMBAN', 'DEVSECOPS', 'SDD'] as const)(
+        'recupera el directorio de entregables en solo lectura para %s',
+        async (code) => {
+          const targetId = code === 'DEVSECOPS' ? devsecopsId : await project('PRJ-B51-' + code);
+          if (code !== 'DEVSECOPS') {
+            const tpl = new MethodologyCatalogService().getTemplateByCode(code)!;
+            const input = {
+              templateId: tpl.id,
+              startDate: '2027-01-04',
+              estimatedTeamSize: 6,
+              ...(code === 'SCRUM' ? { sprintDurationWeeks: 2, totalCyclesEstimated: 4 } : { totalDurationDays: 90 }),
+            };
+            const gen = await preview(targetId, input);
+            expect(gen.status).toBe(201);
+            expect((await confirm(targetId, input, gen.body.data.metadata.deterministicHash, null)).status).toBe(200);
+          }
+
+          const before = await state(targetId);
+          const res = await delivDir(targetId);
+          expect(res.status).toBe(200);
+          const body = res.body.data;
+          expect(body.readOnly).toBe(true);
+          expect(body.sources.methodology.code).toBe(code);
+          expect(body.summary.total).toBeGreaterThanOrEqual(6);
+          if (code === 'SCRUMBAN') expect(body.summary.optional).toBe(1);
+          expect(body.items[0].phase.name).toBeTruthy();
+          expect(body.items[0].activities.length).toBeGreaterThan(0);
+
+          const after = await state(targetId);
+          expect(after).toEqual(before);
+        },
+      );
+
+      it('aplica RBAC, aislamiento, oculta borradores y reporta estados incompletos sin escrituras', async () => {
+        expect((await delivDir(devsecopsId, '')).status).toBe(401);
+        expect((await delivDir(devsecopsId, pu08Cookie)).status).toBe(403);
+        expect((await delivDir(devsecopsId, pu09ForeignCookie)).status).toBe(403);
+        expect((await delivDir(devsecopsId, unassignedCookie)).status).toBe(403);
+
+        // Integrante asignado (PU-03) lee estado confirmado sin ver borradores posteriores
+        const snapshotId = (await delivDir(devsecopsId)).body.data.sources.methodology.snapshotId;
+        await adminPool.query(
+          `INSERT INTO traceflow.project_planning_revision (snapshot_id,base_version,version,activities,content_hash,actor_id)
+           VALUES ($1,1,NULL,'[]'::jsonb,$2,$3)`,
+          [snapshotId, 'a'.repeat(64), userPu09Authorized.id],
+        );
+        const readerView = await delivDir(devsecopsId, readerCookie);
+        expect(readerView.status).toBe(200);
+        expect(readerView.body.data.sources.planning.status).toBe('CONFIRMED');
+        await adminPool.query('DELETE FROM traceflow.project_planning_revision WHERE snapshot_id=$1 AND version IS NULL', [snapshotId]);
+
+        const noMetRes = await delivDir(noMetCode);
+        expect(noMetRes.status).toBe(200);
+        expect(noMetRes.body.data.sources.methodology.status).toBe('MISSING');
+        expect(noMetRes.body.data.items.map((i: { code: string; origin: string }) => [i.code, i.origin])).toEqual([
+          ['ENT-HIST-01', 'OFFICIAL_ONLY'],
+        ]);
+      });
+
+      it('recorre asistente Paso 4 y ficha en Chromium para DEVSECOPS y proyecto sin metodología sin escrituras', async () => {
+        const before = await state(devsecopsId);
+        const beforeNoMet = await state(noMetId);
+        await checkInChromium([devsecopsCode, noMetCode]);
+        expect(await state(devsecopsId)).toEqual(before);
+        expect(await state(noMetId)).toEqual(beforeNoMet);
+      }, 90_000);
+    });
+
+    describe('H02-B5.2: configuración temporal de entregables y ECS', () => {
+      const code = 'PRJ-B52-DEVSECOPS';
+      const noMetCode = 'PRJ-B52-SIN-MET';
+      const otherCode = 'PRJ-B52-OTRO';
+      const pu08User = { id: randomUUID(), code: 'USR-B52-ADM', name: 'Admin B52', email: 'usr-b52-adm@exodo.pe' };
+      const readerUser = { id: randomUUID(), code: 'USR-B52-DEV', name: 'Sofía B52', email: 'usr-b52-dev@exodo.pe' };
+
+      let pu08Cookie = '';
+      let readerCookie = '';
+      let devsecopsId = '';
+      let noMetId = '';
+      let otherId = '';
+
+      const delivDir = (target: string, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(projectPath(target) + '/deliverables-directory').set('Cookie', cookie);
+
+      beforeAll(async () => {
+        for (const f of ['202612010001_mimcp_planning_versions', '202612010002_mimcp_team_versions']) {
+          await adminPool.query(certMigrationSql(fs.readFileSync(path.resolve('../supabase/migrations', f + '.sql'), 'utf8')));
+        }
+        for (const [u, roleId] of [[pu08User, 8], [readerUser, 3]] as const) {
+          await adminPool.query(`INSERT INTO traceflow.app_user (id,code,username,email,full_name,password_hash,position,status)
+            SELECT $1,$2::text,lower($2::text),$3,$4,password_hash,'Área técnica','ACTIVE'
+            FROM traceflow.app_user WHERE id=$5`, [u.id, u.code, u.email, u.name, userPu09Authorized.id]);
+          await adminPool.query("INSERT INTO traceflow.user_role_assignment (user_id,role_id,status) VALUES ($1,$2,'ACTIVE')", [u.id, roleId]);
+          await adminPool.query("INSERT INTO traceflow.organization_member (organization_id,user_id,status) VALUES ($1,$2,'ACTIVE')", [orgExodoId, u.id]);
+        }
+        const login = async (email: string, roleId: string) => {
+          const res = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email, password: testPassword, requestedRoleId: roleId });
+          expect(res.status).toBe(200);
+          return res.headers['set-cookie']?.[0] || '';
+        };
+        pu08Cookie = await login(pu08User.email, 'PU-08');
+        readerCookie = await login(readerUser.email, 'PU-03');
+
+        devsecopsId = await project(code);
+        noMetId = await project(noMetCode);
+        otherId = await project(otherCode);
+
+        const tpl = new MethodologyCatalogService().getTemplateByCode('DEVSECOPS')!;
+        const input = { templateId: tpl.id, startDate: '2027-01-04', totalDurationDays: 90 };
+        const gen = await preview(devsecopsId, input);
+        const conf = await confirm(devsecopsId, input, gen.body.data.metadata.deterministicHash, null);
+        const snapId = conf.body.data.methodology.snapshot.id as string;
+
+        const planActs = originalActivities(buildSchedule(gen.body.data));
+        const pDraft = await request(app.getHttpServer()).patch(projectPath(devsecopsId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({ planningDraft: { snapshotId: snapId, baseVersion: 0, expectedRevision: null, activities: planActs } });
+        const pConf = await request(app.getHttpServer()).put(projectPath(devsecopsId) + '/setup/step-3')
+          .set('Cookie', pu09AuthCookie).send({ planningConfirmation: { snapshotId: snapId, draftRevision: pDraft.body.data.planning.draft.id } });
+        const planRevId = pConf.body.data.planning.confirmed.id as string;
+
+        const tDraft = await request(app.getHttpServer()).patch(projectPath(devsecopsId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({
+            teamDraft: {
+              snapshotId: snapId, planningRevisionId: planRevId, baseVersion: 0, expectedRevision: null,
+              assignments: [
+                {
+                  userId: userPu09Authorized.id, roleCodes: [], responsibilityIds: ['DEVSECOPS_LEAD', 'PLATFORM_ENGINEER'],
+                  activityCodes: [], deliverableLinks: [{ deliverableCode: 'DEL-THREAT-MODEL', raciRole: 'ACCOUNTABLE' }],
+                },
+                {
+                  userId: readerUser.id, roleCodes: ['PU-03'], responsibilityIds: ['SECURITY_CHAMPION'],
+                  activityCodes: [], deliverableLinks: [{ deliverableCode: 'DEL-THREAT-MODEL', raciRole: 'RESPONSIBLE' }],
+                },
+              ],
+              invitations: [],
+            },
+          });
+        expect((await request(app.getHttpServer()).put(projectPath(devsecopsId) + '/setup/step-2')
+          .set('Cookie', pu09AuthCookie).send({
+            teamConfirmation: { snapshotId: snapId, planningRevisionId: planRevId, draftRevision: tDraft.body.data.teamConfig.draft.id },
+          })).status).toBe(200);
+
+        await adminPool.query(
+          `INSERT INTO traceflow.config_item (project_id,code,name,item_type,current_library,current_version,file_path,sha256_checksum)
+           VALUES ($1,'ECS-OFICIAL-B52','Pipeline Real B52','DOCUMENTO_TECNICO','TRABAJO','1.0.0','docs/pipeline.yml',repeat('c',64)),
+                  ($2,'ECS-AJENO-B52','ECS Otro Proyecto','CODIGO_FUENTE','TRABAJO','1.0.0','src/otro.ts',repeat('d',64))`,
+          [devsecopsId, otherId],
+        );
+      });
+
+      it('expone ECS candidatos, catálogo oficial aislado y permisos de configuración sin mutar BD', async () => {
+        const before = await state(devsecopsId);
+        const managerRes = await delivDir(devsecopsId);
+        expect(managerRes.status).toBe(200);
+        expect(managerRes.body.data.canConfigure).toBe(true);
+        expect(managerRes.body.data.suggestedEcs.length).toBeGreaterThanOrEqual(3);
+        expect(managerRes.body.data.officialEcs.map((e: { code: string }) => e.code)).toEqual(['ECS-OFICIAL-B52']);
+
+        const readerRes = await delivDir(devsecopsId, readerCookie);
+        expect(readerRes.status).toBe(200);
+        expect(readerRes.body.data.canConfigure).toBe(false);
+        expect((await delivDir(devsecopsId, pu08Cookie)).status).toBe(403);
+        expect((await delivDir(devsecopsId, pu09ForeignCookie)).status).toBe(403);
+        expect(await state(devsecopsId)).toEqual(before);
+      });
+
+      it('recorre configurador temporal, validación, ficha y sin metodología en Chromium sin escrituras', async () => {
+        const before = await state(devsecopsId);
+        const beforeNoMet = await state(noMetId);
+        await checkInChromium([code, noMetCode]);
+        expect(await state(devsecopsId)).toEqual(before);
+        expect(await state(noMetId)).toEqual(beforeNoMet);
+      }, 90_000);
+    });
+
+    describe('H02-B5.3: persistencia, confirmación y trazabilidad de entregables', () => {
+      const code = 'PRJ-B53-DEVSECOPS';
+      const noMetCode = 'PRJ-B53-SIN-MET';
+      const otherCode = 'PRJ-B53-OTRO';
+      const migration = '202612010003_mimcp_deliverables_versions';
+      const migrateFile = (file: string) => adminPool.query(certMigrationSql(
+        fs.readFileSync(path.resolve('../supabase/migrations', file + '.sql'), 'utf8'),
+      ));
+
+      const pu08User = { id: randomUUID(), code: 'USR-B53-ADM', name: 'Admin B53', email: 'usr-b53-adm@exodo.pe' };
+      const readerUser = { id: randomUUID(), code: 'USR-B53-DEV', name: 'Sofía B53', email: 'usr-b53-dev@exodo.pe' };
+      const unassignedUser = { id: randomUUID(), code: 'USR-B53-NOASIG', name: 'Externa Equipo B53', email: 'usr-b53-noasig@exodo.pe' };
+
+      let pu08Cookie = '';
+      let readerCookie = '';
+      let devsecopsId = '';
+      let noMetId = '';
+      let otherId = '';
+      let snapshotId = '';
+      let planningRevisionId = '';
+      let teamRevisionId = '';
+      let officialEcsId = '';
+      let foreignEcsId = '';
+      let officialDeliverableId = '';
+      let foreignDeliverableId = '';
+
+      const delivDir = (target = code, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(projectPath(target) + '/deliverables-directory').set('Cookie', cookie);
+      const saveDraft = (target: string, deliverablesDraft: object, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).patch(projectPath(target) + '/setup/progress').set('Cookie', cookie).send({ deliverablesDraft });
+      const confirmDelivs = (target: string, deliverablesConfirmation: object, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).put(projectPath(target) + '/setup/step-4').set('Cookie', cookie).send({ deliverablesConfirmation });
+
+      beforeAll(async () => {
+        await migrateFile('202612010001_mimcp_planning_versions');
+        await migrateFile('202612010002_mimcp_team_versions');
+        await migrateFile(migration);
+
+        for (const [u, roleId] of [[pu08User, 8], [readerUser, 3], [unassignedUser, 6]] as const) {
+          await adminPool.query(`INSERT INTO traceflow.app_user (id,code,username,email,full_name,password_hash,position,status)
+            SELECT $1,$2::text,lower($2::text),$3,$4,password_hash,'Área técnica','ACTIVE'
+            FROM traceflow.app_user WHERE id=$5`, [u.id, u.code, u.email, u.name, userPu09Authorized.id]);
+          await adminPool.query("INSERT INTO traceflow.user_role_assignment (user_id,role_id,status) VALUES ($1,$2,'ACTIVE')", [u.id, roleId]);
+          await adminPool.query("INSERT INTO traceflow.organization_member (organization_id,user_id,status) VALUES ($1,$2,'ACTIVE')", [orgExodoId, u.id]);
+        }
+        const login = async (email: string, roleId: string) => {
+          const res = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email, password: testPassword, requestedRoleId: roleId });
+          expect(res.status).toBe(200);
+          return res.headers['set-cookie']?.[0] || '';
+        };
+        pu08Cookie = await login(pu08User.email, 'PU-08');
+        readerCookie = await login(readerUser.email, 'PU-03');
+
+        devsecopsId = await project(code);
+        noMetId = await project(noMetCode);
+        otherId = await project(otherCode);
+
+        const tpl = new MethodologyCatalogService().getTemplateByCode('DEVSECOPS')!;
+        const input = { templateId: tpl.id, startDate: '2027-01-04', totalDurationDays: 90 };
+        const gen = await preview(devsecopsId, input);
+        expect(gen.status).toBe(201);
+        const conf = await confirm(devsecopsId, input, gen.body.data.metadata.deterministicHash, null);
+        expect(conf.status).toBe(200);
+        snapshotId = conf.body.data.methodology.snapshot.id;
+
+        const planActs = originalActivities(buildSchedule(gen.body.data));
+        const pDraft = await request(app.getHttpServer()).patch(projectPath(devsecopsId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({ planningDraft: { snapshotId, baseVersion: 0, expectedRevision: null, activities: planActs } });
+        expect(pDraft.status).toBe(200);
+        const pConf = await request(app.getHttpServer()).put(projectPath(devsecopsId) + '/setup/step-3')
+          .set('Cookie', pu09AuthCookie).send({ planningConfirmation: { snapshotId, draftRevision: pDraft.body.data.planning.draft.id } });
+        expect(pConf.status).toBe(200);
+        planningRevisionId = pConf.body.data.planning.confirmed.id;
+
+        const tDraft = await request(app.getHttpServer()).patch(projectPath(devsecopsId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({
+            teamDraft: {
+              snapshotId, planningRevisionId, baseVersion: 0, expectedRevision: null,
+              assignments: [
+                {
+                  userId: userPu09Authorized.id, roleCodes: [], responsibilityIds: ['DEVSECOPS_LEAD', 'PLATFORM_ENGINEER'],
+                  activityCodes: [], deliverableLinks: [{ deliverableCode: 'DEL-THREAT-MODEL', raciRole: 'ACCOUNTABLE' }],
+                },
+                {
+                  userId: readerUser.id, roleCodes: ['PU-03'], responsibilityIds: ['SECURITY_CHAMPION'],
+                  activityCodes: [], deliverableLinks: [{ deliverableCode: 'DEL-THREAT-MODEL', raciRole: 'RESPONSIBLE' }],
+                },
+              ],
+              invitations: [],
+            },
+          });
+        expect(tDraft.status).toBe(200);
+        const tConf = await request(app.getHttpServer()).put(projectPath(devsecopsId) + '/setup/step-2')
+          .set('Cookie', pu09AuthCookie).send({
+            teamConfirmation: { snapshotId, planningRevisionId, draftRevision: tDraft.body.data.teamConfig.draft.id },
+          });
+        expect(tConf.status).toBe(200);
+        teamRevisionId = tConf.body.data.teamConfig.confirmed.id;
+
+        const ecsRows = await adminPool.query<{ id: string; project_id: string }>(
+          `INSERT INTO traceflow.config_item (project_id,code,name,item_type,current_library,current_version,file_path,sha256_checksum)
+           VALUES ($1,'ECS-OFICIAL-B53','Pipeline Real B53','DOCUMENTO_TECNICO','TRABAJO','1.0.0','docs/pipeline-b53.yml',repeat('c',64)),
+                  ($2,'ECS-AJENO-B53','ECS Otro Proyecto','CODIGO_FUENTE','TRABAJO','1.0.0','src/otro-b53.ts',repeat('d',64))
+           RETURNING id, project_id`,
+          [devsecopsId, otherId],
+        );
+        officialEcsId = ecsRows.rows.find(r => r.project_id === devsecopsId)!.id;
+        foreignEcsId = ecsRows.rows.find(r => r.project_id === otherId)!.id;
+
+        const delivRows = await adminPool.query<{ id: string; project_id: string }>(
+          `INSERT INTO traceflow.project_deliverable (project_id,code,name,description,expected_type,status,target_date)
+           VALUES ($1,'ENT-HIST-B53','Acta oficial previa','Registro oficial','TECHNICAL_DOCUMENT','PENDING','2027-02-01'),
+                  ($2,'ENT-AJENO-B53','Entrega Otro Proyecto','Registro externo','TECHNICAL_DOCUMENT','PENDING','2027-02-01')
+           RETURNING id, project_id`,
+          [noMetId, otherId],
+        );
+        officialDeliverableId = delivRows.rows.find(r => r.project_id === noMetId)!.id;
+        foreignDeliverableId = delivRows.rows.find(r => r.project_id === otherId)!.id;
+      });
+
+      const buildValidItems = (dir: { items: Array<Record<string, any>> }) => dir.items.map(item => ({
+        key: item.key,
+        code: item.code,
+        name: item.name,
+        description: item.description ?? '',
+        origin: item.origin,
+        requirement: item.requirement,
+        isMandatory: item.isMandatory,
+        ecsType: item.ecsType,
+        phaseCode: item.phase?.code ?? '',
+        dueDate: item.dueDate ?? '',
+        suggestedPath: item.suggestedPath ?? '',
+        milestoneCodes: (item.milestones ?? []).map((m: { code: string }) => m.code),
+        activityCodes: (item.activities ?? []).map((a: { code: string }) => a.code),
+        accountableUserId: item.raci?.accountable?.[0]?.assignees?.[0]?.userId ?? userPu09Authorized.id,
+        responsibleUserId: item.raci?.responsible?.[0]?.assignees?.[0]?.userId ?? readerUser.id,
+        ecsMode: 'NEW_CANDIDATE' as const,
+        ecsCode: `ECS-${String(item.code).replace(/^DEL-/, '')}`,
+        ecsName: `ECS ${item.name}`,
+        ecsItemType: item.ecsType,
+        ecsPath: item.suggestedPath || `docs/${String(item.code).toLowerCase()}.md`,
+        officialEcsId: null as string | null,
+        officialDeliverableId: item.officialRecord?.id ?? null,
+      }));
+
+      it('revierte y reaplica la migración incremental con privilegios mínimos e inmutabilidad', async () => {
+        await migrateFile(migration);
+        await migrateFile(migration);
+        const reg = async () => (await adminPool.query(
+          `SELECT to_regclass('traceflow.project_deliverables_revision') IS NOT NULL AS deliverables,
+                  to_regclass('traceflow.project_team_revision') IS NOT NULL AS team,
+                  to_regclass('traceflow.project_planning_revision') IS NOT NULL AS planning`,
+        )).rows[0];
+        expect(await reg()).toEqual({ deliverables: true, team: true, planning: true });
+        const grants = (await appPool.query(`SELECT
+          has_table_privilege(current_user, 'traceflow.project_deliverables_revision', 'SELECT') AS select,
+          has_table_privilege(current_user, 'traceflow.project_deliverables_revision', 'INSERT') AS insert,
+          has_table_privilege(current_user, 'traceflow.project_deliverables_revision', 'UPDATE') AS update,
+          has_table_privilege(current_user, 'traceflow.project_deliverables_revision', 'DELETE') AS delete,
+          has_table_privilege(current_user, 'traceflow.project_deliverables_revision', 'TRUNCATE') AS truncate`)).rows[0];
+        expect(grants).toEqual({ select: true, insert: true, update: true, delete: false, truncate: false });
+        await migrateFile(migration + '_rollback');
+        await migrateFile(migration + '_rollback');
+        expect(await reg()).toEqual({ deliverables: false, team: true, planning: true });
+        await migrateFile(migration);
+        expect(await reg()).toEqual({ deliverables: true, team: true, planning: true });
+      });
+
+      it('valida RBAC, SoD, aislamiento multitenant, referencias, compuertas e impide bypass en endpoints históricos', async () => {
+        const dir = (await delivDir(devsecopsId)).body.data;
+        const validItems = buildValidItems(dir);
+        const basePayload = (items: object[]) => ({
+          snapshotId, planningRevisionId, teamRevisionId, baseVersion: 0, expectedRevision: null, items,
+        });
+
+        for (const [cookie, expected] of [
+          ['', 401],
+          [pu09RevokedCookie, 403],
+          [pu09ForeignCookie, 403],
+          [pu01StakeholderCookie, 403],
+          [pu08Cookie, 403],
+          [readerCookie, 403],
+        ] as const) {
+          expect((await saveDraft(devsecopsId, basePayload(validItems), cookie)).status).toBe(expected);
+        }
+
+        const gateIdx = validItems.findIndex(i => i.requirement === 'MANDATORY_GATE');
+        const dupCode = validItems.map((item, idx) => (idx === 1 ? { ...item, code: validItems[0].code } : item));
+        const downgradedGate = validItems.map((item, idx) =>
+          (idx === gateIdx ? { ...item, requirement: 'OPTIONAL', isMandatory: false } : item));
+        const missingGate = validItems.filter((_, idx) => idx !== gateIdx);
+        const badDate = validItems.map((item, idx) => (idx === 0 ? { ...item, dueDate: '2029-12-31' } : item));
+        const badActivity = validItems.map((item, idx) => (idx === 0 ? { ...item, activityCodes: ['ACT-INEXISTENTE'] } : item));
+        const badMilestone = validItems.map((item, idx) => (idx === 0 ? { ...item, milestoneCodes: ['MS-INEXISTENTE'] } : item));
+        const unassignedRaci = validItems.map((item, idx) => (idx === 0 ? { ...item, responsibleUserId: unassignedUser.id } : item));
+        const pu08Raci = validItems.map((item, idx) => (idx === 0 ? { ...item, accountableUserId: pu08User.id } : item));
+        const foreignEcs = validItems.map((item, idx) =>
+          (idx === 0 ? { ...item, ecsMode: 'OFFICIAL', officialEcsId: foreignEcsId } : item));
+        const foreignDeliv = validItems.map((item, idx) =>
+          (idx === 0 ? { ...item, officialDeliverableId: foreignDeliverableId } : item));
+        const collisionOfficialPath = validItems.map((item, idx) =>
+          (idx === 0 ? { ...item, ecsPath: 'docs/pipeline-b53.yml' } : item));
+
+        for (const [items, expected] of [
+          [dupCode, 400],
+          [downgradedGate, 400],
+          [missingGate, 400],
+          [badDate, 400],
+          [badActivity, 400],
+          [badMilestone, 400],
+          [unassignedRaci, 400],
+          [pu08Raci, 403],
+          [foreignEcs, 404],
+          [foreignDeliv, 403],
+          [collisionOfficialPath, 400],
+        ] as [object[], number][]) {
+          const res = await saveDraft(devsecopsId, basePayload(items));
+          expect(res.status).toBe(expected);
+        }
+
+        // Bypass históricos bloqueados
+        expect((await request(app.getHttpServer()).patch(projectPath(devsecopsId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({ wizardStep: 4, draftPayload: { validation_completed: true } })).status).toBe(400);
+        expect((await request(app.getHttpServer()).patch(projectPath(devsecopsId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({ wizardStep: 4, deliverablesDraft: basePayload(validItems) })).status).toBe(400);
+        expect((await request(app.getHttpServer()).put(projectPath(devsecopsId) + '/setup/step-4')
+          .set('Cookie', pu09AuthCookie).send({})).status).toBe(400);
+        expect((await request(app.getHttpServer()).post(projectPath(devsecopsId) + '/deliverables')
+          .set('Cookie', pu09AuthCookie).send({
+            code: 'ENT-ECS-EXT', name: 'Intento ECS Ajeno', expectedType: 'TECHNICAL_DOCUMENT', associatedEcsId: foreignEcsId,
+          })).status).toBe(400);
+        expect((await request(app.getHttpServer()).post(projectPath(devsecopsId) + '/deliverables')
+          .set('Cookie', pu08Cookie).send({
+            code: 'ENT-PU08', name: 'Intento PU08', expectedType: 'TECHNICAL_DOCUMENT',
+          })).status).toBe(403);
+      });
+
+      it('serializa concurrencia, revierte ante fallo de auditoría, preserva BD oficial y revalida ante cambios', async () => {
+        const revCode = 'PRJ-B53-REVAL';
+        const revId = await project(revCode);
+        const input = { templateId: 'tpl-devsecops-continuous-v1', startDate: '2027-01-04', totalDurationDays: 90 };
+        const gen = await preview(revId, input);
+        const conf = await confirm(revId, input, gen.body.data.metadata.deterministicHash, null);
+        const snap1 = conf.body.data.methodology.snapshot.id as string;
+        const pActs = originalActivities(buildSchedule(gen.body.data));
+        const pDraft = await request(app.getHttpServer()).patch(projectPath(revId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({ planningDraft: { snapshotId: snap1, baseVersion: 0, expectedRevision: null, activities: pActs } });
+        const pConf = await request(app.getHttpServer()).put(projectPath(revId) + '/setup/step-3')
+          .set('Cookie', pu09AuthCookie).send({ planningConfirmation: { snapshotId: snap1, draftRevision: pDraft.body.data.planning.draft.id } });
+        const planRev1 = pConf.body.data.planning.confirmed.id as string;
+
+        const tDraft = await request(app.getHttpServer()).patch(projectPath(revId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({
+            teamDraft: {
+              snapshotId: snap1, planningRevisionId: planRev1, baseVersion: 0, expectedRevision: null,
+              assignments: [
+                { userId: userPu09Authorized.id, roleCodes: [], responsibilityIds: ['DEVSECOPS_LEAD'], activityCodes: [], deliverableLinks: [] },
+                { userId: readerUser.id, roleCodes: ['PU-03'], responsibilityIds: ['SECURITY_CHAMPION'], activityCodes: [], deliverableLinks: [] },
+              ],
+              invitations: [],
+            },
+          });
+        const tConf = await request(app.getHttpServer()).put(projectPath(revId) + '/setup/step-2')
+          .set('Cookie', pu09AuthCookie).send({ teamConfirmation: { snapshotId: snap1, planningRevisionId: planRev1, draftRevision: tDraft.body.data.teamConfig.draft.id } });
+        const teamRev1 = tConf.body.data.teamConfig.confirmed.id as string;
+
+        const dir = (await delivDir(revId)).body.data;
+        const items1 = buildValidItems(dir);
+        const items2 = [...items1, { ...items1[0], key: 'CUSTOM:EXTRA', code: 'DEL-EXTRA-B53', origin: 'CUSTOM', requirement: 'OPTIONAL', isMandatory: false, milestoneCodes: [], activityCodes: [], ecsCode: 'ECS-EXTRA-B53', ecsPath: 'docs/extra-b53.md' }];
+        const pay1 = { snapshotId: snap1, planningRevisionId: planRev1, teamRevisionId: teamRev1, baseVersion: 0, expectedRevision: null, items: items1 };
+        const pay2 = { ...pay1, items: items2 };
+
+        // Concurrencia e idempotencia de borrador
+        const replies = await Promise.all([saveDraft(revId, pay1), saveDraft(revId, pay2)]);
+        expect(replies.map(r => r.status).sort()).toEqual([200, 409]);
+        const winIdx = replies.findIndex(r => r.status === 200);
+        const draftId = replies[winIdx].body.data.deliverablesConfig.draft.id as string;
+        const retry = await saveDraft(revId, [pay1, pay2][winIdx]);
+        expect(retry.status).toBe(200);
+        expect(retry.body.data.wasIdempotent).toBe(true);
+
+        // Integrante lector no ve borradores sin confirmar
+        const readerViewBefore = (await delivDir(revId, readerCookie)).body.data;
+        expect(readerViewBefore.deliverablesConfig.draft).toBeNull();
+
+        // Rollback transaccional si falla auditoría SHA-256
+        const audit = app.get(AuditService);
+        const log = audit.logEvent.bind(audit);
+        const failSpy = vi.spyOn(audit, 'logEvent').mockImplementation(async (event, client) => {
+          if (event.eventCode === 'PROJECT_DELIV_CONFIRMED') await client.query('SELECT 1/0');
+          return log(event, client);
+        });
+        try {
+          expect((await confirmDelivs(revId, { snapshotId: snap1, planningRevisionId: planRev1, teamRevisionId: teamRev1, draftRevision: draftId })).status).toBe(500);
+        } finally {
+          failSpy.mockRestore();
+        }
+        expect((await state(revId)).setup.validation_completed).toBe(false);
+
+        const beforeOfficial = await state(revId);
+        // Confirmación válida + idempotencia
+        const okConfirm = await confirmDelivs(revId, { snapshotId: snap1, planningRevisionId: planRev1, teamRevisionId: teamRev1, draftRevision: draftId });
+        expect(okConfirm.status).toBe(200);
+        expect(okConfirm.body.data.deliverablesConfig.confirmed.version).toBe(1);
+        expect(okConfirm.body.data.setup.validation_completed).toBe(true);
+        const okRetry = await confirmDelivs(revId, { snapshotId: snap1, planningRevisionId: planRev1, teamRevisionId: teamRev1, draftRevision: draftId });
+        expect(okRetry.status).toBe(200);
+        expect(okRetry.body.data.wasIdempotent).toBe(true);
+
+        // Preserva ECS oficiales, entregas oficiales y estado BORRADOR
+        const afterOfficial = await state(revId);
+        expect(afterOfficial.ecs).toBe(beforeOfficial.ecs);
+        expect(afterOfficial.deliverables).toBe(beforeOfficial.deliverables);
+        expect(afterOfficial.baselines).toBe(beforeOfficial.baselines);
+        expect(afterOfficial.status).toBe('BORRADOR');
+
+        // Inmutabilidad en BD
+        await expect(appPool.query(
+          "UPDATE traceflow.project_deliverables_revision SET content_hash = repeat('0', 64) WHERE id = $1", [draftId],
+        )).rejects.toThrow(/inmutable/i);
+
+        // Revalidación por cambio de equipo
+        const t2Draft = await request(app.getHttpServer()).patch(projectPath(revId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie).send({
+            teamDraft: {
+              snapshotId: snap1, planningRevisionId: planRev1, baseVersion: 1, expectedRevision: null,
+              assignments: [
+                { userId: userPu09Authorized.id, roleCodes: [], responsibilityIds: ['DEVSECOPS_LEAD'], activityCodes: [], deliverableLinks: [] },
+                { userId: readerUser.id, roleCodes: ['PU-03'], responsibilityIds: ['SECURITY_CHAMPION'], activityCodes: [], deliverableLinks: [], functionalTitle: 'Arquitectura v2' },
+              ],
+              invitations: [],
+            },
+          });
+        expect(t2Draft.status).toBe(200);
+        expect((await request(app.getHttpServer()).put(projectPath(revId) + '/setup/step-2')
+          .set('Cookie', pu09AuthCookie).send({ teamConfirmation: { snapshotId: snap1, planningRevisionId: planRev1, draftRevision: t2Draft.body.data.teamConfig.draft.id } })).status).toBe(200);
+        const afterTeamChange = (await delivDir(revId)).body.data;
+        expect(afterTeamChange.deliverablesConfig.revalidation.required).toBe(true);
+        expect(afterTeamChange.completedSteps).not.toContain(4);
+
+        // Revalidación por cambio metodológico
+        const wfInput = { templateId: 'tpl-waterfall-v1', startDate: '2027-01-04', totalDurationDays: 100 };
+        const wfGen = await preview(revId, wfInput);
+        expect((await confirm(revId, wfInput, wfGen.body.data.metadata.deterministicHash, 1)).status).toBe(200);
+        const afterMethChange = (await delivDir(revId)).body.data;
+        expect(afterMethChange.deliverablesConfig.revalidation.required).toBe(true);
+        expect(afterMethChange.completedSteps).not.toContain(4);
+      });
+
+      it('guarda, recupera y confirma entregables y ECS en Chromium y sin metodología preservando BD oficial', async () => {
+        const noMetBefore = await adminPool.query(
+          'SELECT id, code, status, associated_ecs_id FROM traceflow.project_deliverable WHERE id=$1', [officialDeliverableId],
+        );
+        const ecsBefore = await state(devsecopsId);
+
+        await checkInChromium([code, noMetCode]);
+
+        const devState = await state(devsecopsId);
+        expect(devState.status).toBe('BORRADOR');
+        expect(devState.setup.validation_completed).toBe(true);
+        expect(devState.ecs).toBe(ecsBefore.ecs);
+        expect(devState.deliverables).toBe(ecsBefore.deliverables);
+        expect(devState.baselines).toBe(ecsBefore.baselines);
+
+        const dirAfter = (await delivDir(devsecopsId)).body.data;
+        expect(dirAfter.completedSteps).toContain(4);
+        expect(dirAfter.deliverablesConfig.confirmed.version).toBe(1);
+        const linkedOfficial = dirAfter.deliverablesConfig.confirmed.config.items.find((i: { officialEcsId: string | null }) => i.officialEcsId === officialEcsId);
+        expect(linkedOfficial?.ecsCode).toBe('ECS-OFICIAL-B53');
+
+        const noMetAfter = await adminPool.query(
+          'SELECT id, code, status, associated_ecs_id FROM traceflow.project_deliverable WHERE id=$1', [officialDeliverableId],
+        );
+        expect(noMetAfter.rows).toEqual(noMetBefore.rows);
+        const noMetDir = (await delivDir(noMetCode)).body.data;
+        expect(noMetDir.deliverablesConfig.confirmed.version).toBe(1);
+      }, 90_000);
+    });
+
+    describe('H02-C.1: configuración segura de GitHub App', () => {
+      const code = 'PRJ-C1-GITHUB';
+      const pu08User = { id: randomUUID(), code: 'USR-C1-ADM', name: 'Admin C1', email: 'usr-c1-adm@exodo.pe' };
+      const readerUser = { id: randomUUID(), code: 'USR-C1-ARQ', name: 'Elena C1', email: 'usr-c1-arq@exodo.pe' };
+      const unassignedUser = { id: randomUUID(), code: 'USR-C1-DEV', name: 'No Asignado C1', email: 'usr-c1-dev@exodo.pe' };
+
+      let projectId = '';
+      let pu08Cookie = '';
+      let readerCookie = '';
+      let unassignedCookie = '';
+
+      const diagnostics = (target: string, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(projectPath(target) + '/github/diagnostics').set('Cookie', cookie);
+
+      beforeAll(async () => {
+        for (const [u, roleId] of [[pu08User, 8], [readerUser, 3], [unassignedUser, 6]] as const) {
+          await adminPool.query(`INSERT INTO traceflow.app_user (id,code,username,email,full_name,password_hash,position,status)
+            SELECT $1,$2::text,lower($2::text),$3,$4,password_hash,'Área técnica','ACTIVE'
+            FROM traceflow.app_user WHERE id=$5`, [u.id, u.code, u.email, u.name, userPu09Authorized.id]);
+          await adminPool.query("INSERT INTO traceflow.user_role_assignment (user_id,role_id,status) VALUES ($1,$2,'ACTIVE')", [u.id, roleId]);
+          await adminPool.query("INSERT INTO traceflow.organization_member (organization_id,user_id,status) VALUES ($1,$2,'ACTIVE')", [orgExodoId, u.id]);
+        }
+        const login = async (email: string, roleId: string) => {
+          const res = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email, password: testPassword, requestedRoleId: roleId });
+          expect(res.status).toBe(200);
+          return res.headers['set-cookie']?.[0] || '';
+        };
+        pu08Cookie = await login(pu08User.email, 'PU-08');
+        readerCookie = await login(readerUser.email, 'PU-03');
+        unassignedCookie = await login(unassignedUser.email, 'PU-06');
+
+        projectId = await project(code);
+        await adminPool.query(
+          `INSERT INTO traceflow.user_project_assignment (user_id, project_id, assigned_by)
+           VALUES ($1, $2, $3)`,
+          [readerUser.id, projectId, userPu09Authorized.id],
+        );
+      });
+
+      it('expone diagnóstico GitHub solo lectura con RBAC, aislamiento multitenant y protección de secretos', async () => {
+        const beforeState = await state(projectId);
+        const beforeAudits = await adminPool.query<{ n: number }>('SELECT count(*)::int AS n FROM traceflow.audit_log WHERE project_id=$1', [projectId]);
+
+        expect((await request(app.getHttpServer()).get(projectPath(projectId) + '/github/diagnostics')).status).toBe(401);
+        expect((await diagnostics(projectId, pu08Cookie)).status).toBe(403);
+        expect((await diagnostics(projectId, pu09ForeignCookie)).status).toBe(403);
+        expect((await diagnostics(projectId, unassignedCookie)).status).toBe(403);
+
+        const readerRes = await diagnostics(projectId, readerCookie);
+        expect(readerRes.status).toBe(200);
+        expect(readerRes.body.data).toMatchObject({
+          canConfigure: false,
+          state: 'MOCK',
+          mode: 'mock',
+          silentFallbackAllowed: false,
+          requiredPermissions: {
+            metadata: 'read',
+            contents: 'read',
+          },
+          linkRequiredPermissions: {
+            metadata: 'read',
+            contents: 'write',
+          },
+        });
+
+        const managerRes = await diagnostics(projectId, pu09AuthCookie);
+        expect(managerRes.status).toBe(200);
+        expect(managerRes.body.data).toMatchObject({
+          project: { id: projectId, code },
+          canConfigure: true,
+          state: 'MOCK',
+          mode: 'mock',
+          silentFallbackAllowed: false,
+        });
+
+        const serialized = JSON.stringify(managerRes.body);
+        expect(serialized).not.toMatch(/BEGIN (?:RSA )?PRIVATE KEY|gh[ps]_[A-Za-z0-9]+|Authorization/i);
+
+        const afterAudits = await adminPool.query<{ n: number }>('SELECT count(*)::int AS n FROM traceflow.audit_log WHERE project_id=$1', [projectId]);
+        expect(afterAudits.rows[0].n).toBe(beforeAudits.rows[0].n);
+        expect(await state(projectId)).toEqual(beforeState);
+      });
+
+      it('renderiza diagnóstico GitHub en ficha y asistente sin escrituras ni secretos', async () => {
+        const beforeState = await state(projectId);
+        await checkInChromium([code]);
+        expect(await state(projectId)).toEqual(beforeState);
+      }, 90_000);
+    });
+
+    describe('H02-C.2.1: directorio de repositorios reales', () => {
+      const code = 'PRJ-C21-DIR';
+      const pu08User = { id: randomUUID(), code: 'USR-C21-ADM', name: 'Admin C21', email: 'usr-c21-adm@exodo.pe' };
+      const readerUser = { id: randomUUID(), code: 'USR-C21-ARQ', name: 'Elena C21', email: 'usr-c21-arq@exodo.pe' };
+      const unassignedUser = { id: randomUUID(), code: 'USR-C21-DEV', name: 'No Asignado C21', email: 'usr-c21-dev@exodo.pe' };
+
+      let projectId = '';
+      let emptyOrgProjectId = '';
+      let pu08Cookie = '';
+      let readerCookie = '';
+      let unassignedCookie = '';
+
+      const dir = (target: string, qs = '', cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(projectPath(target) + '/github/directory' + qs).set('Cookie', cookie);
+      const branches = (target: string, owner: string, repo: string, qs = '', cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(`${projectPath(target)}/github/repositories/${owner}/${repo}/branches${qs}`).set('Cookie', cookie);
+      const lastCommit = (target: string, owner: string, repo: string, qs = '', cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(`${projectPath(target)}/github/repositories/${owner}/${repo}/last-commit${qs}`).set('Cookie', cookie);
+
+      beforeAll(async () => {
+        for (const [u, roleId] of [[pu08User, 8], [readerUser, 3], [unassignedUser, 6]] as const) {
+          await adminPool.query(`INSERT INTO traceflow.app_user (id,code,username,email,full_name,password_hash,position,status)
+            SELECT $1,$2::text,lower($2::text),$3,$4,password_hash,'Área técnica','ACTIVE'
+            FROM traceflow.app_user WHERE id=$5`, [u.id, u.code, u.email, u.name, userPu09Authorized.id]);
+          await adminPool.query("INSERT INTO traceflow.user_role_assignment (user_id,role_id,status) VALUES ($1,$2,'ACTIVE')", [u.id, roleId]);
+          await adminPool.query("INSERT INTO traceflow.organization_member (organization_id,user_id,status) VALUES ($1,$2,'ACTIVE')", [orgExodoId, u.id]);
+        }
+        const login = async (email: string, roleId: string) => {
+          const res = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email, password: testPassword, requestedRoleId: roleId });
+          expect(res.status).toBe(200);
+          return res.headers['set-cookie']?.[0] || '';
+        };
+        pu08Cookie = await login(pu08User.email, 'PU-08');
+        readerCookie = await login(readerUser.email, 'PU-03');
+        unassignedCookie = await login(unassignedUser.email, 'PU-06');
+
+        projectId = await project(code);
+        await adminPool.query(
+          'INSERT INTO traceflow.user_project_assignment (user_id, project_id, assigned_by) VALUES ($1, $2, $3)',
+          [readerUser.id, projectId, userPu09Authorized.id],
+        );
+        await adminPool.query(
+          `UPDATE traceflow.organization_github_installation
+           SET status = 'ACTIVE', target_id = 501, account_login = 'exodo-org'
+           WHERE organization_id = $1 AND installation_id = 12345678`,
+          [orgExodoId],
+        );
+
+        const createdInca = await request(app.getHttpServer()).post('/api/v1/projects').set('Cookie', pu09ForeignCookie)
+          .send({ code: 'PRJ-C21-VACIO', projectKey: 'PC21V', name: 'Inca sin instalación', clientName: 'Entidad Inca', organizationId: orgIncaId });
+        expect(createdInca.status).toBe(201);
+        emptyOrgProjectId = createdInca.body.data.id;
+
+        const mockClient = app.get<any>('IGitHubApiClient');
+        if (typeof mockClient?.addMockRepository === 'function') {
+          mockClient.addMockRepository({
+            id: 1479802079,
+            name: 'TraceFlow_SCM_Sandbox',
+            full_name: 'JMedina255/TraceFlow_SCM_Sandbox',
+            owner: { login: 'JMedina255', id: 127976668, type: 'User' },
+            private: false,
+            default_branch: 'master',
+            visibility: 'public',
+            permissions: { pull: true, push: false, admin: false },
+            html_url: 'https://github.com/JMedina255/TraceFlow_SCM_Sandbox',
+            description: 'Sandbox de solo lectura',
+          });
+        }
+      });
+
+      afterAll(async () => {
+        const mockClient = app.get<any>('IGitHubApiClient');
+        if (Array.isArray(mockClient?.mockRepositories)) {
+          mockClient.mockRepositories = mockClient.mockRepositories.filter((r: { id: number }) => r.id !== 1479802079);
+        }
+        await adminPool.query(
+          `UPDATE traceflow.organization_github_installation
+           SET status = 'SUSPENDED'
+           WHERE organization_id = $1 AND installation_id = 12345678`,
+          [orgExodoId],
+        );
+      });
+
+      it('consulta directorio, filtros, paginación, ramas y último commit con RBAC y DA-06 sin escrituras', async () => {
+        const beforeState = await state(projectId);
+        const beforeAudits = await adminPool.query<{ n: number }>('SELECT count(*)::int AS n FROM traceflow.audit_log WHERE project_id=$1', [projectId]);
+
+        expect((await request(app.getHttpServer()).get(projectPath(projectId) + '/github/directory')).status).toBe(401);
+        expect((await dir(projectId, '', pu08Cookie)).status).toBe(403);
+        expect((await dir(projectId, '', pu09ForeignCookie)).status).toBe(403);
+        expect((await dir(projectId, '', unassignedCookie)).status).toBe(403);
+        expect((await dir(projectId, '?installationId=99999999', pu09AuthCookie)).status).toBe(403);
+
+        const emptyOrgRes = await dir(emptyOrgProjectId, '', pu09ForeignCookie);
+        expect(emptyOrgRes.status).toBe(200);
+        expect(emptyOrgRes.body.data.installations).toEqual([]);
+        expect(emptyOrgRes.body.data.items).toEqual([]);
+
+        const page1 = await dir(projectId, '?page=1&pageSize=2', readerCookie);
+        expect(page1.status).toBe(200);
+        expect(page1.body.data).toMatchObject({
+          canConfigure: false,
+          selectedInstallationId: 12345678,
+          pagination: { page: 1, pageSize: 2, totalItems: 7, totalPages: 4 },
+        });
+        expect(page1.body.data.items).toHaveLength(2);
+
+        const sandbox = await dir(projectId, '?q=Sandbox&permission=READ_ONLY&visibility=public', pu09AuthCookie);
+        expect(sandbox.status).toBe(200);
+        expect(sandbox.body.data.items).toHaveLength(1);
+        expect(sandbox.body.data.items[0]).toMatchObject({
+          fullName: 'JMedina255/TraceFlow_SCM_Sandbox',
+          defaultBranch: 'master',
+          visibility: 'public',
+          effectiveAccess: 'READ_ONLY',
+          linkStatus: 'UNLINKED',
+          canLinkWithCurrentPermissions: false,
+        });
+
+        const branchesRes = await branches(projectId, 'JMedina255', 'TraceFlow_SCM_Sandbox', '?page=1&pageSize=2', readerCookie);
+        expect(branchesRes.status).toBe(200);
+        expect(branchesRes.body.data.defaultBranch).toBe('master');
+        expect(branchesRes.body.data.branches.map((b: { name: string }) => b.name)).toEqual(['master', 'develop']);
+
+        const commitRes = await lastCommit(projectId, 'JMedina255', 'TraceFlow_SCM_Sandbox', '?branch=master', readerCookie);
+        expect(commitRes.status).toBe(200);
+        expect(commitRes.body.data).toMatchObject({
+          repoFullName: 'JMedina255/TraceFlow_SCM_Sandbox',
+          branch: 'master',
+        });
+        expect(JSON.stringify(commitRes.body)).not.toMatch(/BEGIN (?:RSA )?PRIVATE KEY|gh[ps]_[A-Za-z0-9]+|Authorization/i);
+
+        const afterAudits = await adminPool.query<{ n: number }>('SELECT count(*)::int AS n FROM traceflow.audit_log WHERE project_id=$1', [projectId]);
+        expect(afterAudits.rows[0].n).toBe(beforeAudits.rows[0].n);
+        expect(await state(projectId)).toEqual(beforeState);
+      });
+
+      it('navega directorio de repositorios, filtros, paginación, ramas y último commit en Chromium sin escrituras', async () => {
+        const beforeState = await state(projectId);
+        await checkInChromium([code]);
+        expect(await state(projectId)).toEqual(beforeState);
+      }, 90_000);
+    });
+
+    describe('H02-C.2.2: configuración Git temporal', () => {
+      const devsecopsCode = 'PRJ-C22-DEVSECOPS';
+      const noMetCode = 'PRJ-C22-SIN-MET';
+      const pu08User = { id: randomUUID(), code: 'USR-C22-ADM', name: 'Admin C22', email: 'usr-c22-adm@exodo.pe' };
+      const readerUser = { id: randomUUID(), code: 'USR-C22-ARQ', name: 'Elena C22', email: 'usr-c22-arq@exodo.pe' };
+      const unassignedUser = { id: randomUUID(), code: 'USR-C22-DEV', name: 'No Asignado C22', email: 'usr-c22-dev@exodo.pe' };
+
+      let devsecopsId = '';
+      let noMetId = '';
+      let pu08Cookie = '';
+      let readerCookie = '';
+      let unassignedCookie = '';
+
+      const cfgCtx = (target: string, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(projectPath(target) + '/github/config-context').set('Cookie', cookie);
+
+      beforeAll(async () => {
+        for (const [u, roleId] of [[pu08User, 8], [readerUser, 3], [unassignedUser, 6]] as const) {
+          await adminPool.query(`INSERT INTO traceflow.app_user (id,code,username,email,full_name,password_hash,position,status)
+            SELECT $1,$2::text,lower($2::text),$3,$4,password_hash,'Área técnica','ACTIVE'
+            FROM traceflow.app_user WHERE id=$5`, [u.id, u.code, u.email, u.name, userPu09Authorized.id]);
+          await adminPool.query("INSERT INTO traceflow.user_role_assignment (user_id,role_id,status) VALUES ($1,$2,'ACTIVE')", [u.id, roleId]);
+          await adminPool.query("INSERT INTO traceflow.organization_member (organization_id,user_id,status) VALUES ($1,$2,'ACTIVE')", [orgExodoId, u.id]);
+        }
+        const login = async (email: string, roleId: string) => {
+          const res = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email, password: testPassword, requestedRoleId: roleId });
+          expect(res.status).toBe(200);
+          return res.headers['set-cookie']?.[0] || '';
+        };
+        pu08Cookie = await login(pu08User.email, 'PU-08');
+        readerCookie = await login(readerUser.email, 'PU-03');
+        unassignedCookie = await login(unassignedUser.email, 'PU-06');
+
+        devsecopsId = await project(devsecopsCode);
+        noMetId = await project(noMetCode);
+        await adminPool.query(
+          'INSERT INTO traceflow.user_project_assignment (user_id, project_id, assigned_by) VALUES ($1, $2, $3)',
+          [readerUser.id, devsecopsId, userPu09Authorized.id],
+        );
+
+        const tpl = new MethodologyCatalogService().getTemplateByCode('DEVSECOPS')!;
+        const input = { templateId: tpl.id, startDate: '2027-01-04', totalDurationDays: 90 };
+        const gen = await preview(devsecopsId, input);
+        expect(gen.status).toBe(201);
+        expect((await confirm(devsecopsId, input, gen.body.data.metadata.deterministicHash, null)).status).toBe(200);
+
+        await adminPool.query(
+          `UPDATE traceflow.organization_github_installation
+           SET status = 'ACTIVE', target_id = 501, account_login = 'exodo-org'
+           WHERE organization_id = $1 AND installation_id = 12345678`,
+          [orgExodoId],
+        );
+
+        const mockClient = app.get<any>('IGitHubApiClient');
+        if (typeof mockClient?.addMockRepository === 'function') {
+          mockClient.addMockRepository({
+            id: 1479802079,
+            name: 'TraceFlow_SCM_Sandbox',
+            full_name: 'JMedina255/TraceFlow_SCM_Sandbox',
+            owner: { login: 'JMedina255', id: 127976668, type: 'User' },
+            private: false,
+            default_branch: 'master',
+            visibility: 'public',
+            permissions: { pull: true, push: false, admin: false },
+            html_url: 'https://github.com/JMedina255/TraceFlow_SCM_Sandbox',
+            description: 'Sandbox de solo lectura',
+          });
+        }
+      });
+
+      afterAll(async () => {
+        const mockClient = app.get<any>('IGitHubApiClient');
+        if (Array.isArray(mockClient?.mockRepositories)) {
+          mockClient.mockRepositories = mockClient.mockRepositories.filter((r: { id: number }) => r.id !== 1479802079);
+        }
+        await adminPool.query(
+          `UPDATE traceflow.organization_github_installation
+           SET status = 'SUSPENDED'
+           WHERE organization_id = $1 AND installation_id = 12345678`,
+          [orgExodoId],
+        );
+      });
+
+      it('expone contexto MIMCP/ECS en solo lectura con RBAC y DA-06 y 0 escrituras', async () => {
+        const beforeState = await state(devsecopsId);
+        const beforeAudits = await adminPool.query<{ n: number }>('SELECT count(*)::int AS n FROM traceflow.audit_log WHERE project_id=$1', [devsecopsId]);
+
+        expect((await request(app.getHttpServer()).get(projectPath(devsecopsId) + '/github/config-context')).status).toBe(401);
+        expect((await cfgCtx(devsecopsId, pu08Cookie)).status).toBe(403);
+        expect((await cfgCtx(devsecopsId, pu09ForeignCookie)).status).toBe(403);
+        expect((await cfgCtx(devsecopsId, unassignedCookie)).status).toBe(403);
+
+        const readerRes = await cfgCtx(devsecopsId, readerCookie);
+        expect(readerRes.status).toBe(200);
+        expect(readerRes.body.data).toMatchObject({
+          canConfigure: false,
+          methodology: {
+            hasConfirmedSnapshot: true,
+            templateCode: 'DEVSECOPS',
+            suggestedStrategy: 'TRUNK_BASED',
+          },
+        });
+        expect(readerRes.body.data.ecsReferences.length).toBeGreaterThan(0);
+
+        const noMetRes = await cfgCtx(noMetId, pu09AuthCookie);
+        expect(noMetRes.status).toBe(200);
+        expect(noMetRes.body.data).toMatchObject({
+          canConfigure: true,
+          methodology: {
+            hasConfirmedSnapshot: false,
+            suggestedStrategy: null,
+          },
+        });
+
+        const afterAudits = await adminPool.query<{ n: number }>('SELECT count(*)::int AS n FROM traceflow.audit_log WHERE project_id=$1', [devsecopsId]);
+        expect(afterAudits.rows[0].n).toBe(beforeAudits.rows[0].n);
+        expect(await state(devsecopsId)).toEqual(beforeState);
+      });
+
+      it('configura estrategia, ramas, validaciones, vista previa y aviso al descartar en Chromium sin escrituras', async () => {
+        const beforeDev = await state(devsecopsId);
+        const beforeNoMet = await state(noMetId);
+        await checkInChromium([devsecopsCode, noMetCode]);
+        expect(await state(devsecopsId)).toEqual(beforeDev);
+        expect(await state(noMetId)).toEqual(beforeNoMet);
+      }, 90_000);
+    });
+
+    describe('H02-C.2.3: persistencia y vinculación Git', () => {
+      const devsecopsCode = 'PRJ-C23-DEVSECOPS';
+      const noMetCode = 'PRJ-C23-SIN-MET';
+      const otherCode = 'PRJ-C23-OTRO';
+      const migration = '202612020001_github_config_versions';
+      const migrateFile = (file: string) => adminPool.query(certMigrationSql(
+        fs.readFileSync(path.resolve('../supabase/migrations', file + '.sql'), 'utf8'),
+      ));
+
+      const pu08User = { id: randomUUID(), code: 'USR-C23-ADM', name: 'Admin C23', email: 'usr-c23-adm@exodo.pe' };
+      const readerUser = { id: randomUUID(), code: 'USR-C23-ARQ', name: 'Elena C23', email: 'usr-c23-arq@exodo.pe' };
+      const unassignedUser = { id: randomUUID(), code: 'USR-C23-DEV', name: 'No Asignado C23', email: 'usr-c23-dev@exodo.pe' };
+
+      let devsecopsId = '';
+      let noMetId = '';
+      let otherId = '';
+      let snapshotId = '';
+      let pu08Cookie = '';
+      let readerCookie = '';
+      let unassignedCookie = '';
+      const readOnlyRepoId = 2479802079;
+      const emptyPushRepoId = 2479802080;
+
+      const cfgCtx = (target: string, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(projectPath(target) + '/github/config-context').set('Cookie', cookie);
+      const saveGitDraft = (target: string, body: object, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).patch(projectPath(target) + '/github/config/draft').set('Cookie', cookie).send(body);
+      const confirmGit = (target: string, body: object, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).put(projectPath(target) + '/github/config/confirm').set('Cookie', cookie).send(body);
+      const revalidateGit = (target: string, cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).post(projectPath(target) + '/github/config/revalidate').set('Cookie', cookie).send({});
+
+      beforeAll(async () => {
+        for (const [u, roleId] of [[pu08User, 8], [readerUser, 3], [unassignedUser, 6]] as const) {
+          await adminPool.query(`INSERT INTO traceflow.app_user (id,code,username,email,full_name,password_hash,position,status)
+            SELECT $1,$2::text,lower($2::text),$3,$4,password_hash,'Área técnica','ACTIVE'
+            FROM traceflow.app_user WHERE id=$5`, [u.id, u.code, u.email, u.name, userPu09Authorized.id]);
+          await adminPool.query("INSERT INTO traceflow.user_role_assignment (user_id,role_id,status) VALUES ($1,$2,'ACTIVE')", [u.id, roleId]);
+          await adminPool.query("INSERT INTO traceflow.organization_member (organization_id,user_id,status) VALUES ($1,$2,'ACTIVE')", [orgExodoId, u.id]);
+        }
+        const login = async (email: string, roleId: string) => {
+          const res = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email, password: testPassword, requestedRoleId: roleId });
+          expect(res.status).toBe(200);
+          return res.headers['set-cookie']?.[0] || '';
+        };
+        pu08Cookie = await login(pu08User.email, 'PU-08');
+        readerCookie = await login(readerUser.email, 'PU-03');
+        unassignedCookie = await login(unassignedUser.email, 'PU-06');
+
+        devsecopsId = await project(devsecopsCode);
+        noMetId = await project(noMetCode);
+        otherId = await project(otherCode);
+        await adminPool.query(
+          'INSERT INTO traceflow.user_project_assignment (user_id, project_id, assigned_by) VALUES ($1, $2, $3)',
+          [readerUser.id, devsecopsId, userPu09Authorized.id],
+        );
+
+        const tpl = new MethodologyCatalogService().getTemplateByCode('DEVSECOPS')!;
+        const input = { templateId: tpl.id, startDate: '2027-01-04', totalDurationDays: 90 };
+        const gen = await preview(devsecopsId, input);
+        expect(gen.status).toBe(201);
+        const conf = await confirm(devsecopsId, input, gen.body.data.metadata.deterministicHash, null);
+        expect(conf.status).toBe(200);
+        snapshotId = conf.body.data.methodology.snapshot.id;
+
+        await adminPool.query(
+          `UPDATE traceflow.organization_github_installation
+           SET status = 'ACTIVE', target_id = 501, account_login = 'exodo-org',
+               permissions = '{"issues":"write","contents":"write","pull_requests":"write","metadata":"read"}'::jsonb
+           WHERE organization_id = $1 AND installation_id = 12345678`,
+          [orgExodoId],
+        );
+
+        const mockClient = app.get<any>('IGitHubApiClient');
+        if (typeof mockClient?.addMockRepository === 'function') {
+          mockClient.addMockRepository({
+            id: readOnlyRepoId,
+            name: 'ReadOnly_Sandbox',
+            full_name: 'exodo-org/ReadOnly_Sandbox',
+            owner: { login: 'exodo-org', id: 501, type: 'Organization' },
+            private: false,
+            default_branch: 'master',
+            visibility: 'public',
+            permissions: { pull: true, push: false, admin: false },
+            html_url: 'https://github.com/exodo-org/ReadOnly_Sandbox',
+            description: 'Repositorio sintético de solo lectura',
+          });
+          mockClient.addMockRepository({
+            id: emptyPushRepoId,
+            name: 'Empty_Repo',
+            full_name: 'exodo-org/Empty_Repo',
+            owner: { login: 'exodo-org', id: 501, type: 'Organization' },
+            private: true,
+            default_branch: 'master',
+            visibility: 'private',
+            permissions: { pull: true, push: true, admin: true },
+            html_url: 'https://github.com/exodo-org/Empty_Repo',
+            description: 'Repositorio sintético vacío sin ramas',
+          });
+        }
+        if (typeof mockClient?.setMockRepoBranches === 'function') {
+          mockClient.setMockRepoBranches(emptyPushRepoId, []);
+        }
+      });
+
+      afterAll(async () => {
+        const mockClient = app.get<any>('IGitHubApiClient');
+        if (typeof mockClient?.setMockRepoBranches === 'function') {
+          mockClient.setMockRepoBranches(emptyPushRepoId, null);
+        }
+        if (Array.isArray(mockClient?.mockRepositories)) {
+          mockClient.mockRepositories = mockClient.mockRepositories.filter(
+            (r: { id: number }) => ![readOnlyRepoId, emptyPushRepoId].includes(r.id),
+          );
+        }
+        await adminPool.query(
+          `UPDATE traceflow.organization_github_installation
+           SET status = 'SUSPENDED'
+           WHERE organization_id = $1 AND installation_id = 12345678`,
+          [orgExodoId],
+        );
+      });
+
+      it('revierte y reaplica la migración incremental con privilegios mínimos e inmutabilidad', async () => {
+        await migrateFile(migration);
+        await migrateFile(migration);
+        const reg = async () => (await adminPool.query(
+          `SELECT to_regclass('traceflow.project_github_config_revision') IS NOT NULL AS github_cfg`,
+        )).rows[0];
+        expect(await reg()).toEqual({ github_cfg: true });
+
+        const grants = (await appPool.query(`SELECT
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'SELECT') AS select,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'INSERT') AS insert,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'UPDATE') AS update,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'DELETE') AS delete,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'TRUNCATE') AS truncate`)).rows[0];
+        expect(grants).toEqual({ select: true, insert: true, update: true, delete: false, truncate: false });
+
+        await migrateFile(migration + '_rollback');
+        await migrateFile(migration + '_rollback');
+        expect(await reg()).toEqual({ github_cfg: false });
+        await migrateFile(migration);
+        expect(await reg()).toEqual({ github_cfg: true });
+      });
+
+      it('guarda y recupera borrador en solo lectura y vacío, respeta RBAC/DA-06 y bloquea bypass y push=false', async () => {
+        const roDraftPayload = {
+          installationId: 12345678,
+          repoId: readOnlyRepoId,
+          repoOwner: 'exodo-org',
+          repoName: 'ReadOnly_Sandbox',
+          strategy: 'TRUNK_BASED',
+          primaryBranch: 'master',
+          proposedBranches: [
+            { name: 'release/v1.0', purpose: 'RELEASE', baseBranch: 'master', protected: true, ecsPathPrefix: 'docs/' },
+          ],
+          snapshotId,
+          deliverablesRevisionId: null,
+          baseVersion: 0,
+          expectedRevision: null,
+        };
+
+        for (const [cookie, expected] of [
+          ['', 401],
+          [pu09RevokedCookie, 403],
+          [pu09ForeignCookie, 403],
+          [pu01StakeholderCookie, 403],
+          [pu08Cookie, 403],
+          [unassignedCookie, 403],
+          [readerCookie, 403],
+        ] as const) {
+          expect((await saveGitDraft(devsecopsId, roDraftPayload, cookie)).status).toBe(expected);
+        }
+
+        // Bloquea bypass desde /setup/progress
+        const bypassRes = await request(app.getHttpServer())
+          .patch(projectPath(devsecopsId) + '/setup/progress')
+          .set('Cookie', pu09AuthCookie)
+          .send({ wizardStep: 4, draftPayload: { github_completed: true, githubDraft: {} } });
+        expect(bypassRes.status).toBe(400);
+
+        // Referencia residual main cuando rama principal es master debe rechazarse
+        const residualRes = await saveGitDraft(devsecopsId, {
+          ...roDraftPayload,
+          proposedBranches: [
+            { name: 'release/v1.0', purpose: 'RELEASE', baseBranch: 'main', protected: true, ecsPathPrefix: 'docs/' },
+          ],
+        });
+        expect(residualRes.status).toBe(400);
+
+        // Guardar borrador en solo lectura (push=false) y repo vacío sí funciona sin activar vinculación
+        const savedRo = await saveGitDraft(devsecopsId, roDraftPayload);
+        expect(savedRo.status).toBe(200);
+        expect(savedRo.body.data.wasIdempotent).toBe(false);
+        const roDraftId: string = savedRo.body.data.draft.id;
+
+        // Idempotencia al reenviar exactamente el mismo borrador
+        const savedIdem = await saveGitDraft(devsecopsId, { ...roDraftPayload, expectedRevision: roDraftId });
+        expect(savedIdem.status).toBe(200);
+        expect(savedIdem.body.data.wasIdempotent).toBe(true);
+
+        // Lectura recupera el borrador para el gestor, lo oculta para el lector
+        const mgrCtx = await cfgCtx(devsecopsId, pu09AuthCookie);
+        expect(mgrCtx.status).toBe(200);
+        expect(mgrCtx.body.data.persistence.draft.id).toBe(roDraftId);
+        expect(mgrCtx.body.data.persistence.confirmed).toBeNull();
+        const readerCtx = await cfgCtx(devsecopsId, readerCookie);
+        expect(readerCtx.status).toBe(200);
+        expect(readerCtx.body.data.persistence.draft).toBeNull();
+
+        // Bloqueo de confirmación operativa con push=false
+        const blockedPush = await confirmGit(devsecopsId, {
+          draftRevision: roDraftId,
+          snapshotId,
+          deliverablesRevisionId: null,
+        });
+        expect(blockedPush.status).toBe(403);
+
+        // Bloqueo de confirmación operativa con repositorio vacío aunque tenga push=true
+        const emptyDraft = await saveGitDraft(devsecopsId, {
+          ...roDraftPayload,
+          repoId: emptyPushRepoId,
+          repoName: 'Empty_Repo',
+          expectedRevision: roDraftId,
+        });
+        expect(emptyDraft.status).toBe(200);
+        const blockedEmpty = await confirmGit(devsecopsId, {
+          draftRevision: emptyDraft.body.data.draft.id,
+          snapshotId,
+          deliverablesRevisionId: null,
+        });
+        expect(blockedEmpty.status).toBe(400);
+
+        // Guardar también borrador válido sin metodología confirmada
+        const noMetSave = await saveGitDraft(noMetId, {
+          ...roDraftPayload,
+          snapshotId: null,
+        });
+        expect(noMetSave.status).toBe(200);
+        expect((await state(noMetId)).setup.github_completed).toBe(false);
+        expect((await state(devsecopsId)).setup.github_completed).toBe(false);
+        expect((await state(devsecopsId)).status).toBe('BORRADOR');
+      });
+
+      it('serializa concurrencia, garantiza idempotencia y rollback transaccional, vincula por servicio existente y revalida cambios', async () => {
+        const beforeCtx = await cfgCtx(devsecopsId, pu09AuthCookie);
+        const currentDraftId: string = beforeCtx.body.data.persistence.draft.id;
+
+        // Preparar borrador sobre repositorio con push=true y ramas existentes (exodo-org/billetera-fintech-repo)
+        const pushDraftPayload = {
+          installationId: 12345678,
+          repoId: 9004,
+          repoOwner: 'exodo-org',
+          repoName: 'billetera-fintech-repo',
+          strategy: 'TRUNK_BASED',
+          primaryBranch: 'main',
+          proposedBranches: [
+            { name: 'release/v1.0', purpose: 'RELEASE', baseBranch: 'main', protected: true, ecsPathPrefix: 'docs/' },
+          ],
+          snapshotId,
+          deliverablesRevisionId: null,
+          baseVersion: 0,
+          expectedRevision: currentDraftId,
+        };
+        const savedPush = await saveGitDraft(devsecopsId, pushDraftPayload);
+        expect(savedPush.status).toBe(200);
+        const pushDraftId: string = savedPush.body.data.draft.id;
+
+        // Rollback transaccional ante fallo de auditoría SHA-256
+        const auditSvc = app.get(AuditService);
+        const auditSpy = vi.spyOn(auditSvc, 'logEvent').mockRejectedValueOnce(new Error('audit failure'));
+        try {
+          const failedConfirm = await confirmGit(devsecopsId, {
+            draftRevision: pushDraftId,
+            snapshotId,
+            deliverablesRevisionId: null,
+          });
+          expect(failedConfirm.status).toBe(500);
+        } finally {
+          auditSpy.mockRestore();
+        }
+        expect((await state(devsecopsId)).setup.github_completed).toBe(false);
+        const linkAfterFail = await adminPool.query('SELECT count(*)::int AS n FROM traceflow.github_integration WHERE project_id=$1', [devsecopsId]);
+        expect(linkAfterFail.rows[0].n).toBe(0);
+
+        // Confirmación concurrente Promise.all: exactamente una versión y respuesta idempotente en la segunda
+        const confirmResults = await Promise.all([
+          confirmGit(devsecopsId, { draftRevision: pushDraftId, snapshotId, deliverablesRevisionId: null }),
+          confirmGit(devsecopsId, { draftRevision: pushDraftId, snapshotId, deliverablesRevisionId: null }),
+        ]);
+        expect(confirmResults.every(r => r.status === 200)).toBe(true);
+        expect(confirmResults.filter(r => r.body.data.wasIdempotent === false)).toHaveLength(1);
+        expect(confirmResults.filter(r => r.body.data.wasIdempotent === true)).toHaveLength(1);
+
+        // Verificar proyecto permanece BORRADOR, 0 ECS oficiales, 0 líneas base, 0 webhooks y github_completed=true
+        const afterConfirmState = await state(devsecopsId);
+        expect(afterConfirmState.status).toBe('BORRADOR');
+        expect(afterConfirmState.setup.github_completed).toBe(true);
+        expect(afterConfirmState.ecs).toBe(0);
+        expect(afterConfirmState.baselines).toBe(0);
+
+        const activeLinks = await adminPool.query(
+          'SELECT repo_full_name, default_branch, validation_status FROM traceflow.github_integration WHERE project_id=$1',
+          [devsecopsId],
+        );
+        expect(activeLinks.rows).toEqual([
+          { repo_full_name: 'exodo-org/billetera-fintech-repo', default_branch: 'main', validation_status: 'VALIDATED' },
+        ]);
+
+        // Inmutabilidad SQL sobre la versión confirmada (trigger 23514) y prohibición de repositorio duplicado en otro proyecto
+        await expect(
+          adminPool.query("UPDATE traceflow.project_github_config_revision SET repo_full_name='hack/repo' WHERE project_id=$1 AND version IS NOT NULL", [devsecopsId]),
+        ).rejects.toMatchObject({ code: '23514' });
+
+        const dupOther = await saveGitDraft(otherId, {
+          installationId: 12345678,
+          repoId: 9004,
+          repoOwner: 'exodo-org',
+          repoName: 'billetera-fintech-repo',
+          strategy: 'GITHUB_FLOW',
+          primaryBranch: 'main',
+          proposedBranches: [],
+          snapshotId: null,
+          deliverablesRevisionId: null,
+          baseVersion: 0,
+          expectedRevision: null,
+        });
+        expect(dupOther.status).toBe(409);
+
+        // Cambio metodológico invalida github_completed y dispara revalidación
+        const scrum = new MethodologyCatalogService().getTemplateByCode('SCRUM')!;
+        const scrumInput = { templateId: scrum.id, startDate: '2027-02-01', sprintDurationWeeks: 2, totalCyclesEstimated: 4 };
+        const scrumGen = await preview(devsecopsId, scrumInput);
+        expect(scrumGen.status).toBe(201);
+        const scrumConf = await confirm(devsecopsId, scrumInput, scrumGen.body.data.metadata.deterministicHash, 1);
+        expect(scrumConf.status).toBe(200);
+        const nextSnapshotId: string = scrumConf.body.data.methodology.snapshot.id;
+
+        expect((await state(devsecopsId)).setup.github_completed).toBe(false);
+        const staleCtx = await cfgCtx(devsecopsId, pu09AuthCookie);
+        expect(staleCtx.body.data.persistence.revalidation.required).toBe(true);
+        expect(staleCtx.body.data.persistence.revalidation.checks.methodologyChanged).toBe(true);
+
+        // Revocación de permisos push detectada por revalidación
+        const mockClient = app.get<any>('IGitHubApiClient');
+        const linkedMock = mockClient.mockRepositories.find((r: any) => r.id === 9004);
+        linkedMock.permissions.push = false;
+        try {
+          const revRes = await revalidateGit(devsecopsId);
+          expect(revRes.status).toBe(200);
+          expect(revRes.body.data.revalidation.status).toBe('OPERATIONAL_BLOCKED');
+          expect(revRes.body.data.revalidation.checks.permissionsRevoked).toBe(true);
+          expect((await state(devsecopsId)).setup.github_completed).toBe(false);
+        } finally {
+          linkedMock.permissions.push = true;
+        }
+
+        // Guardar y confirmar v2 alineada al nuevo snapshot recupera github_completed=true
+        const v2Draft = await saveGitDraft(devsecopsId, {
+          installationId: 12345678,
+          repoId: 9004,
+          repoOwner: 'exodo-org',
+          repoName: 'billetera-fintech-repo',
+          strategy: 'GITHUB_FLOW',
+          primaryBranch: 'main',
+          proposedBranches: [
+            { name: 'feature/sprint-1', purpose: 'FEATURE', baseBranch: 'main', protected: false, ecsPathPrefix: 'src/' },
+          ],
+          snapshotId: nextSnapshotId,
+          deliverablesRevisionId: null,
+          baseVersion: 1,
+          expectedRevision: null,
+        });
+        expect(v2Draft.status).toBe(200);
+        const v2Conf = await confirmGit(devsecopsId, {
+          draftRevision: v2Draft.body.data.draft.id,
+          snapshotId: nextSnapshotId,
+          deliverablesRevisionId: null,
+        });
+        expect(v2Conf.status).toBe(200);
+        expect(v2Conf.body.data.confirmed.version).toBe(2);
+        expect((await state(devsecopsId)).setup.github_completed).toBe(true);
+      });
+
+      it('persiste borrador, confirma operativamente y revalida cambios en Chromium con fixtures sintéticos', async () => {
+        await checkInChromium([devsecopsCode, noMetCode]);
+        const finalState = await state(devsecopsId);
+        expect(finalState.status).toBe('BORRADOR');
+        expect(finalState.ecs).toBe(0);
+        expect(finalState.baselines).toBe(0);
+      }, 90_000);
+    });
+
+    describe('H02-C.2.3-R: DDL completo, guarda mock y diferenciación visual', () => {
+      const migration = '202612020001_github_config_versions';
+      const migrateFile = (file: string) => adminPool.query(certMigrationSql(
+        fs.readFileSync(path.resolve('../supabase/migrations', file + '.sql'), 'utf8'),
+      ));
+      const c23rDevCode = 'PRJ-C23R-DEVSECOPS';
+      const c23rNoMetCode = 'PRJ-C23R-SIN-MET';
+      const roRepoId = 2479802079;
+      let c23rDevId = '';
+      let c23rNoMetId = '';
+      let snapshotV2Id = '';
+
+      beforeAll(async () => {
+        await migrateFile(migration);
+        c23rDevId = await project(c23rDevCode);
+        c23rNoMetId = await project(c23rNoMetCode);
+
+        const dev = new MethodologyCatalogService().getTemplateByCode('DEVSECOPS')!;
+        const devIn = { templateId: dev.id, startDate: '2027-01-04', totalDurationDays: 90 };
+        const devGen = await preview(c23rDevId, devIn);
+        expect(devGen.status).toBe(201);
+        const devConf = await confirm(c23rDevId, devIn, devGen.body.data.metadata.deterministicHash, null);
+        expect(devConf.status).toBe(200);
+
+        const scrum = new MethodologyCatalogService().getTemplateByCode('SCRUM')!;
+        const scrIn = { templateId: scrum.id, startDate: '2027-02-01', sprintDurationWeeks: 2, totalCyclesEstimated: 4 };
+        const scrGen = await preview(c23rDevId, scrIn);
+        expect(scrGen.status).toBe(201);
+        const scrConf = await confirm(c23rDevId, scrIn, scrGen.body.data.metadata.deterministicHash, 1);
+        expect(scrConf.status).toBe(200);
+        snapshotV2Id = scrConf.body.data.methodology.snapshot.id;
+
+        await adminPool.query(
+          `UPDATE traceflow.organization_github_installation
+           SET status = 'ACTIVE', target_id = 501, account_login = 'exodo-org',
+               permissions = '{"issues":"write","contents":"write","pull_requests":"write","metadata":"read"}'::jsonb
+           WHERE organization_id = $1 AND installation_id = 12345678`,
+          [orgExodoId],
+        );
+        const mockClient = app.get<any>('IGitHubApiClient');
+        if (typeof mockClient?.addMockRepository === 'function') {
+          mockClient.mockRepositories = mockClient.mockRepositories.filter((r: { id: number }) => r.id !== roRepoId);
+          mockClient.addMockRepository({
+            id: roRepoId,
+            name: 'ReadOnly_Sandbox',
+            full_name: 'exodo-org/ReadOnly_Sandbox',
+            owner: { login: 'exodo-org', id: 501, type: 'Organization' },
+            private: false,
+            default_branch: 'master',
+            visibility: 'public',
+            permissions: { pull: true, push: false, admin: false },
+            html_url: 'https://github.com/exodo-org/ReadOnly_Sandbox',
+            description: 'Repositorio sintético de solo lectura',
+          });
+        }
+      });
+
+      afterAll(async () => {
+        const mockClient = app.get<any>('IGitHubApiClient');
+        if (Array.isArray(mockClient?.mockRepositories)) {
+          mockClient.mockRepositories = mockClient.mockRepositories.filter((r: { id: number }) => r.id !== roRepoId);
+        }
+        await adminPool.query(
+          `UPDATE traceflow.organization_github_installation
+           SET status = 'SUSPENDED'
+           WHERE organization_id = $1 AND installation_id = 12345678`,
+          [orgExodoId],
+        );
+      });
+
+      it('verifica rollback/reaplicación, 4 FK RESTRICT, 6 CHECK, unicidad, inmutabilidad UPDATE/DELETE y privilegios mínimos', async () => {
+        await migrateFile(migration + '_rollback');
+        await migrateFile(migration + '_rollback');
+        const absent = await adminPool.query(`SELECT to_regclass('traceflow.project_github_config_revision') IS NOT NULL AS exists`);
+        expect(absent.rows[0].exists).toBe(false);
+        await migrateFile(migration);
+        await migrateFile(migration);
+
+        const privs = (await appPool.query(`SELECT
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'SELECT') AS select,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'INSERT') AS insert,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'UPDATE') AS update,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'DELETE') AS delete,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'TRUNCATE') AS truncate,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'REFERENCES') AS refs,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'TRIGGER') AS trig`)).rows[0];
+        expect(privs).toEqual({
+          select: true,
+          insert: true,
+          update: true,
+          delete: false,
+          truncate: false,
+          refs: false,
+          trig: false,
+        });
+
+        const validHash = 'a'.repeat(64);
+        const ddlPrjId = await project('PRJ-C23R-DDL');
+
+        // 4 FK RESTRICT (project_id, snapshot_id, github_integration_id, actor_id)
+        for (const [col, fakeVal] of [
+          ['project_id', randomUUID()],
+          ['snapshot_id', randomUUID()],
+          ['github_integration_id', randomUUID()],
+          ['actor_id', randomUUID()],
+        ] as const) {
+          await expect(adminPool.query(
+            `INSERT INTO traceflow.project_github_config_revision
+               (project_id, snapshot_id, github_integration_id, base_version, version, installation_id, github_repo_id, repo_full_name, config, content_hash, actor_id)
+             VALUES ($1, $2, $3, 0, NULL, 12345678, 9001, 'exodo-org/pasarela-core', '{}'::jsonb, $4, $5)`,
+            [
+              col === 'project_id' ? fakeVal : ddlPrjId,
+              col === 'snapshot_id' ? fakeVal : null,
+              col === 'github_integration_id' ? fakeVal : null,
+              validHash,
+              col === 'actor_id' ? fakeVal : userPu09Authorized.id,
+            ],
+          )).rejects.toMatchObject({ code: '23503' });
+        }
+
+        // 6 CHECKs: base_version, version, installation_id, github_repo_id, jsonb_typeof, content_hash
+        for (const [baseV, ver, instId, repoId, cfgJson, hashVal] of [
+          [-1, null, 12345678, 9001, '{}', validHash],
+          [0, 2, 12345678, 9001, '{}', validHash],
+          [0, null, 0, 9001, '{}', validHash],
+          [0, null, 12345678, 0, '{}', validHash],
+          [0, null, 12345678, 9001, '[]', validHash],
+          [0, null, 12345678, 9001, '{}', 'invalid-hash'],
+        ] as const) {
+          await expect(adminPool.query(
+            `INSERT INTO traceflow.project_github_config_revision
+               (project_id, base_version, version, installation_id, github_repo_id, repo_full_name, config, content_hash, actor_id)
+             VALUES ($1, $2, $3, $4, $5, 'exodo-org/pasarela-core', $6::jsonb, $7, $8)`,
+            [ddlPrjId, baseV, ver, instId, repoId, cfgJson, hashVal, userPu09Authorized.id],
+          )).rejects.toMatchObject({ code: '23514' });
+        }
+
+        // Borrador único (23505) y versión confirmada única (23505)
+        const d1 = (await adminPool.query<{ id: string }>(
+          `INSERT INTO traceflow.project_github_config_revision
+             (project_id, snapshot_id, base_version, version, installation_id, github_repo_id, repo_full_name, config, content_hash, actor_id)
+           VALUES ($1, $2, 0, NULL, 12345678, 9001, 'exodo-org/pasarela-core', '{}'::jsonb, $3, $4)
+           RETURNING id`,
+          [ddlPrjId, snapshotV2Id, validHash, userPu09Authorized.id],
+        )).rows[0];
+        await expect(adminPool.query(
+          `INSERT INTO traceflow.project_github_config_revision
+             (project_id, base_version, version, installation_id, github_repo_id, repo_full_name, config, content_hash, actor_id)
+           VALUES ($1, 0, NULL, 12345678, 9001, 'exodo-org/pasarela-core', '{}'::jsonb, $2, $3)`,
+          [ddlPrjId, validHash, userPu09Authorized.id],
+        )).rejects.toMatchObject({ code: '23505' });
+
+        await adminPool.query(
+          `UPDATE traceflow.project_github_config_revision SET version = 1 WHERE id = $1`,
+          [d1.id],
+        );
+        await expect(adminPool.query(
+          `INSERT INTO traceflow.project_github_config_revision
+             (project_id, base_version, version, installation_id, github_repo_id, repo_full_name, config, content_hash, actor_id)
+           VALUES ($1, 0, 1, 12345678, 9001, 'exodo-org/pasarela-core', '{}'::jsonb, $2, $3)`,
+          [ddlPrjId, validHash, userPu09Authorized.id],
+        )).rejects.toMatchObject({ code: '23505' });
+
+        // Inmutabilidad UPDATE y DELETE (23514) sobre versión confirmada y FK ON DELETE RESTRICT
+        await expect(adminPool.query(
+          `UPDATE traceflow.project_github_config_revision SET repo_full_name = 'x/y' WHERE id = $1`,
+          [d1.id],
+        )).rejects.toMatchObject({ code: '23514' });
+        await expect(adminPool.query(
+          `DELETE FROM traceflow.project_github_config_revision WHERE id = $1`,
+          [d1.id],
+        )).rejects.toMatchObject({ code: '23514' });
+        await expect(adminPool.query(
+          `DELETE FROM traceflow.project WHERE id = $1`,
+          [ddlPrjId],
+        )).rejects.toMatchObject({ code: '23503' });
+        const fkRows = await adminPool.query<{ conname: string; confdeltype: string }>(
+          `SELECT conname, confdeltype
+           FROM pg_constraint
+           WHERE conrelid = 'traceflow.project_github_config_revision'::regclass AND contype = 'f'
+           ORDER BY conname`,
+        );
+        expect(fkRows.rows).toHaveLength(4);
+        expect(fkRows.rows.every(r => r.confdeltype === 'r')).toBe(true);
+      });
+
+      it('impide que modo mock acredite vinculación real o activación y actualiza verificación visual en Chromium', async () => {
+        // Sembrar borrador+confirmación simulada v2 en c23rDevId para contrastar en Chromium
+        const d1 = await request(app.getHttpServer())
+          .patch(projectPath(c23rDevId) + '/github/config/draft')
+          .set('Cookie', pu09AuthCookie)
+          .send({
+            installationId: 12345678,
+            repoId: 9004,
+            repoOwner: 'exodo-org',
+            repoName: 'billetera-fintech-repo',
+            strategy: 'GITHUB_FLOW',
+            primaryBranch: 'main',
+            proposedBranches: [
+              { name: 'feature/sprint-1', purpose: 'FEATURE', baseBranch: 'main', protected: false, ecsPathPrefix: 'src/' },
+            ],
+            snapshotId: snapshotV2Id,
+            deliverablesRevisionId: null,
+            baseVersion: 0,
+            expectedRevision: null,
+          });
+        expect(d1.status).toBe(200);
+        const c1 = await request(app.getHttpServer())
+          .put(projectPath(c23rDevId) + '/github/config/confirm')
+          .set('Cookie', pu09AuthCookie)
+          .send({ draftRevision: d1.body.data.draft.id, snapshotId: snapshotV2Id, deliverablesRevisionId: null });
+        expect(c1.status).toBe(200);
+        expect(c1.body.data.wasMock).toBe(true);
+        expect(c1.body.data.context.persistence.realLinkAccredited).toBe(false);
+
+        const d2 = await request(app.getHttpServer())
+          .patch(projectPath(c23rDevId) + '/github/config/draft')
+          .set('Cookie', pu09AuthCookie)
+          .send({
+            installationId: 12345678,
+            repoId: 9004,
+            repoOwner: 'exodo-org',
+            repoName: 'billetera-fintech-repo',
+            strategy: 'GITHUB_FLOW',
+            primaryBranch: 'main',
+            proposedBranches: [
+              { name: 'feature/sprint-1', purpose: 'FEATURE', baseBranch: 'main', protected: false, ecsPathPrefix: 'src/' },
+            ],
+            snapshotId: snapshotV2Id,
+            deliverablesRevisionId: null,
+            baseVersion: 1,
+            expectedRevision: null,
+          });
+        expect(d2.status).toBe(200);
+        const c2 = await request(app.getHttpServer())
+          .put(projectPath(c23rDevId) + '/github/config/confirm')
+          .set('Cookie', pu09AuthCookie)
+          .send({ draftRevision: d2.body.data.draft.id, snapshotId: snapshotV2Id, deliverablesRevisionId: null });
+        expect(c2.status).toBe(200);
+        expect(c2.body.data.confirmed.version).toBe(2);
+
+        // Diagnóstico en modo mock nunca habilita linkRepository, writeOperations ni projectActivation
+        const diag = await request(app.getHttpServer())
+          .get(projectPath(c23rDevId) + '/github/diagnostics')
+          .set('Cookie', pu09AuthCookie);
+        expect(diag.status).toBe(200);
+        expect(diag.body.data.state).toBe('MOCK');
+        expect(diag.body.data.capabilities.linkRepository.enabled).toBe(false);
+        expect(diag.body.data.capabilities.writeOperations.enabled).toBe(false);
+        expect(diag.body.data.capabilities.projectActivation.enabled).toBe(false);
+
+        // Sembrar borrador en c23rNoMetId para revalidación visual sin metodología
+        const roNoMet = await request(app.getHttpServer())
+          .patch(projectPath(c23rNoMetId) + '/github/config/draft')
+          .set('Cookie', pu09AuthCookie)
+          .send({
+            installationId: 12345678,
+            repoId: roRepoId,
+            repoOwner: 'exodo-org',
+            repoName: 'ReadOnly_Sandbox',
+            strategy: 'TRUNK_BASED',
+            primaryBranch: 'master',
+            proposedBranches: [
+              { name: 'release/v1.0', purpose: 'RELEASE', baseBranch: 'master', protected: true, ecsPathPrefix: 'docs/' },
+            ],
+            snapshotId: null,
+            deliverablesRevisionId: null,
+            baseVersion: 0,
+            expectedRevision: null,
+          });
+        expect(roNoMet.status).toBe(200);
+
+        await checkInChromium([c23rDevCode, c23rNoMetCode]);
+      }, 90_000);
+    });
   }
 );

@@ -11,6 +11,19 @@ import type {
   TeamDirectoryData,
   TeamDirectoryInvitation,
 } from '../../types/teamDirectory';
+import type {
+  ConfirmDeliverablesInput,
+  DeliverablesConfigurationState,
+  DeliverablesDirectoryData,
+  SaveDeliverablesDraftInput,
+} from '../../types/deliverablesDirectory';
+import type {
+  GitHubBranchesData,
+  GitHubConfigContextData,
+  GitHubDiagnosticsData,
+  GitHubDirectoryData,
+  GitHubLastCommitData,
+} from '../../types/github';
 import type { GeneratedProjectPlan, MethodologyCatalogRecord, MethodologyPreviewInput, ProjectMethodologySnapshot } from '../../types/methodology';
 
 export interface ApiErrorResponse {
@@ -172,6 +185,18 @@ export interface ProjectSetupData {
   deliverables: unknown[];
   planning: import('../../types/methodology').PlanningState | null;
   teamConfig?: TeamConfigurationState | null;
+  deliverablesConfig?: DeliverablesConfigurationState | null;
+}
+
+export interface DeliverablesDraftReceipt {
+  deliverablesConfig: DeliverablesConfigurationState;
+  wasIdempotent: boolean;
+}
+
+export interface DeliverablesConfirmReceipt {
+  deliverablesConfig: DeliverablesConfigurationState;
+  setup?: ProjectSetupProgress | null;
+  wasIdempotent: boolean;
 }
 
 type PlanningReceipt = {
@@ -224,6 +249,9 @@ export const projectsApi = {
   getTeamDirectory: (id: string, signal?: AbortSignal) =>
     request<{ data: TeamDirectoryData }>(`/projects/${encodeURIComponent(id)}/team-directory`, { signal }),
 
+  getDeliverablesDirectory: (id: string, signal?: AbortSignal) =>
+    request<{ data: DeliverablesDirectoryData }>(`/projects/${encodeURIComponent(id)}/deliverables-directory`, { signal }),
+
   getProjectMethodology: async (id: string, signal?: AbortSignal) => {
     return request<{ data: { snapshot: ProjectMethodologySnapshot | null } | null }>(
       `/projects/${encodeURIComponent(id)}/methodology`, { signal },
@@ -269,6 +297,152 @@ export const projectsApi = {
   confirmTeamConfiguration: (id: string, teamConfirmation: ConfirmTeamInput, signal?: AbortSignal) =>
     request<{ data: TeamConfirmReceipt }>(`/projects/${encodeURIComponent(id)}/setup/step-2`, {
       method: 'PUT', body: JSON.stringify({ teamConfirmation }), signal,
+    }),
+
+  saveDeliverablesDraft: (id: string, deliverablesDraft: SaveDeliverablesDraftInput, signal?: AbortSignal) =>
+    request<{ data: DeliverablesDraftReceipt }>(`/projects/${encodeURIComponent(id)}/setup/progress`, {
+      method: 'PATCH', body: JSON.stringify({ deliverablesDraft }), signal,
+    }),
+
+  confirmDeliverablesConfiguration: (id: string, deliverablesConfirmation: ConfirmDeliverablesInput, signal?: AbortSignal) =>
+    request<{ data: DeliverablesConfirmReceipt }>(`/projects/${encodeURIComponent(id)}/setup/step-4`, {
+      method: 'PUT', body: JSON.stringify({ deliverablesConfirmation }), signal,
+    }),
+
+  getGitHubDiagnostics: (id: string, signal?: AbortSignal) =>
+    request<{ data: GitHubDiagnosticsData }>(`/projects/${encodeURIComponent(id)}/github/diagnostics`, { signal }),
+
+  getGitHubDirectory: (
+    id: string,
+    query: {
+      installationId?: number;
+      q?: string;
+      visibility?: string;
+      linkStatus?: string;
+      permission?: string;
+      page?: number;
+      pageSize?: number;
+    } = {},
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams();
+    if (query.installationId !== undefined) params.set('installationId', String(query.installationId));
+    if (query.q?.trim()) params.set('q', query.q.trim());
+    if (query.visibility && query.visibility !== 'ALL') params.set('visibility', query.visibility);
+    if (query.linkStatus && query.linkStatus !== 'ALL') params.set('linkStatus', query.linkStatus);
+    if (query.permission && query.permission !== 'ALL') params.set('permission', query.permission);
+    if (query.page) params.set('page', String(query.page));
+    if (query.pageSize) params.set('pageSize', String(query.pageSize));
+    const qs = params.toString();
+    return request<{ data: GitHubDirectoryData }>(
+      `/projects/${encodeURIComponent(id)}/github/directory${qs ? `?${qs}` : ''}`,
+      { signal },
+    );
+  },
+
+  getGitHubRepoBranches: (
+    id: string,
+    owner: string,
+    repo: string,
+    query: { installationId?: number; page?: number; pageSize?: number } = {},
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams();
+    if (query.installationId !== undefined) params.set('installationId', String(query.installationId));
+    if (query.page) params.set('page', String(query.page));
+    if (query.pageSize) params.set('pageSize', String(query.pageSize));
+    const qs = params.toString();
+    return request<{ data: GitHubBranchesData }>(
+      `/projects/${encodeURIComponent(id)}/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches${qs ? `?${qs}` : ''}`,
+      { signal },
+    );
+  },
+
+  getGitHubLastCommit: (
+    id: string,
+    owner: string,
+    repo: string,
+    query: { installationId?: number; branch?: string } = {},
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams();
+    if (query.installationId !== undefined) params.set('installationId', String(query.installationId));
+    if (query.branch) params.set('branch', query.branch);
+    const qs = params.toString();
+    return request<{ data: GitHubLastCommitData }>(
+      `/projects/${encodeURIComponent(id)}/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/last-commit${qs ? `?${qs}` : ''}`,
+      { signal },
+    );
+  },
+
+  getGitHubConfigContext: (id: string, signal?: AbortSignal) =>
+    request<{ data: GitHubConfigContextData }>(`/projects/${encodeURIComponent(id)}/github/config-context`, { signal }),
+
+  saveGitHubConfigDraft: (
+    id: string,
+    body: {
+      installationId: number;
+      repoId: number;
+      repoOwner: string;
+      repoName: string;
+      strategy: string;
+      primaryBranch: string;
+      proposedBranches: Array<{
+        name: string;
+        purpose: string;
+        baseBranch: string;
+        protected: boolean;
+        ecsPathPrefix: string;
+      }>;
+      snapshotId: string | null;
+      deliverablesRevisionId: string | null;
+      baseVersion: number;
+      expectedRevision: string | null;
+    },
+    signal?: AbortSignal,
+  ) =>
+    request<{
+      message: string;
+      data: { context: GitHubConfigContextData; draft: NonNullable<GitHubConfigContextData['persistence']>['draft']; wasIdempotent: boolean };
+    }>(`/projects/${encodeURIComponent(id)}/github/config/draft`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+      signal,
+    }),
+
+  confirmGitHubConfig: (
+    id: string,
+    body: {
+      draftRevision: string;
+      snapshotId: string | null;
+      deliverablesRevisionId: string | null;
+    },
+    signal?: AbortSignal,
+  ) =>
+    request<{
+      message: string;
+      data: {
+        context: GitHubConfigContextData;
+        confirmed: NonNullable<GitHubConfigContextData['persistence']>['confirmed'];
+        wasIdempotent: boolean;
+      };
+    }>(`/projects/${encodeURIComponent(id)}/github/config/confirm`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+      signal,
+    }),
+
+  revalidateGitHubConfig: (id: string, signal?: AbortSignal) =>
+    request<{
+      message: string;
+      data: {
+        context: GitHubConfigContextData;
+        revalidation: NonNullable<GitHubConfigContextData['persistence']>['revalidation'];
+      };
+    }>(`/projects/${encodeURIComponent(id)}/github/config/revalidate`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+      signal,
     }),
 };
 

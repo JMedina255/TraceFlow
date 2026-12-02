@@ -630,6 +630,7 @@ describe('TraceFlow SCM — INIT-H04A: Integración Segura de Repositorios GitHu
       delete process.env.ALLOW_MOCK_GITHUB;
       delete process.env.GITHUB_APP_ID;
       delete process.env.GITHUB_APP_PRIVATE_KEY;
+      delete process.env.GITHUB_APP_PRIVATE_KEY_PATH;
       expect(() => createGitHubApiClient()).toThrow(
         'En producción se requieren credenciales válidas'
       );
@@ -640,6 +641,9 @@ describe('TraceFlow SCM — INIT-H04A: Integración Segura de Repositorios GitHu
       process.env.DATABASE_MODE = 'postgres';
       delete process.env.ALLOW_MOCK_GITHUB;
       delete process.env.GITHUB_CLIENT_MODE;
+      delete process.env.GITHUB_APP_ID;
+      delete process.env.GITHUB_APP_PRIVATE_KEY;
+      delete process.env.GITHUB_APP_PRIVATE_KEY_PATH;
       expect(() => createGitHubApiClient()).toThrow('Configuración incompleta de GitHub App');
     });
 
@@ -648,6 +652,7 @@ describe('TraceFlow SCM — INIT-H04A: Integración Segura de Repositorios GitHu
       process.env.GITHUB_CLIENT_MODE = 'live';
       delete process.env.GITHUB_APP_ID;
       delete process.env.GITHUB_APP_PRIVATE_KEY;
+      delete process.env.GITHUB_APP_PRIVATE_KEY_PATH;
       expect(() => createGitHubApiClient()).toThrow(
         'se requieren GITHUB_APP_ID y GITHUB_APP_PRIVATE_KEY'
       );

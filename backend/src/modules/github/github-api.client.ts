@@ -1,14 +1,32 @@
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import { Injectable, Logger } from '@nestjs/common';
-import type { GitHubRepoDetails, GitHubInstallationDetails, GitHubCommitDetails } from './github.entity.js';
+import type {
+  GitHubBranchSummary,
+  GitHubCommitDetails,
+  GitHubInstallationDetails,
+  GitHubRepoDetails,
+} from './github.entity.js';
+import {
+  type GitHubAppProbeResult,
+  LINK_GITHUB_APP_PERMISSIONS,
+  sanitizeGitHubDiagnosticText,
+} from './github-diagnostics.js';
 
 export interface IGitHubApiClient {
   readonly isMock: boolean;
   generateAppJwt(): string;
+  probeAppConnection(): Promise<GitHubAppProbeResult>;
   getInstallationAccessToken(installationId: number): Promise<{ token: string; expiresAt: string }>;
   getInstallation(installationId: number): Promise<GitHubInstallationDetails>;
   listInstallationRepositories(installationId: number): Promise<GitHubRepoDetails[]>;
+  listBranches(
+    owner: string,
+    repo: string,
+    installationId?: number,
+    page?: number,
+    perPage?: number,
+  ): Promise<{ branches: GitHubBranchSummary[]; hasMore: boolean }>;
   getRepository(owner: string, repo: string, installationId?: number): Promise<GitHubRepoDetails>;
   getBranch(owner: string, repo: string, branch: string, installationId?: number): Promise<{ name: string; sha: string }>;
   getCommit(owner: string, repo: string, commitSha: string, installationId?: number): Promise<GitHubCommitDetails>;
@@ -23,12 +41,98 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
 
   private getPrivateKey(): string | null {
     if (process.env.GITHUB_APP_PRIVATE_KEY) {
-      return process.env.GITHUB_APP_PRIVATE_KEY;
+      const raw = process.env.GITHUB_APP_PRIVATE_KEY;
+      return raw.includes('\\n') ? raw.replace(/\\n/g, '\n') : raw;
     }
     if (process.env.GITHUB_APP_PRIVATE_KEY_PATH && fs.existsSync(process.env.GITHUB_APP_PRIVATE_KEY_PATH)) {
       return fs.readFileSync(process.env.GITHUB_APP_PRIVATE_KEY_PATH, 'utf8');
     }
     return null;
+  }
+
+  async probeAppConnection(): Promise<GitHubAppProbeResult> {
+    const appId = process.env.GITHUB_APP_ID?.trim();
+    const keyPath = process.env.GITHUB_APP_PRIVATE_KEY_PATH?.trim();
+    const keyInline = process.env.GITHUB_APP_PRIVATE_KEY?.trim();
+
+    if (!appId) {
+      return {
+        ok: false,
+        state: 'NOT_CONFIGURED',
+        reason: 'Falta definir GITHUB_APP_ID en el entorno del backend.',
+        app: null,
+      };
+    }
+    if (!keyInline && !keyPath) {
+      return {
+        ok: false,
+        state: 'NOT_CONFIGURED',
+        reason: 'Falta configurar GITHUB_APP_PRIVATE_KEY o GITHUB_APP_PRIVATE_KEY_PATH.',
+        app: null,
+      };
+    }
+    const privateKey = this.getPrivateKey();
+    if (!privateKey || !privateKey.trim()) {
+      return {
+        ok: false,
+        state: 'NOT_CONFIGURED',
+        reason: 'El archivo indicado en GITHUB_APP_PRIVATE_KEY_PATH no está accesible o está vacío.',
+        app: null,
+      };
+    }
+
+    let jwt = '';
+    try {
+      jwt = this.generateAppJwt();
+    } catch {
+      return {
+        ok: false,
+        state: 'CONNECTION_ERROR',
+        reason: 'No se pudo firmar el JWT RS256: verifica el formato PEM de la clave privada.',
+        app: null,
+      };
+    }
+
+    try {
+      const response = await fetch('https://api.github.com/app', {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${jwt}`,
+          'X-GitHub-Api-Version': '2022-11-28',
+        },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) {
+        return {
+          ok: false,
+          state: 'CONNECTION_ERROR',
+          reason: `GitHub rechazó la autenticación de la GitHub App (HTTP ${response.status}).`,
+          app: null,
+        };
+      }
+      const data: any = await response.json();
+      return {
+        ok: true,
+        state: 'AUTHENTICATED',
+        reason: null,
+        app: {
+          id: typeof data.id === 'number' ? data.id : null,
+          slug: typeof data.slug === 'string' ? data.slug : (process.env.GITHUB_APP_SLUG?.trim() || null),
+          name: typeof data.name === 'string' ? data.name : null,
+          htmlUrl: typeof data.html_url === 'string' ? data.html_url : null,
+          permissions: (data.permissions && typeof data.permissions === 'object') ? data.permissions : {},
+        },
+      };
+    } catch (err: any) {
+      return {
+        ok: false,
+        state: 'CONNECTION_ERROR',
+        reason: sanitizeGitHubDiagnosticText(
+          err?.message || 'Error de red o tiempo de espera al conectar con api.github.com.',
+        ),
+        app: null,
+      };
+    }
   }
 
   generateAppJwt(): string {
@@ -180,41 +284,88 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
 
   async listInstallationRepositories(installationId: number): Promise<GitHubRepoDetails[]> {
     const { token } = await this.getInstallationAccessToken(installationId);
-    const url = 'https://api.github.com/installation/repositories?per_page=100';
+    const allRepos: GitHubRepoDetails[] = [];
+    for (let page = 1; page <= 5; page++) {
+      const url = `https://api.github.com/installation/repositories?per_page=100&page=${page}`;
+      const response = await fetch(url, {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `token ${token}`,
+          'X-GitHub-Api-Version': '2022-11-28',
+        },
+        signal: AbortSignal.timeout(8000),
+      });
 
+      if (!response.ok) {
+        throw new Error(`[GitHubApiError ${response.status}] Error al listar repositorios de la instalación ${installationId}`);
+      }
+
+      const data: any = await response.json();
+      const batch = (data.repositories || []).map((r: any) => ({
+        id: r.id,
+        name: r.name,
+        full_name: r.full_name,
+        owner: {
+          login: r.owner.login,
+          id: r.owner.id,
+          type: r.owner.type,
+        },
+        private: r.private,
+        default_branch: r.default_branch || 'main',
+        visibility: r.visibility || (r.private ? 'private' : 'public'),
+        permissions: {
+          admin: r.permissions?.admin ?? false,
+          push: r.permissions?.push ?? false,
+          pull: r.permissions?.pull ?? true,
+        },
+        html_url: r.html_url,
+        description: r.description,
+      }));
+      allRepos.push(...batch);
+      if (batch.length < 100) break;
+    }
+    return allRepos;
+  }
+
+  async listBranches(
+    owner: string,
+    repo: string,
+    installationId?: number,
+    page = 1,
+    perPage = 20,
+  ): Promise<{ branches: GitHubBranchSummary[]; hasMore: boolean }> {
+    if (!installationId) {
+      throw new Error('[GitHubError] installationId obligatorio para listar ramas en repositorios.');
+    }
+    const { token } = await this.getInstallationAccessToken(installationId);
+    const safePage = Math.max(1, Math.min(page, 100));
+    const safePerPage = Math.max(1, Math.min(perPage, 50));
+    const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches?per_page=${safePerPage}&page=${safePage}`;
     const response = await fetch(url, {
       headers: {
         Accept: 'application/vnd.github+json',
         Authorization: `token ${token}`,
         'X-GitHub-Api-Version': '2022-11-28',
       },
+      signal: AbortSignal.timeout(8000),
     });
 
     if (!response.ok) {
-      throw new Error(`[GitHubApiError ${response.status}] Error al listar repositorios de la instalación ${installationId}`);
+      const error: any = new Error(
+        `[GitHubApiError ${response.status}] No fue posible listar ramas de '${owner}/${repo}'.`
+      );
+      error.status = response.status;
+      error.code = response.status === 404 ? 'REPO_NOT_FOUND' : 'GITHUB_API_ERROR';
+      throw error;
     }
 
-    const data: any = await response.json();
-    return (data.repositories || []).map((r: any) => ({
-      id: r.id,
-      name: r.name,
-      full_name: r.full_name,
-      owner: {
-        login: r.owner.login,
-        id: r.owner.id,
-        type: r.owner.type,
-      },
-      private: r.private,
-      default_branch: r.default_branch || 'main',
-      visibility: r.visibility || (r.private ? 'private' : 'public'),
-      permissions: {
-        admin: r.permissions?.admin ?? false,
-        push: r.permissions?.push ?? false,
-        pull: r.permissions?.pull ?? true,
-      },
-      html_url: r.html_url,
-      description: r.description,
+    const data: any[] = await response.json();
+    const branches: GitHubBranchSummary[] = (Array.isArray(data) ? data : []).map((b: any) => ({
+      name: String(b.name || ''),
+      commitSha: String(b.commit?.sha || ''),
+      protected: Boolean(b.protected),
     }));
+    return { branches, hasMore: branches.length >= safePerPage };
   }
 
   async getRepository(owner: string, repo: string, installationId?: number): Promise<GitHubRepoDetails> {
@@ -441,6 +592,21 @@ export class MockGitHubApiClient implements IGitHubApiClient {
     return 'mock_jwt_header.mock_jwt_payload.mock_signature';
   }
 
+  async probeAppConnection(): Promise<GitHubAppProbeResult> {
+    return {
+      ok: true,
+      state: 'MOCK',
+      reason: 'Cliente simulado activo (ALLOW_MOCK_GITHUB=true / entorno de pruebas).',
+      app: {
+        id: 1234,
+        slug: process.env.GITHUB_APP_SLUG?.trim() || 'traceflow-scm-mock',
+        name: 'TraceFlow SCM (Simulado)',
+        htmlUrl: null,
+        permissions: { ...LINK_GITHUB_APP_PERMISSIONS },
+      },
+    };
+  }
+
   async getInstallationAccessToken(installationId: number): Promise<{ token: string; expiresAt: string }> {
     if (installationId <= 0) {
       throw new Error(`[GitHubApiError 404] Instalación ${installationId} no encontrada`);
@@ -476,6 +642,21 @@ export class MockGitHubApiClient implements IGitHubApiClient {
     _installationId?: number
   ): Promise<{ name: string; sha: string }> {
     const repoDetails = await this.getRepository(owner, repo, _installationId);
+    const customBranches = this.mockBranchesByRepo.get(repoDetails.id);
+    if (customBranches !== undefined) {
+      if (customBranches.includes(branch)) {
+        return {
+          name: branch,
+          sha: 'e10adc3949ba59abbe56e057f20f883e12345678',
+        };
+      }
+      const error: any = new Error(
+        `[GitHubApiError 404] Rama '${branch}' no encontrada en el repositorio '${owner}/${repo}'.`
+      );
+      error.code = 'BRANCH_NOT_FOUND';
+      error.status = 404;
+      throw error;
+    }
     if (
       branch === repoDetails.default_branch ||
       ['main', 'develop', 'staging', 'master'].includes(branch)
@@ -501,6 +682,30 @@ export class MockGitHubApiClient implements IGitHubApiClient {
     return [...this.mockRepositories];
   }
 
+  async listBranches(
+    owner: string,
+    repo: string,
+    _installationId?: number,
+    page = 1,
+    perPage = 20,
+  ): Promise<{ branches: GitHubBranchSummary[]; hasMore: boolean }> {
+    const repoDetails = await this.getRepository(owner, repo, _installationId);
+    const customBranches = this.mockBranchesByRepo.get(repoDetails.id);
+    const names = customBranches !== undefined
+      ? [...customBranches]
+      : Array.from(new Set([repoDetails.default_branch, 'develop', 'release/v1']));
+    const allBranches: GitHubBranchSummary[] = names.map((name, idx) => ({
+      name,
+      commitSha: `${String(idx + 1).repeat(8)}49ba59abbe56e057f20f883e12345678`,
+      protected: name === repoDetails.default_branch,
+    }));
+    const safePage = Math.max(1, page);
+    const safeSize = Math.max(1, perPage);
+    const start = (safePage - 1) * safeSize;
+    const branches = allBranches.slice(start, start + safeSize);
+    return { branches, hasMore: start + safeSize < allBranches.length };
+  }
+
   async getRepository(owner: string, repo: string, _installationId?: number): Promise<GitHubRepoDetails> {
     const full = `${owner}/${repo}`.toLowerCase();
     const found = this.mockRepositories.find(
@@ -518,6 +723,12 @@ export class MockGitHubApiClient implements IGitHubApiClient {
   }
 
   private mockCommits: Map<string, GitHubCommitDetails> = new Map();
+  private mockBranchesByRepo: Map<number, string[]> = new Map();
+
+  setMockRepoBranches(repoId: number, branches: string[] | null): void {
+    if (branches === null) this.mockBranchesByRepo.delete(repoId);
+    else this.mockBranchesByRepo.set(repoId, [...branches]);
+  }
 
   addMockCommit(commit: GitHubCommitDetails): void {
     this.mockCommits.set(commit.sha, commit);

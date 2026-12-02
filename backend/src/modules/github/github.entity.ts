@@ -157,3 +157,9 @@ export interface GitHubCommitDetails {
   files: GitHubCommitFile[];
 }
 
+export interface GitHubBranchSummary {
+  name: string;
+  commitSha: string;
+  protected: boolean;
+}
+

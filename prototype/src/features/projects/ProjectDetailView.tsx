@@ -10,7 +10,6 @@ import {
   AlertCircle,
   Users,
   Layers,
-  GitBranch,
   ShieldCheck,
   FileText,
   RefreshCw,
@@ -22,6 +21,8 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { canEditMethodology } from './methodologyDraft';
 import { ProjectMethodologyDialog } from './ProjectMethodologyDialog';
 import { ProjectTeamDirectory } from './ProjectTeamDirectory';
+import { ProjectDeliverablesDirectory } from './ProjectDeliverablesDirectory';
+import { ProjectGitHubDiagnostics } from './ProjectGitHubDiagnostics';
 import { confirmPendingEditExit } from '../../components/layout/PendingEditContext';
 import { AdminModal } from '../../components/common/AdminModal';
 import type { PlanningState } from '../../types/methodology';
@@ -38,7 +39,9 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
   const { currentUser, activeRoleId } = useAuthStore();
   const [methodologyDialog, setMethodologyDialog] = useState<'methodology' | 'timeline' | null>(null);
   const [showTeamDirectory, setShowTeamDirectory] = useState(false);
+  const [showDeliverablesDirectory, setShowDeliverablesDirectory] = useState(false);
   const [teamDirty, setTeamDirty] = useState(false);
+  const [deliverablesDirty, setDeliverablesDirty] = useState(false);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -54,9 +57,9 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
     deliverables: any[];
   } | null>(null);
 
-  const fetchProjectDetails = useCallback(async () => {
+  const fetchProjectDetails = useCallback(async (silent = false) => {
     if (!projectId) return;
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError(null);
     try {
       // Intentar obtener la configuración integral (setup + team + methodology)
@@ -179,7 +182,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
             {error || 'No se encontró el proyecto solicitado o no tiene permisos para acceder a él.'}
           </p>
           <button
-            onClick={fetchProjectDetails}
+            onClick={() => { void fetchProjectDetails(); }}
             className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 text-white rounded-md"
           >
             <RefreshCw className="w-4 h-4" /> Reintentar
@@ -459,6 +462,38 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
               </div>
             )}
           </div>
+
+          {/* Tarjeta: Directorio de Entregables (Solo lectura H02-B5.1) */}
+          <div className="bg-white border border-gray-200 rounded-lg p-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3 mb-4">
+              <div className="flex items-center gap-2">
+                <FileText className="w-5 h-5 text-indigo-600" />
+                <h2 className="text-base font-bold text-gray-900">
+                  Entregables del Proyecto
+                </h2>
+              </div>
+              {setupAvailable && activeRoleId !== 'PU-08' && (
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setShowDeliverablesDirectory(true)}
+                    className="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100">
+                    Ver directorio de entregables
+                  </button>
+                  {canContinue && (
+                    <Link to={`/projects/${encodeURIComponent(project.code)}/setup?paso=4`}
+                      className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50">
+                      Abrir Paso 4
+                      <ChevronRight aria-hidden="true" className="size-3.5" />
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
+            <p className="text-xs text-gray-600">
+              {methodology?.current_snapshot_id
+                ? `Consulta de solo lectura para los entregables del snapshot MIMCP vigente, planificación, RACI y ${projectData.deliverables.length} registros oficiales.`
+                : `Sin metodología MIMCP confirmada. ${projectData.deliverables.length} registros oficiales en base de datos.`}
+            </p>
+          </div>
         </div>
 
         {/* Columna Derecha: Metadatos y Vinculaciones (1 col) */}
@@ -500,23 +535,8 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
             </div>
           </div>
 
-          {/* Tarjeta: Repositorio GitHub / SCM */}
-          <div className="bg-white border border-gray-200 rounded-lg p-5 shadow-sm space-y-3">
-            <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
-              <GitBranch className="w-4 h-4 text-gray-700" />
-              <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">
-                Integración GitHub
-              </h3>
-            </div>
-
-            <div className="py-6 text-center bg-gray-50/60 border border-dashed border-gray-200 rounded-lg">
-              <GitBranch className="w-6 h-6 text-gray-300 mx-auto mb-1.5" />
-              <p className="text-xs font-semibold text-gray-700">Sin repositorio vinculado</p>
-              <p className="text-[11px] text-gray-500 mt-1 px-3">
-                La vinculación con repositorios de GitHub (webhook, verificación de commits y sincronización de ECS) se habilitará una vez configurada la GitHub App del proyecto.
-              </p>
-            </div>
-          </div>
+          {/* Tarjeta: Repositorio GitHub / SCM (H02-C.1 diagnóstico seguro) */}
+          <ProjectGitHubDiagnostics projectId={project.code || project.id} />
 
           {/* Tarjeta: Gobernanza SCM */}
           <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2 text-xs text-slate-700">
@@ -542,8 +562,19 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
           setShowTeamDirectory(false);
         }
       }} title="Equipo del proyecto" maxWidthClass="max-w-6xl">
-        <ProjectTeamDirectory projectId={project.id} onDirtyChange={setTeamDirty} onTeamUpdated={fetchProjectDetails} />
+        <ProjectTeamDirectory projectId={project.id} onDirtyChange={setTeamDirty} onTeamUpdated={() => { void fetchProjectDetails(true); }} />
       </AdminModal>}
+      {showDeliverablesDirectory && (
+        <AdminModal open onClose={() => {
+          if (!deliverablesDirty || confirmPendingEditExit('Hay cambios temporales en la configuración de entregables y ECS. ¿Salir y descartarlos?')) {
+            setDeliverablesDirty(false);
+            setShowDeliverablesDirectory(false);
+          }
+        }} title="Directorio de entregables" maxWidthClass="max-w-6xl">
+          <ProjectDeliverablesDirectory projectId={project.id} onDirtyChange={setDeliverablesDirty}
+            onDeliverablesUpdated={() => { void fetchProjectDetails(true); }} />
+        </AdminModal>
+      )}
     </div>
   );
 };

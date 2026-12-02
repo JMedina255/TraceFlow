@@ -3,6 +3,10 @@ import pg from 'pg';
 import { DatabaseService } from '../../database/database.service.js';
 import type { PlacedActivity } from './planning/shared/schedule.js';
 import type { PersistedTeamConfig, TeamRevalidationStatus } from './team/validate-team.js';
+import type {
+  DeliverablesRevision,
+  PersistedDeliverablesConfig,
+} from './deliverables/validate-deliverables.js';
 
 export interface ProjectTeamRoleEntity {
   id: string;
@@ -144,6 +148,10 @@ const planningColumns = `id, snapshot_id AS "snapshotId", base_version AS "baseV
   content_hash AS "contentHash", actor_id AS "actorId", updated_at AS "updatedAt"`;
 const teamRevisionColumns = `id, project_id AS "projectId", snapshot_id AS "snapshotId",
   planning_revision_id AS "planningRevisionId", base_version AS "baseVersion", version, config,
+  content_hash AS "contentHash", actor_id AS "actorId", updated_at AS "updatedAt"`;
+const deliverablesRevisionColumns = `id, project_id AS "projectId", snapshot_id AS "snapshotId",
+  planning_revision_id AS "planningRevisionId", team_revision_id AS "teamRevisionId",
+  base_version AS "baseVersion", version, config,
   content_hash AS "contentHash", actor_id AS "actorId", updated_at AS "updatedAt"`;
 
 export const CANONICAL_APP_ROLES = [
@@ -550,10 +558,10 @@ export class ProjectPlanningRepository {
   // ==========================================================================
   // FASES (project_phase)
   // ==========================================================================
-  async findPhasesByProjectId(projectId: string): Promise<ProjectPhaseEntity[]> {
+  async findPhasesByProjectId(projectId: string, client?: pg.PoolClient): Promise<ProjectPhaseEntity[]> {
     if (this.db.getDatabaseMode() === 'postgres') {
       const sql = 'SELECT * FROM traceflow.project_phase WHERE project_id = $1 ORDER BY sequence_order ASC;';
-      const res = await this.db.query<ProjectPhaseEntity>(sql, [projectId]);
+      const res = await this.queryPlanning<ProjectPhaseEntity>(sql, [projectId], client);
       return res.rows;
     }
     return this.mockPhases.filter((p) => p.project_id === projectId).sort((a, b) => a.sequence_order - b.sequence_order);
@@ -630,10 +638,10 @@ export class ProjectPlanningRepository {
   // ==========================================================================
   // HITOS (project_milestone)
   // ==========================================================================
-  async findMilestonesByProjectId(projectId: string): Promise<ProjectMilestoneEntity[]> {
+  async findMilestonesByProjectId(projectId: string, client?: pg.PoolClient): Promise<ProjectMilestoneEntity[]> {
     if (this.db.getDatabaseMode() === 'postgres') {
       const sql = 'SELECT * FROM traceflow.project_milestone WHERE project_id = $1 ORDER BY target_date ASC;';
-      const res = await this.db.query<ProjectMilestoneEntity>(sql, [projectId]);
+      const res = await this.queryPlanning<ProjectMilestoneEntity>(sql, [projectId], client);
       return res.rows;
     }
     return this.mockMilestones.filter((m) => m.project_id === projectId).sort((a, b) => a.target_date.localeCompare(b.target_date));
@@ -710,10 +718,10 @@ export class ProjectPlanningRepository {
   // ==========================================================================
   // ENTREGABLES (project_deliverable)
   // ==========================================================================
-  async findDeliverablesByProjectId(projectId: string): Promise<ProjectDeliverableEntity[]> {
+  async findDeliverablesByProjectId(projectId: string, client?: pg.PoolClient): Promise<ProjectDeliverableEntity[]> {
     if (this.db.getDatabaseMode() === 'postgres') {
       const sql = 'SELECT * FROM traceflow.project_deliverable WHERE project_id = $1 ORDER BY code ASC;';
-      const res = await this.db.query<ProjectDeliverableEntity>(sql, [projectId]);
+      const res = await this.queryPlanning<ProjectDeliverableEntity>(sql, [projectId], client);
       return res.rows;
     }
     return this.mockDeliverables.filter((d) => d.project_id === projectId);
@@ -933,6 +941,124 @@ export class ProjectPlanningRepository {
        SET team_completed = false, updated_at = now()
        WHERE project_id = $1 AND team_completed`, [projectId],
     );
+  }
+
+  async hasDeliverablesRevisions(client?: pg.PoolClient): Promise<boolean> {
+    if (this.db.getDatabaseMode() !== 'postgres') return false;
+    const { rows: [row] } = await this.queryPlanning<{ available: boolean }>(
+      "SELECT to_regclass('traceflow.project_deliverables_revision') IS NOT NULL AS available", [], client,
+    );
+    return row?.available === true;
+  }
+
+  async findDeliverablesRevisions(projectId: string, includeDraft: boolean, client?: pg.PoolClient): Promise<{
+    draft: DeliverablesRevision | null; confirmed: DeliverablesRevision | null;
+  }> {
+    const { rows } = await this.queryPlanning<DeliverablesRevision>(
+      `(SELECT ${deliverablesRevisionColumns} FROM traceflow.project_deliverables_revision
+        WHERE project_id = $1 AND version IS NULL AND $2::boolean)
+       UNION ALL
+       (SELECT ${deliverablesRevisionColumns} FROM traceflow.project_deliverables_revision
+        WHERE project_id = $1 AND version IS NOT NULL ORDER BY version DESC LIMIT 1)`,
+      [projectId, includeDraft], client,
+    );
+    return {
+      draft: rows.find(row => row.version === null) ?? null,
+      confirmed: rows.find(row => row.version !== null) ?? null,
+    };
+  }
+
+  async saveDeliverablesDraft(params: {
+    projectId: string;
+    snapshotId: string | null;
+    planningRevisionId: string | null;
+    teamRevisionId: string | null;
+    baseVersion: number;
+    config: PersistedDeliverablesConfig;
+    hash: string;
+    actorId: string;
+  }, client: pg.PoolClient): Promise<DeliverablesRevision> {
+    const { rows: [draft] } = await client.query<DeliverablesRevision>(
+      `INSERT INTO traceflow.project_deliverables_revision
+         (project_id, snapshot_id, planning_revision_id, team_revision_id, base_version, config, content_hash, actor_id)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
+       ON CONFLICT (project_id) WHERE version IS NULL DO UPDATE
+         SET id = gen_random_uuid(), snapshot_id = EXCLUDED.snapshot_id,
+             planning_revision_id = EXCLUDED.planning_revision_id,
+             team_revision_id = EXCLUDED.team_revision_id,
+             base_version = EXCLUDED.base_version,
+             config = EXCLUDED.config, content_hash = EXCLUDED.content_hash,
+             actor_id = EXCLUDED.actor_id, updated_at = now()
+       RETURNING ${deliverablesRevisionColumns}`,
+      [
+        params.projectId,
+        params.snapshotId,
+        params.planningRevisionId,
+        params.teamRevisionId,
+        params.baseVersion,
+        JSON.stringify(params.config),
+        params.hash,
+        params.actorId,
+      ],
+    );
+    return draft;
+  }
+
+  async confirmDeliverablesDraft(
+    projectId: string, draftRevision: string, actorId: string, client: pg.PoolClient,
+  ): Promise<DeliverablesRevision> {
+    const { rows: [confirmed] } = await client.query<DeliverablesRevision>(
+      `UPDATE traceflow.project_deliverables_revision SET version = base_version + 1, actor_id = $3, updated_at = now()
+       WHERE project_id = $1 AND id = $2 AND version IS NULL RETURNING ${deliverablesRevisionColumns}`,
+      [projectId, draftRevision, actorId],
+    );
+    if (!confirmed) throw new Error('No fue posible confirmar la revisión de entregables y ECS.');
+    return confirmed;
+  }
+
+  async invalidateDeliverablesProgress(projectId: string, client: pg.PoolClient): Promise<void> {
+    await client.query(
+      `UPDATE traceflow.project_setup
+       SET validation_completed = false, updated_at = now()
+       WHERE project_id = $1 AND validation_completed`, [projectId],
+    );
+  }
+
+  async invalidateGitHubProgressIfNeeded(
+    projectId: string,
+    snapshotId: string | null,
+    deliverablesRevisionId: string | null,
+    client: pg.PoolClient,
+  ): Promise<void> {
+    if (this.db.getDatabaseMode() !== 'postgres') return;
+    const { rows: [avail] } = await client.query<{ available: boolean }>(
+      "SELECT to_regclass('traceflow.project_github_config_revision') IS NOT NULL AS available",
+    );
+    if (!avail?.available) return;
+    const { rows: [confirmed] } = await client.query<{
+      snapshot_id: string | null;
+      deliverables_revision_id: string | null;
+    }>(
+      `SELECT snapshot_id, deliverables_revision_id
+       FROM traceflow.project_github_config_revision
+       WHERE project_id = $1 AND version IS NOT NULL
+       ORDER BY version DESC
+       LIMIT 1`,
+      [projectId],
+    );
+    if (!confirmed) return;
+    const snapStale = confirmed.snapshot_id !== snapshotId;
+    const delivStale = Boolean(
+      deliverablesRevisionId && confirmed.deliverables_revision_id !== deliverablesRevisionId,
+    );
+    if (snapStale || delivStale) {
+      await client.query(
+        `UPDATE traceflow.project_setup
+         SET github_completed = false, updated_at = now()
+         WHERE project_id = $1 AND github_completed`,
+        [projectId],
+      );
+    }
   }
 
   async saveSetup(

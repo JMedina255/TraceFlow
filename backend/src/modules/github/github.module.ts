@@ -21,10 +21,16 @@ import {
 
 export function createGitHubApiClient(): IGitHubApiClient {
   const nodeEnv = process.env.NODE_ENV || 'development';
-  const clientMode = process.env.GITHUB_CLIENT_MODE || '';
+  const clientMode = (process.env.GITHUB_CLIENT_MODE || '').trim();
   const allowMock = process.env.ALLOW_MOCK_GITHUB === 'true';
   const isTest = nodeEnv === 'test';
   const dbMode = process.env.DATABASE_MODE || 'mock';
+
+  if (clientMode && !['mock', 'live'].includes(clientMode)) {
+    throw new Error(
+      `CONFIG_ERROR: Valor inválido para GITHUB_CLIENT_MODE ('${clientMode}'). Valores permitidos: 'live' o 'mock'.`
+    );
+  }
 
   // SEC-01: Prohibición absoluta de GitHub mock en producción y validación de consistencia
   if (nodeEnv === 'production') {
@@ -61,6 +67,11 @@ export function createGitHubApiClient(): IGitHubApiClient {
     if (!appId || !privateKey) {
       throw new Error(
         'CONFIG_ERROR: Configuración incompleta de GitHub App (se requieren GITHUB_APP_ID y GITHUB_APP_PRIVATE_KEY) en modo operativo.'
+      );
+    }
+    if (clientMode === 'live' && allowMock) {
+      throw new Error(
+        'CONFIG_ERROR: Configuración contradictoria: no combine GITHUB_CLIENT_MODE=live con ALLOW_MOCK_GITHUB=true (prohibido fallback silencioso).'
       );
     }
     return new HttpGitHubApiClient();

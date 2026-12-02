@@ -1,0 +1,701 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  GitBranch,
+  KeyRound,
+  Lock,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  XCircle,
+} from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { AdminModal } from '../../components/common/AdminModal';
+import { confirmPendingEditExit } from '../../components/layout/PendingEditContext';
+import { projectsApi, TraceFlowApiError } from '../../services/api/apiClient';
+import { GITHUB_STATE_META } from '../../types/github';
+import type { GitHubDiagnosticsData } from '../../types/github';
+import { ProjectGitHubConfig } from './ProjectGitHubConfig';
+import { ProjectGitHubDirectory } from './ProjectGitHubDirectory';
+import {
+  getGitHubCardHeadline,
+  getGitHubCredentialChecklist,
+  GITHUB_CAPABILITY_LABELS,
+  GITHUB_ENV_PLACEHOLDERS,
+  GITHUB_MINIMAL_SETUP_GUIDE,
+  GITHUB_REQUIRED_PERMISSION_ITEMS,
+  GITHUB_STATES_ORDER,
+} from './githubDiagnostics';
+
+interface ProjectGitHubDiagnosticsProps {
+  projectId: string;
+  wizard?: boolean;
+}
+
+type LoadState =
+  | { kind: 'loading' }
+  | { kind: 'denied'; message: string }
+  | { kind: 'error'; message: string }
+  | { kind: 'ready'; data: GitHubDiagnosticsData };
+
+function formatTimestamp(value: string | null): string {
+  if (!value) return 'Sin registro';
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed)
+    ? value
+    : new Date(parsed).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectGitHubDiagnosticsProps) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [state, setState] = useState<LoadState>({ kind: 'loading' });
+  const [refreshing, setRefreshing] = useState(false);
+  const [showGuide, setShowGuide] = useState(wizard);
+  const [directoryModalOpen, setDirectoryModalOpen] = useState(false);
+  const [configModalOpen, setConfigModalOpen] = useState(false);
+  const [configDirty, setConfigDirty] = useState(false);
+  const vistaParam = searchParams.get('vista');
+  const activeTab = vistaParam === 'directorio' ? 'directorio' : vistaParam === 'config' ? 'config' : 'diagnostico';
+
+  const switchWizardTab = (next: 'diagnostico' | 'directorio' | 'config') => {
+    if (next === activeTab) return;
+    if (activeTab === 'config' && configDirty && !confirmPendingEditExit('Hay cambios en la configuración Git temporal en memoria. ¿Cambiar de pestaña y descartarlos?')) {
+      return;
+    }
+    setConfigDirty(false);
+    if (next === 'diagnostico') setSearchParams({ paso: 'github' });
+    else setSearchParams({ paso: 'github', vista: next });
+  };
+
+  const loadDiagnostics = useCallback(async (signal?: AbortSignal, silent = false) => {
+    if (!projectId) return;
+    if (silent) {
+      setRefreshing(true);
+    } else {
+      setState({ kind: 'loading' });
+    }
+    try {
+      const response = await projectsApi.getGitHubDiagnostics(projectId, signal);
+      if (signal?.aborted) return;
+      setState({ kind: 'ready', data: response.data });
+    } catch (err: unknown) {
+      if (signal?.aborted) return;
+      if (err instanceof TraceFlowApiError && [401, 403].includes(err.statusCode)) {
+        setState({
+          kind: 'denied',
+          message: err.message || 'No cuentas con permisos para consultar el diagnóstico GitHub del proyecto.',
+        });
+      } else {
+        setState({
+          kind: 'error',
+          message: err instanceof Error ? err.message : 'No fue posible consultar el diagnóstico GitHub.',
+        });
+      }
+    } finally {
+      if (!signal?.aborted) {
+        setRefreshing(false);
+      }
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadDiagnostics(controller.signal, false);
+    return () => controller.abort();
+  }, [loadDiagnostics]);
+
+  if (!wizard) {
+    if (state.kind === 'loading') {
+      return (
+        <div className="bg-white border border-gray-200 rounded-lg p-5 shadow-sm space-y-3" data-testid="github-diagnostics-card">
+          <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
+            <GitBranch className="w-4 h-4 text-gray-700" />
+            <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">Integración GitHub</h3>
+          </div>
+          <p className="text-xs text-gray-500">Verificando estado de conexión GitHub App…</p>
+        </div>
+      );
+    }
+
+    if (state.kind === 'denied') {
+      return (
+        <div className="bg-white border border-gray-200 rounded-lg p-5 shadow-sm space-y-3" data-testid="github-diagnostics-card">
+          <div className="flex items-center justify-between gap-2 border-b border-gray-100 pb-2">
+            <div className="flex items-center gap-2">
+              <GitBranch className="w-4 h-4 text-gray-700" />
+              <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">Integración GitHub</h3>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-800">
+              <Lock className="w-3 h-3" /> Acceso restringido
+            </span>
+          </div>
+          <p className="text-xs text-gray-600">{state.message}</p>
+        </div>
+      );
+    }
+
+    if (state.kind === 'error') {
+      return (
+        <div className="bg-white border border-rose-200 rounded-lg p-5 shadow-sm space-y-3" data-testid="github-diagnostics-card">
+          <div className="flex items-center justify-between gap-2 border-b border-rose-100 pb-2">
+            <div className="flex items-center gap-2">
+              <GitBranch className="w-4 h-4 text-rose-700" />
+              <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">Integración GitHub</h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => { void loadDiagnostics(undefined, true); }}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:text-indigo-900"
+            >
+              <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} /> Reintentar
+            </button>
+          </div>
+          <p className="text-xs text-rose-800">{state.message}</p>
+        </div>
+      );
+    }
+
+    const { data } = state;
+    const meta = GITHUB_STATE_META[data.state];
+    const headline = getGitHubCardHeadline(data);
+    const missingTotal = data.installations.reduce((acc, inst) => acc + inst.missingPermissions.length, 0);
+
+    return (
+      <div className="bg-white border border-gray-200 rounded-lg p-5 shadow-sm space-y-3" data-testid="github-diagnostics-card">
+        <div className="flex items-center justify-between gap-2 border-b border-gray-100 pb-2">
+          <div className="flex items-center gap-2">
+            <GitBranch className="w-4 h-4 text-gray-700" />
+            <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider">Integración GitHub</h3>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}>
+              {meta.label}
+            </span>
+            <button
+              type="button"
+              onClick={() => { void loadDiagnostics(undefined, true); }}
+              disabled={refreshing}
+              title="Reverificar diagnóstico GitHub"
+              className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-indigo-700 disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+        </div>
+
+        <div className={`rounded-lg border p-3 space-y-1.5 ${meta.panelClass}`}>
+          <p className="text-xs font-bold text-gray-900">{headline.title}</p>
+          <p className="text-[11px] text-gray-700">{headline.subtitle}</p>
+          <p className="text-[11px] text-gray-600">{data.summary}</p>
+        </div>
+
+        <dl className="grid grid-cols-2 gap-2 text-[11px]">
+          <div className="rounded border border-gray-100 bg-gray-50 px-2.5 py-1.5">
+            <dt className="text-gray-500">Modo activo</dt>
+            <dd className="font-semibold text-gray-900">{data.mode === 'live' ? 'Live (sin fallback)' : 'Simulado (mock)'}</dd>
+          </div>
+          <div className="rounded border border-gray-100 bg-gray-50 px-2.5 py-1.5">
+            <dt className="text-gray-500">GitHub App</dt>
+            <dd className="font-semibold text-gray-900 truncate">{data.app.slug ?? 'No autenticada'}</dd>
+          </div>
+          <div className="rounded border border-gray-100 bg-gray-50 px-2.5 py-1.5">
+            <dt className="text-gray-500">Instalaciones</dt>
+            <dd className="font-semibold text-gray-900">
+              {data.installations.length} {missingTotal > 0 ? `(${missingTotal} permiso(s) faltantes)` : ''}
+            </dd>
+          </div>
+          <div className="rounded border border-gray-100 bg-gray-50 px-2.5 py-1.5">
+            <dt className="text-gray-500">Repositorio</dt>
+            <dd className="font-semibold text-gray-900 truncate">
+              {data.repository.linked && data.repository.repoFullName ? data.repository.repoFullName : 'Sin vincular'}
+            </dd>
+          </div>
+        </dl>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-gray-100">
+          <span className="text-[11px] text-gray-500">
+            Verificado: {formatTimestamp(data.checkedAt)}
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setDirectoryModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-semibold text-gray-800 hover:bg-gray-50"
+            >
+              Directorio de repositorios
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfigModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-semibold text-gray-800 hover:bg-gray-50"
+            >
+              Configurar y vincular Git
+            </button>
+            <Link
+              to={`/projects/${encodeURIComponent(data.project.code || projectId)}/setup?paso=github`}
+              className="inline-flex items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
+            >
+              Diagnóstico y guía GitHub App
+            </Link>
+          </div>
+        </div>
+
+        <AdminModal
+          open={directoryModalOpen}
+          onClose={() => setDirectoryModalOpen(false)}
+          title="Directorio de repositorios GitHub"
+          subtitle={`${data.project.code} · Consulta de instalaciones, ramas y último commit en solo lectura`}
+          maxWidthClass="max-w-5xl"
+        >
+          <ProjectGitHubDirectory projectId={data.project.code || projectId} />
+        </AdminModal>
+
+        <AdminModal
+          open={configModalOpen}
+          onClose={() => {
+            if (!configDirty || confirmPendingEditExit('Hay cambios sin guardar en la configuración Git. ¿Salir y descartarlos?')) {
+              setConfigDirty(false);
+              setConfigModalOpen(false);
+            }
+          }}
+          title="Configuración y vinculación Git"
+          subtitle={`${data.project.code} · Estrategia MIMCP, ramas propuestas y vinculación Git`}
+          maxWidthClass="max-w-6xl"
+        >
+          <ProjectGitHubConfig
+            projectId={data.project.code || projectId}
+            onDirtyChange={setConfigDirty}
+            onConfigUpdated={() => void loadDiagnostics(undefined, true)}
+          />
+        </AdminModal>
+      </div>
+    );
+  }
+
+  const project = state.kind === 'ready' ? state.data.project : null;
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link
+          to={`/projects/${encodeURIComponent(project?.id ?? projectId)}`}
+          className="inline-flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-indigo-800"
+        >
+          <ArrowLeft aria-hidden="true" className="size-4" /> Volver a la ficha
+        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to={`/projects/${encodeURIComponent(project?.code ?? projectId)}/setup?paso=2`}
+            className="rounded-lg border border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-50"
+          >
+            Paso 2 · Equipo y roles
+          </Link>
+          <Link
+            to={`/projects/${encodeURIComponent(project?.code ?? projectId)}/setup`}
+            className="rounded-lg border border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-50"
+          >
+            Paso 3 · Metodología y WBS
+          </Link>
+          <Link
+            to={`/projects/${encodeURIComponent(project?.code ?? projectId)}/setup?paso=4`}
+            className="rounded-lg border border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-50"
+          >
+            Paso 4 · Entregables
+          </Link>
+        </div>
+      </div>
+
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-200 pb-4">
+        <div className="flex items-start gap-3">
+          <div className="grid size-11 shrink-0 place-items-center rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700">
+            <GitBranch aria-hidden="true" className="size-5" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold text-gray-950">Configuración segura de GitHub App</h1>
+            {project ? (
+              <p className="mt-1 text-sm text-gray-600">
+                <strong className="font-mono text-indigo-800">{project.code}</strong> · {project.name}
+              </p>
+            ) : (
+              <p className="mt-1 text-sm text-gray-600">Diagnóstico de credenciales, permisos mínimos e instalación.</p>
+            )}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {state.kind === 'ready' && (
+            <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${GITHUB_STATE_META[state.data.state].badgeClass}`}>
+              {GITHUB_STATE_META[state.data.state].label}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => { void loadDiagnostics(undefined, true); }}
+            disabled={refreshing || state.kind === 'loading'}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+          >
+            <RefreshCw aria-hidden="true" className={`size-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            Reverificar conexión
+          </button>
+        </div>
+      </header>
+
+      <div className="flex flex-wrap gap-2 border-b border-gray-200 pb-2" role="tablist" aria-label="Vistas de integración GitHub">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'diagnostico'}
+          onClick={() => switchWizardTab('diagnostico')}
+          className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
+            activeTab === 'diagnostico'
+              ? 'bg-indigo-600 text-white'
+              : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+          }`}
+        >
+          Diagnóstico y guía
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'directorio'}
+          onClick={() => switchWizardTab('directorio')}
+          className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
+            activeTab === 'directorio'
+              ? 'bg-indigo-600 text-white'
+              : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+          }`}
+        >
+          Directorio de repositorios
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'config'}
+          onClick={() => switchWizardTab('config')}
+          className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
+            activeTab === 'config'
+              ? 'bg-indigo-600 text-white'
+              : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+          }`}
+        >
+          Configuración Git
+        </button>
+      </div>
+
+      {activeTab === 'directorio' ? (
+        <ProjectGitHubDirectory projectId={project?.code ?? projectId} />
+      ) : activeTab === 'config' ? (
+        <ProjectGitHubConfig
+          projectId={project?.code ?? projectId}
+          wizard
+          onDirtyChange={setConfigDirty}
+          onConfigUpdated={() => void loadDiagnostics(undefined, true)}
+        />
+      ) : (
+        <>
+          {state.kind === 'loading' && (
+        <p role="status" className="rounded-lg bg-indigo-50 p-4 text-sm text-indigo-950">
+          Consultando diagnóstico seguro de GitHub App…
+        </p>
+      )}
+
+      {state.kind === 'denied' && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-900">
+          <p className="font-semibold">Acceso denegado</p>
+          <p className="mt-1">{state.message}</p>
+        </div>
+      )}
+
+      {state.kind === 'error' && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-900">
+          <p className="font-semibold">Error al cargar diagnóstico GitHub</p>
+          <p className="mt-1">{state.message}</p>
+        </div>
+      )}
+
+      {state.kind === 'ready' && (() => {
+        const { data } = state;
+        const activeMeta = GITHUB_STATE_META[data.state];
+        const headline = getGitHubCardHeadline(data);
+        const checklist = getGitHubCredentialChecklist(data);
+
+        return (
+          <div className="space-y-5">
+            {!data.canConfigure && (
+              <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-800">
+                <Lock className="size-4 shrink-0 text-slate-600 mt-0.5" />
+                <div>
+                  <p className="font-semibold">Vista de solo lectura</p>
+                  <p className="mt-0.5 text-slate-600">
+                    Tu rol actual permite inspeccionar el diagnóstico sin exponer secretos; solo Administrador u Owner del proyecto pueden gestionar vinculaciones e instalaciones.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <section className={`rounded-xl border p-5 shadow-sm space-y-3 ${activeMeta.panelClass}`} aria-label="Estado actual de GitHub App">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${activeMeta.badgeClass}`}>
+                      {activeMeta.label}
+                    </span>
+                    <span className="rounded-full border border-gray-300 bg-white px-2.5 py-0.5 text-xs font-medium text-gray-800">
+                      Sin fallback silencioso
+                    </span>
+                  </div>
+                  <h2 className="text-base font-bold text-gray-950">{headline.title}</h2>
+                  <p className="text-sm text-gray-800">{data.summary}</p>
+                </div>
+                {data.app.installUrl && data.canConfigure && (
+                  <a
+                    href={data.app.installUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    Instalar GitHub App <ExternalLink aria-hidden="true" className="size-3.5" />
+                  </a>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-2 sm:grid-cols-3 lg:grid-cols-6" aria-label="Estados posibles de conexión GitHub">
+                {GITHUB_STATES_ORDER.map(candidate => {
+                  const candidateMeta = GITHUB_STATE_META[candidate];
+                  const isCurrent = data.state === candidate;
+                  return (
+                    <div
+                      key={candidate}
+                      aria-current={isCurrent ? 'true' : undefined}
+                      className={`rounded-lg border px-2.5 py-2 text-xs ${
+                        isCurrent
+                          ? `${candidateMeta.badgeClass} ring-2 ring-indigo-600/40 font-bold`
+                          : 'border-gray-200 bg-white/80 text-gray-500'
+                      }`}
+                    >
+                      <span className="block truncate">{candidateMeta.label}</span>
+                      <span className="block font-mono text-[10px] opacity-80">{candidate}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm space-y-3">
+                <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
+                  <KeyRound className="size-4 text-indigo-700" />
+                  <h2 className="text-sm font-bold text-gray-950">Credenciales y protección de secretos</h2>
+                </div>
+                <ul className="space-y-2">
+                  {checklist.map(item => (
+                    <li key={item.id} className="flex items-start justify-between gap-3 rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-xs">
+                      <div className="flex items-start gap-2">
+                        {item.configured ? (
+                          <CheckCircle2 className="size-4 shrink-0 text-emerald-600 mt-0.5" />
+                        ) : (
+                          <XCircle className="size-4 shrink-0 text-amber-600 mt-0.5" />
+                        )}
+                        <div>
+                          <p className="font-mono font-semibold text-gray-900">{item.label}</p>
+                          <p className="text-gray-600">{item.detail}</p>
+                        </div>
+                      </div>
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        item.configured ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'
+                      }`}>
+                        {item.configured ? 'OK' : 'Pendiente'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-[11px] text-gray-500">
+                  Las claves privadas (.pem), tokens JWT y secretos HMAC nunca se devuelven por API ni se exponen al navegador.
+                </p>
+              </section>
+
+              <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm space-y-3">
+                <div className="flex items-center gap-2 border-b border-gray-100 pb-2">
+                  <ShieldCheck className="size-4 text-indigo-700" />
+                  <h2 className="text-sm font-bold text-gray-950">Permisos mínimos y capacidades operativas</h2>
+                </div>
+                <ul className="space-y-2">
+                  {GITHUB_REQUIRED_PERMISSION_ITEMS.map(perm => {
+                    const missingInRead = data.installations.some(i => i.missingPermissions.includes(perm.key));
+                    const writePending = perm.level === 'write' && !data.capabilities.linkRepository.enabled;
+                    return (
+                      <li key={`${perm.key}-${perm.level}`} className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-xs">
+                        <div>
+                          <p className="font-mono font-semibold text-gray-900">{perm.key}: {perm.level}</p>
+                          <p className="text-gray-600">{perm.scopeGroup} · {perm.label}</p>
+                        </div>
+                        {missingInRead ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-semibold text-orange-900">
+                            <ShieldAlert className="size-3" /> Faltante
+                          </span>
+                        ) : writePending ? (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                            Pendiente escritura
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">
+                            {perm.level === 'read' ? 'Lectura mínima' : 'Vinculación / push'}
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <div className="border-t border-gray-100 pt-2 space-y-1.5" aria-label="Capacidades operativas GitHub">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Matriz de capacidades</p>
+                  <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    {GITHUB_CAPABILITY_LABELS.map(item => {
+                      const cap = data.capabilities[item.key];
+                      return (
+                        <li key={item.key} className="rounded-lg border border-gray-100 bg-gray-50 px-2.5 py-1.5 text-[11px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-gray-900">{item.label}</span>
+                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              cap.enabled ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-200 text-slate-800'
+                            }`}>
+                              {cap.enabled ? 'Habilitada' : 'Pendiente'}
+                            </span>
+                          </div>
+                          {!cap.enabled && cap.missingRequirements.length > 0 && (
+                            <p className="mt-0.5 text-[10px] text-gray-600 truncate" title={cap.missingRequirements.join(', ')}>
+                              Falta: {cap.missingRequirements.join(', ')}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              </section>
+            </div>
+
+            <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm space-y-3">
+              <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+                <h2 className="text-sm font-bold text-gray-950">Instalaciones organizacionales y repositorio</h2>
+                <span className="text-xs text-gray-500">Verificado: {formatTimestamp(data.checkedAt)}</span>
+              </div>
+
+              {data.installations.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-gray-200 bg-gray-50 p-4 text-xs text-gray-600">
+                  No hay instalaciones de GitHub App registradas para la organización de este proyecto.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {data.installations.map(inst => (
+                    <div key={inst.installationId} className="rounded-lg border border-gray-200 bg-gray-50/70 p-3 text-xs space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-gray-950">
+                          {inst.accountLogin} ({inst.accountType}) · ID #{inst.installationId}
+                        </span>
+                        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          inst.missingPermissions.length > 0
+                            ? 'bg-orange-100 text-orange-950'
+                            : inst.reachable
+                              ? 'bg-emerald-100 text-emerald-950'
+                              : 'bg-rose-100 text-rose-950'
+                        }`}>
+                          {inst.missingPermissions.length > 0
+                            ? `Faltan permisos: ${inst.missingPermissions.join(', ')}`
+                            : inst.reachable
+                              ? `Activa (${inst.repositorySelection})`
+                              : 'No alcanzable'}
+                        </span>
+                      </div>
+                      {inst.error && (
+                        <p className="flex items-center gap-1.5 text-rose-700">
+                          <AlertTriangle className="size-3.5 shrink-0" /> {inst.error}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-xs text-gray-700">
+                <strong>Repositorio vinculado:</strong>{' '}
+                {data.repository.linked && data.repository.repoFullName
+                  ? `${data.repository.repoFullName} (${data.repository.defaultBranch ?? 'main'} · ${data.repository.validationStatus ?? 'PENDIENTE'})`
+                  : 'Ninguno. La vinculación de repositorio, ramas y webhook activo se habilitará en H02-C.2 tras validar la App.'}
+              </div>
+
+              {data.remediationSteps.length > 0 && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 space-y-1">
+                  <p className="text-xs font-bold text-amber-950">Acciones recomendadas</p>
+                  <ul className="list-disc pl-5 text-xs text-amber-900 space-y-0.5">
+                    {data.remediationSteps.map(step => (
+                      <li key={step}>{step}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm space-y-3">
+              <button
+                type="button"
+                onClick={() => setShowGuide(prev => !prev)}
+                className="flex w-full items-center justify-between text-left"
+              >
+                <span className="flex items-center gap-2 text-sm font-bold text-gray-950">
+                  <BookOpen className="size-4 text-indigo-700" />
+                  Guía rápida: crear e instalar una GitHub App con permisos mínimos
+                </span>
+                {showGuide ? <ChevronUp className="size-4 text-gray-500" /> : <ChevronDown className="size-4 text-gray-500" />}
+              </button>
+
+              {showGuide && (
+                <div className="space-y-4 border-t border-gray-100 pt-3">
+                  <ol className="space-y-2.5 text-xs">
+                    {GITHUB_MINIMAL_SETUP_GUIDE.map(item => (
+                      <li key={item.step} className="rounded-lg border border-gray-100 bg-gray-50 p-3">
+                        <p className="font-bold text-gray-900">
+                          {item.step}. {item.title}
+                        </p>
+                        <p className="mt-1 text-gray-700">{item.detail}</p>
+                      </li>
+                    ))}
+                  </ol>
+                  <div className="overflow-x-auto rounded-lg border border-gray-200">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-gray-100 text-gray-700">
+                        <tr>
+                          <th className="px-3 py-2 font-semibold">Variable (.env backend)</th>
+                          <th className="px-3 py-2 font-semibold">Propósito</th>
+                          <th className="px-3 py-2 font-semibold">Valor de referencia</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100 bg-white">
+                        {GITHUB_ENV_PLACEHOLDERS.map(row => (
+                          <tr key={row.variable}>
+                            <td className="px-3 py-2 font-mono font-semibold text-indigo-900">{row.variable}</td>
+                            <td className="px-3 py-2 text-gray-700">{row.purpose}</td>
+                            <td className="px-3 py-2 font-mono text-gray-600">{row.example}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="text-[11px] text-gray-500">
+                    Referencia completa en el repositorio: <code className="font-mono">docs/guias/GUIA_GITHUB_APP_MINIMA.md</code> y <code className="font-mono">backend/.env.example</code>.
+                  </p>
+                </div>
+              )}
+            </section>
+          </div>
+        );
+      })()}
+        </>
+      )}
+    </div>
+  );
+}

@@ -6,7 +6,8 @@ Ejecuta estos comandos desde la raíz del repositorio con PowerShell 7.4+, Node.
 | --- | --- |
 | Estado de Git, PostgreSQL 17 y puertos de frontend/backend | `-Accion Estado` |
 | Estado, HEAD y commits salientes | `-Accion Resumen` |
-| Preparar el arranque de frontend y backend en loopback | `-Accion Iniciar -Plan` |
+| Preparar el arranque de frontend y backend en loopback (GitHub simulado por defecto) | `-Accion Iniciar -Plan` |
+| Preparar el arranque local controlado con GitHub App en modo live | `-Accion Iniciar -GitHubLive -Plan` |
 | Preparar la detención de los procesos registrados por este CLI | `-Accion Detener -Plan` |
 | Consultar health por HTTP | `-Accion Validar -Perfil Salud` |
 | Comprobar destino PostgreSQL 17 con una sesión de solo lectura | `-Accion Validar -Perfil Destino` |
@@ -24,15 +25,29 @@ Ejecuta estos comandos desde la raíz del repositorio con PowerShell 7.4+, Node.
 | Preparar las pruebas de roles y RACI H02-B4.2 y sus capturas | `-Accion Certificar -Perfil B42 -Plan` |
 | Validar reglas y persistencia de equipo H02-B4.3 sin conexión física | `-Accion Validar -Perfil B43` |
 | Preparar migración, confirmación y capturas de equipo H02-B4.3 en CERT | `-Accion Certificar -Perfil B43 -Plan` |
+| Validar directorio de entregables H02-B5.1 sin conexión física | `-Accion Validar -Perfil B51` |
+| Preparar certificación de directorio de entregables H02-B5.1 en CERT | `-Accion Certificar -Perfil B51 -Plan` |
+| Validar configurador temporal de entregables y ECS H02-B5.2 | `-Accion Validar -Perfil B52` |
+| Preparar certificación temporal de entregables y ECS H02-B5.2 en CERT | `-Accion Certificar -Perfil B52 -Plan` |
+| Validar persistencia y trazabilidad de entregables H02-B5.3 | `-Accion Validar -Perfil B53` |
+| Preparar migración, confirmación y capturas de entregables H02-B5.3 en CERT | `-Accion Certificar -Perfil B53 -Plan` |
+| Validar diagnóstico y guardas de GitHub App H02-C.1 sin conexión externa | `-Accion Validar -Perfil C1` |
+| Preparar diagnóstico HTTP y capturas de GitHub App H02-C.1 en CERT | `-Accion Certificar -Perfil C1 -Plan` |
+| Validar directorio de repositorios GitHub H02-C.2.1 sin conexión externa | `-Accion Validar -Perfil C21` |
+| Preparar directorio HTTP y capturas de repositorios GitHub H02-C.2.1 en CERT | `-Accion Certificar -Perfil C21 -Plan` |
+| Validar configuración Git temporal H02-C.2.2 sin conexión externa | `-Accion Validar -Perfil C22` |
+| Preparar configuración Git temporal H02-C.2.2 y capturas en CERT | `-Accion Certificar -Perfil C22 -Plan` |
+| Validar persistencia y vinculación Git H02-C.2.3 sin conexión externa | `-Accion Validar -Perfil C23` |
+| Preparar persistencia, vinculación Git y capturas H02-C.2.3 en CERT | `-Accion Certificar -Perfil C23 -Plan` |
 | Preparar un respaldo privado de desarrollo | `-Accion Respaldo -Plan` |
 | Verificar un respaldo por SHA-256 y lectura completa | `-Accion Respaldo -Archivo <ruta-absoluta-local> -Sha256 <huella>` |
 | Revisar el historial saliente y el índice por secretos | `-Accion Seguridad` |
 
 ## Operaciones con autorización
 
-Tras la autorización expresa del responsable, sustituye `-Plan` por `-Autorizado` para ejecutar la operación prevista. Los perfiles de CERT son `Http`, `Mimcp`, `H03`, `B23`, `B31`, `B32`, `B33`, `B41`, `B42`, `B43` e `Integral`. El runner conserva sus guardas de PostgreSQL 17 en `127.0.0.1:5433/traceflow_cert`, su rol efímero y su bloqueo consultivo.
+Tras la autorización expresa del responsable, sustituye `-Plan` por `-Autorizado` para ejecutar la operación prevista. Los perfiles de CERT son `Http`, `Mimcp`, `H03`, `B23`, `B31`, `B32`, `B33`, `B41`, `B42`, `B43`, `B51`, `B52`, `B53`, `C1`, `C21`, `C22`, `C23` e `Integral`. El runner conserva sus guardas de PostgreSQL 17 en `127.0.0.1:5433/traceflow_cert`, su rol efímero y su bloqueo consultivo.
 
-`Iniciar` usa PostgreSQL en modo de solo lectura y GitHub simulado. La API escucha en `127.0.0.1:3001` y Vite en `127.0.0.1:5173`. El registro de procesos, sus logs y los respaldos nuevos se guardan en `.traceflow-ops-<identificador>`, junto al repositorio, con acceso exclusivo del titular. Conserva la huella SHA-256 emitida por `Respaldo` para verificar el archivo.
+`Iniciar` usa PostgreSQL en modo de solo lectura y GitHub simulado por defecto; añade `-GitHubLive` junto con `-Autorizado` para habilitar `GITHUB_CLIENT_MODE=live` verificando ACL privada de `.env` y de la clave `.pem`. El registro de procesos, sus logs y los respaldos nuevos se guardan en `.traceflow-ops-<identificador>`, junto al repositorio, con acceso exclusivo del titular. Conserva la huella SHA-256 emitida por `Respaldo` para verificar el archivo.
 
 ## Control previo a publicar
 

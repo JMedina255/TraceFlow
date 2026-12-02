@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)]
     [ValidateSet('Estado','Iniciar','Detener','Validar','Certificar','Respaldo','Resumen','Seguridad')]
     [string]$Accion,
-    [ValidateSet('Salud','Destino','Rapido','Pruebas','Http','Mimcp','H03','B23','B31','B32','B33','B41','B42','B43','Integral')]
+    [ValidateSet('Salud','Destino','Rapido','Pruebas','Http','Mimcp','H03','B23','B31','B32','B33','B41','B42','B43','B51','B52','B53','C1','C21','C22','C23','C23R','Integral')]
     [string]$Perfil,
     [string]$Archivo,
     [ValidatePattern('^[a-fA-F0-9]{64}$')]
@@ -12,7 +12,8 @@ param(
     [ValidatePattern('^[a-fA-F0-9]{7,64}$')]
     [string]$Base,
     [switch]$Plan,
-    [switch]$Autorizado
+    [switch]$Autorizado,
+    [switch]$GitHubLive
 )
 
 Set-StrictMode -Version Latest
@@ -192,10 +193,33 @@ function Start-ManagedServices {
         throw 'Los puertos están ocupados o existe un arranque parcial. Compruebe Estado.'
     }
     Assert-Private (Join-Path $backend '.env')
+    if ($GitHubLive) {
+        $envPairs = @{}
+        foreach ($line in (Get-Content -LiteralPath (Join-Path $backend '.env') | Where-Object { $_ -and !$_.Trim().StartsWith('#') })) {
+            $idx = $line.IndexOf('=')
+            if ($idx -gt 0) { $envPairs[$line.Substring(0, $idx).Trim()] = $line.Substring($idx + 1).Trim() }
+        }
+        if ($envPairs['GITHUB_CLIENT_MODE'] -ne 'live' -or $envPairs['ALLOW_MOCK_GITHUB'] -ne 'false') {
+            throw 'El arranque live requiere GITHUB_CLIENT_MODE=live y ALLOW_MOCK_GITHUB=false en backend/.env.'
+        }
+        if (!$envPairs['GITHUB_APP_ID']) {
+            throw 'Falta GITHUB_APP_ID en backend/.env para iniciar en modo GitHub live.'
+        }
+        if ($envPairs['GITHUB_APP_PRIVATE_KEY_PATH']) {
+            Assert-Private $envPairs['GITHUB_APP_PRIVATE_KEY_PATH']
+        } elseif (!$envPairs['GITHUB_APP_PRIVATE_KEY']) {
+            throw 'Falta GITHUB_APP_PRIVATE_KEY_PATH o GITHUB_APP_PRIVATE_KEY en backend/.env.'
+        }
+    }
     Initialize-PrivateDirectory
     $node = Get-Tool 'node.exe'
+    $backendArgs = if ($GitHubLive) {
+        @('--import','tsx',('"' + $postgresHelper + '"'),'dev','--authorized','--github-live')
+    } else {
+        @('--import','tsx',('"' + $postgresHelper + '"'),'dev','--authorized')
+    }
     $launches = @(
-        @{ Nombre = 'Backend'; Port = 3001; Directory = $backend; Args = @('--import','tsx',('"' + $postgresHelper + '"'),'dev','--authorized') }
+        @{ Nombre = 'Backend'; Port = 3001; Directory = $backend; Args = $backendArgs }
         @{ Nombre = 'Frontend'; Port = 5173; Directory = $frontend; Args = @('node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5173','--strictPort') }
     )
     $started = @()
@@ -205,6 +229,10 @@ function Start-ManagedServices {
             $log = Join-Path $privateDir ($launch.Nombre + '-' + [guid]::NewGuid().ToString('N'))
             $environment = Get-LocalEnvironment
             $environment.NODE_ENV = 'development'
+            if ($GitHubLive) {
+                $environment.GITHUB_CLIENT_MODE = 'live'
+                $environment.ALLOW_MOCK_GITHUB = 'false'
+            }
             $environment.VITE_SERVICE_MODE = 'api'
             $environment.VITE_API_BASE_URL = 'http://127.0.0.1:3001/api/v1'
             $launchOptions = @{
@@ -262,6 +290,8 @@ function Invoke-Validation {
             $environment.RUN_REAL_POSTGRES_CERT = 'false'
             $environment.ALLOW_REMOTE_TEST_DML = 'false'
             $environment.ALLOW_DESTRUCTIVE_DATABASE_RESET = 'false'
+            $environment.GITHUB_CLIENT_MODE = ''
+            $environment.ALLOW_MOCK_GITHUB = ''
             Invoke-Tool 'npm.cmd' $backend @('run','lint') $environment
             if ($Perfil -eq 'Pruebas') {
                 Invoke-Tool 'npm.cmd' $backend @('test') $environment
@@ -272,6 +302,32 @@ function Invoke-Validation {
             } elseif ($Perfil -in 'B42','B43') {
                 Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/features/projects/teamRoleConfig.spec.mjs') $environment
                 Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/services/navigation.spec.mjs') $environment
+            } elseif ($Perfil -eq 'B51') {
+                Invoke-Tool 'node.exe' $backend @('node_modules/vitest/vitest.mjs','run','test/deliverables-directory.spec.ts') $environment
+                Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/features/projects/deliverablesDirectory.spec.mjs') $environment
+                Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/services/navigation.spec.mjs') $environment
+            } elseif ($Perfil -in 'B52','B53') {
+                Invoke-Tool 'node.exe' $backend @('node_modules/vitest/vitest.mjs','run','test/deliverables-directory.spec.ts','test/deliverables-validation.spec.ts') $environment
+                Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/features/projects/deliverablesEditor.spec.mjs') $environment
+                Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/features/projects/deliverablesDirectory.spec.mjs') $environment
+                Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/services/navigation.spec.mjs') $environment
+            } elseif ($Perfil -eq 'C1') {
+                Invoke-Tool 'node.exe' $backend @('node_modules/vitest/vitest.mjs','run','test/github-diagnostics.spec.ts','test/github-integration.spec.ts','test/github-webhooks.spec.ts') $environment
+                Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/features/projects/githubDiagnostics.spec.mjs') $environment
+                Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/services/navigation.spec.mjs') $environment
+            } elseif ($Perfil -eq 'C21') {
+                Invoke-Tool 'node.exe' $backend @('node_modules/vitest/vitest.mjs','run','test/github-directory.spec.ts','test/github-diagnostics.spec.ts') $environment
+                Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/features/projects/githubDirectory.spec.mjs') $environment
+                Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/features/projects/githubDiagnostics.spec.mjs') $environment
+                Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/services/navigation.spec.mjs') $environment
+            } elseif ($Perfil -eq 'C22') {
+                Invoke-Tool 'node.exe' $backend @('node_modules/vitest/vitest.mjs','run','test/github-config.spec.ts') $environment
+                Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/features/projects/githubConfig.spec.mjs') $environment
+                Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/services/navigation.spec.mjs') $environment
+            } elseif ($Perfil -in 'C23','C23R') {
+                Invoke-Tool 'node.exe' $backend @('node_modules/vitest/vitest.mjs','run','test/github-config.spec.ts','test/cert-runner-safeguards.spec.ts') $environment
+                Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/features/projects/githubConfig.spec.mjs') $environment
+                Invoke-Tool 'node.exe' $frontend @('--experimental-strip-types','--loader','./scripts/ts-resolver.mjs','--test','src/services/navigation.spec.mjs') $environment
             } else {
                 Invoke-Tool 'node.exe' $backend @('node_modules/vitest/vitest.mjs','run','test/cert-runner-safeguards.spec.ts') $environment
             }
@@ -280,7 +336,7 @@ function Invoke-Validation {
 }
 
 try {
-    $profiles = @{ Validar = @('Salud','Destino','Rapido','Pruebas','B32','B33','B42','B43'); Certificar = @('Http','Mimcp','H03','B23','B31','B32','B33','B41','B42','B43','Integral') }
+    $profiles = @{ Validar = @('Salud','Destino','Rapido','Pruebas','B32','B33','B42','B43','B51','B52','B53','C1','C21','C22','C23','C23R'); Certificar = @('Http','Mimcp','H03','B23','B31','B32','B33','B41','B42','B43','B51','B52','B53','C1','C21','C22','C23','C23R','Integral') }
     if ((!$profiles.ContainsKey($Accion) -and $Perfil) -or
         ($profiles.ContainsKey($Accion) -and $Perfil -notin $profiles[$Accion])) {
         throw 'Indique un perfil permitido para la acción. Consulte scripts/ops/README.md.'
@@ -289,10 +345,11 @@ try {
         throw 'Para verificar un respaldo indique juntos -Archivo y -Sha256.'
     }
     if ($Base -and $Accion -ne 'Seguridad') { throw '-Base se admite en Seguridad.' }
+    if ($GitHubLive -and $Accion -ne 'Iniciar') { throw '-GitHubLive se admite únicamente con Iniciar.' }
     $sensitive = $Accion -in 'Iniciar','Detener','Certificar' -or ($Accion -eq 'Respaldo' -and !$Archivo)
     $runnerArgs = @('--import','tsx','test/scripts/run-real-postgres.ts')
     if ($Accion -eq 'Certificar') {
-        $certModes = @{ Http = '--http-only'; Mimcp = '--mimcp'; H03 = '--h03-only'; B23 = '--b23-only'; B31 = '--b31-only'; B32 = '--b32-only'; B33 = '--b33-only'; B41 = '--b41-only'; B42 = '--b42-only'; B43 = '--b43-only'; Integral = '' }
+        $certModes = @{ Http = '--http-only'; Mimcp = '--mimcp'; H03 = '--h03-only'; B23 = '--b23-only'; B31 = '--b31-only'; B32 = '--b32-only'; B33 = '--b33-only'; B41 = '--b41-only'; B42 = '--b42-only'; B43 = '--b43-only'; B51 = '--b51-only'; B52 = '--b52-only'; B53 = '--b53-only'; C1 = '--c1-only'; C21 = '--c21-only'; C22 = '--c22-only'; C23 = '--c23-only'; C23R = '--c23r-only'; Integral = '' }
         if ($certModes[$Perfil]) { $runnerArgs += $certModes[$Perfil] }
     }
     if (($Plan -or $Autorizado) -and !$sensitive) {
@@ -300,7 +357,10 @@ try {
     }
     if ($Plan) {
         $target = switch ($Accion) {
-            'Iniciar' { 'backend 3001 y frontend 5173 en loopback, con PostgreSQL 17 de solo lectura' }
+            'Iniciar' {
+                if ($GitHubLive) { 'backend 3001 y frontend 5173 en loopback, con PostgreSQL 17 de solo lectura y GitHub App en modo live' }
+                else { 'backend 3001 y frontend 5173 en loopback, con PostgreSQL 17 de solo lectura (GitHub simulado)' }
+            }
             'Detener' { 'procesos registrados por ECO-02' }
             'Certificar' { "$Perfil en 127.0.0.1:5433/traceflow_cert (node $($runnerArgs -join ' '))" }
             'Respaldo' { 'copia de traceflow_mvp_dev en un directorio privado externo' }

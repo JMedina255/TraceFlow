@@ -1,7 +1,11 @@
 import {
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
+  Patch,
   Post,
+  Put,
   Param,
   Query,
   Body,
@@ -14,6 +18,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../../common/types/index.js';
 import { LinkRepoDto } from './dtos/link-repo.dto.js';
 import { CreateRepoDraftDto } from './dtos/create-repo-draft.dto.js';
+import { ConfirmGitConfigDto, SaveGitConfigDraftDto } from './dtos/git-config.dto.js';
 
 @Controller('projects/:id/github')
 @UseGuards(AuthGuard)
@@ -30,6 +35,161 @@ export class GitHubController {
     const data = await this.githubService.getIntegrationStatus(projectId, user);
     return {
       message: 'Estado de integración GitHub recuperado exitosamente',
+      data,
+    };
+  }
+
+  @Get('diagnostics')
+  async getDiagnostics(
+    @Param('id') projectId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const data = await this.githubService.getDiagnostics(projectId, user);
+    return {
+      message: 'Diagnóstico de conexión GitHub recuperado exitosamente (0 escrituras en BD)',
+      data,
+    };
+  }
+
+  @Get('directory')
+  async getDirectory(
+    @Param('id') projectId: string,
+    @Query('installationId') installationId: string | undefined,
+    @Query('q') q: string | undefined,
+    @Query('visibility') visibility: string | undefined,
+    @Query('linkStatus') linkStatus: string | undefined,
+    @Query('permission') permission: string | undefined,
+    @Query('page') page: string | undefined,
+    @Query('pageSize') pageSize: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const parsedInstallationId = installationId ? parseInt(installationId, 10) : undefined;
+    const data = await this.githubService.getRepositoriesDirectory(
+      projectId,
+      {
+        installationId: Number.isFinite(parsedInstallationId) ? parsedInstallationId : undefined,
+        q,
+        visibility,
+        linkStatus,
+        permission,
+        page: page ? parseInt(page, 10) : undefined,
+        pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
+      },
+      user,
+    );
+    return {
+      message: 'Directorio de instalaciones y repositorios GitHub recuperado en solo lectura',
+      data,
+    };
+  }
+
+  @Get('repositories/:owner/:repo/branches')
+  async getRepositoryBranches(
+    @Param('id') projectId: string,
+    @Param('owner') owner: string,
+    @Param('repo') repo: string,
+    @Query('installationId') installationId: string | undefined,
+    @Query('page') page: string | undefined,
+    @Query('pageSize') pageSize: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const parsedInstallationId = installationId ? parseInt(installationId, 10) : undefined;
+    const data = await this.githubService.getRepositoryBranches(
+      projectId,
+      owner,
+      repo,
+      {
+        installationId: Number.isFinite(parsedInstallationId) ? parsedInstallationId : undefined,
+        page: page ? parseInt(page, 10) : undefined,
+        pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
+      },
+      user,
+    );
+    return {
+      message: 'Ramas del repositorio consultadas en solo lectura',
+      data,
+    };
+  }
+
+  @Get('repositories/:owner/:repo/last-commit')
+  async getRepositoryLastCommit(
+    @Param('id') projectId: string,
+    @Param('owner') owner: string,
+    @Param('repo') repo: string,
+    @Query('installationId') installationId: string | undefined,
+    @Query('branch') branch: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const parsedInstallationId = installationId ? parseInt(installationId, 10) : undefined;
+    const data = await this.githubService.getRepositoryLastCommit(
+      projectId,
+      owner,
+      repo,
+      {
+        installationId: Number.isFinite(parsedInstallationId) ? parsedInstallationId : undefined,
+        branch,
+      },
+      user,
+    );
+    return {
+      message: 'Último commit del repositorio consultado en solo lectura',
+      data,
+    };
+  }
+
+  @Get('config-context')
+  async getConfigContext(
+    @Param('id') projectId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const data = await this.githubService.getConfigContext(projectId, user);
+    return {
+      message: 'Contexto y estado de configuración Git recuperado en solo lectura',
+      data,
+    };
+  }
+
+  @Patch('config/draft')
+  async saveGitConfigDraft(
+    @Param('id') projectId: string,
+    @Body() dto: SaveGitConfigDraftDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const data = await this.githubService.saveGitConfigDraft(projectId, dto, user);
+    return {
+      message: data.wasIdempotent
+        ? 'Borrador de configuración Git sin cambios (idempotente)'
+        : 'Borrador de configuración Git guardado exitosamente',
+      data,
+    };
+  }
+
+  @Put('config/confirm')
+  async confirmGitConfig(
+    @Param('id') projectId: string,
+    @Body() dto: ConfirmGitConfigDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const data = await this.githubService.confirmAndLinkGitConfig(projectId, dto, user);
+    return {
+      message: data.wasIdempotent
+        ? 'Confirmación Git sin cambios (idempotente)'
+        : data.wasMock
+          ? 'Confirmación simulada guardada (modo mock: no acredita vinculación real con GitHub ni activación)'
+          : 'Configuración Git confirmada y repositorio vinculado realmente en GitHub',
+      data,
+    };
+  }
+
+  @Post('config/revalidate')
+  @HttpCode(HttpStatus.OK)
+  async revalidateGitConfig(
+    @Param('id') projectId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const data = await this.githubService.revalidateGitConfig(projectId, user);
+    return {
+      message: 'Configuración Git revalidada frente a contexto MIMCP, entregables y GitHub',
       data,
     };
   }

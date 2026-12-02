@@ -1,4 +1,5 @@
 import { Injectable, Inject } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { DatabaseService } from '../../database/database.service.js';
 import type {
@@ -12,6 +13,10 @@ import type {
   ConfigItemPathHistoryChangeType,
   ConfigItemPathHistoryStatus,
 } from './github.entity.js';
+import type {
+  GitHubConfigRevision,
+  PersistedGitHubConfig,
+} from './github-config-context.js';
 
 @Injectable()
 export class GitHubRepository {
@@ -19,6 +24,7 @@ export class GitHubRepository {
   private mockEvents: GitHubEventEntity[] = [];
   private mockPathHistories: ConfigItemPathHistoryEntity[] = [];
   private mockConfigItems: any[] = [];
+  private mockGitConfigRevisions: GitHubConfigRevision[] = [];
   private mockUsers: any[] = [
     {
       id: 'a0000001-0000-0000-0000-000000000001',
@@ -309,6 +315,29 @@ export class GitHubRepository {
       this.mockIntegrations.find(
         (i) => i.github_repo_id === repoId && i.validation_status !== 'UNLINKED'
       ) || null
+    );
+  }
+
+  async findActiveIntegrationsByRepoIds(
+    repoIds: number[],
+    client?: pg.PoolClient | null
+  ): Promise<GitHubIntegrationEntity[]> {
+    const cleanIds = Array.from(new Set(repoIds.filter((id) => Number.isFinite(id) && id > 0)));
+    if (cleanIds.length === 0) return [];
+    if (this.db.getDatabaseMode() === 'postgres') {
+      const sql = `
+        SELECT * FROM traceflow.github_integration
+        WHERE github_repo_id = ANY($1::bigint[])
+          AND validation_status != 'UNLINKED';
+      `;
+      const res = client
+        ? await client.query(sql, [cleanIds])
+        : await this.db.query<GitHubIntegrationEntity>(sql, [cleanIds]);
+      return res.rows.map((r) => this.mapRow(r));
+    }
+
+    return this.mockIntegrations.filter(
+      (i) => cleanIds.includes(i.github_repo_id) && i.validation_status !== 'UNLINKED'
     );
   }
 
@@ -1698,5 +1727,349 @@ export class GitHubRepository {
 
   resetMockConfigItems(): void {
     this.mockConfigItems = [];
+  }
+
+  private async runQuery<T extends pg.QueryResultRow = any>(
+    sql: string,
+    params: any[] = [],
+    client?: pg.PoolClient | null,
+  ): Promise<pg.QueryResult<T>> {
+    return client ? client.query<T>(sql, params) : this.db.query<T>(sql, params);
+  }
+
+  private mapGitConfigRevisionRow(row: any): GitHubConfigRevision {
+    const parsedConfig = typeof row.config === 'string' ? JSON.parse(row.config) : row.config;
+    return {
+      id: row.id,
+      projectId: row.project_id,
+      snapshotId: row.snapshot_id ?? null,
+      deliverablesRevisionId: row.deliverables_revision_id ?? null,
+      githubIntegrationId: row.github_integration_id ?? null,
+      baseVersion: Number(row.base_version ?? 0),
+      version: row.version === null || row.version === undefined ? null : Number(row.version),
+      installationId: Number(row.installation_id),
+      githubRepoId: Number(row.github_repo_id),
+      repoFullName: String(row.repo_full_name || ''),
+      config: parsedConfig,
+      contentHash: String(row.content_hash || ''),
+      actorId: String(row.actor_id || ''),
+      updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at || ''),
+    };
+  }
+
+  async lockProjectForGitConfig(projectId: string, client: pg.PoolClient): Promise<void> {
+    if (this.db.getDatabaseMode() !== 'postgres') return;
+    await client.query(`SELECT id FROM traceflow.project WHERE id = $1 FOR UPDATE;`, [projectId]);
+  }
+
+  async hasGitHubConfigRevisions(client?: pg.PoolClient | null): Promise<boolean> {
+    if (this.db.getDatabaseMode() !== 'postgres') return true;
+    const { rows: [row] } = await this.runQuery<{ available: boolean }>(
+      `SELECT to_regclass('traceflow.project_github_config_revision') IS NOT NULL AS available;`,
+      [],
+      client,
+    );
+    return row?.available === true;
+  }
+
+  async findGitConfigRevisions(
+    projectId: string,
+    includeDraft: boolean,
+    client?: pg.PoolClient | null,
+  ): Promise<{ draft: GitHubConfigRevision | null; confirmed: GitHubConfigRevision | null }> {
+    if (this.db.getDatabaseMode() !== 'postgres') {
+      const matching = this.mockGitConfigRevisions.filter((r) => r.projectId === projectId);
+      const draft = includeDraft ? (matching.find((r) => r.version === null) ?? null) : null;
+      const confirmed = matching
+        .filter((r) => r.version !== null)
+        .sort((a, b) => (b.version ?? 0) - (a.version ?? 0))[0] ?? null;
+      return { draft, confirmed };
+    }
+
+    const { rows } = await this.runQuery(
+      `(SELECT id, project_id, snapshot_id, deliverables_revision_id, github_integration_id,
+               base_version, version, installation_id, github_repo_id, repo_full_name,
+               config, content_hash, actor_id, updated_at
+        FROM traceflow.project_github_config_revision
+        WHERE project_id = $1 AND version IS NULL AND $2::boolean)
+       UNION ALL
+       (SELECT id, project_id, snapshot_id, deliverables_revision_id, github_integration_id,
+               base_version, version, installation_id, github_repo_id, repo_full_name,
+               config, content_hash, actor_id, updated_at
+        FROM traceflow.project_github_config_revision
+        WHERE project_id = $1 AND version IS NOT NULL
+        ORDER BY version DESC
+        LIMIT 1)`,
+      [projectId, includeDraft],
+      client,
+    );
+    const mapped = rows.map((r) => this.mapGitConfigRevisionRow(r));
+    return {
+      draft: mapped.find((r) => r.version === null) ?? null,
+      confirmed: mapped.find((r) => r.version !== null) ?? null,
+    };
+  }
+
+  async saveGitConfigDraft(
+    params: {
+      projectId: string;
+      snapshotId: string | null;
+      deliverablesRevisionId: string | null;
+      baseVersion: number;
+      installationId: number;
+      githubRepoId: number;
+      repoFullName: string;
+      config: PersistedGitHubConfig;
+      hash: string;
+      actorId: string;
+    },
+    client?: pg.PoolClient | null,
+  ): Promise<GitHubConfigRevision> {
+    if (this.db.getDatabaseMode() !== 'postgres') {
+      const idx = this.mockGitConfigRevisions.findIndex(
+        (r) => r.projectId === params.projectId && r.version === null,
+      );
+      const row: GitHubConfigRevision = {
+        id: randomUUID(),
+        projectId: params.projectId,
+        snapshotId: params.snapshotId,
+        deliverablesRevisionId: params.deliverablesRevisionId,
+        githubIntegrationId: null,
+        baseVersion: params.baseVersion,
+        version: null,
+        installationId: params.installationId,
+        githubRepoId: params.githubRepoId,
+        repoFullName: params.repoFullName,
+        config: params.config,
+        contentHash: params.hash,
+        actorId: params.actorId,
+        updatedAt: new Date().toISOString(),
+      };
+      if (idx >= 0) this.mockGitConfigRevisions[idx] = row;
+      else this.mockGitConfigRevisions.push(row);
+      return row;
+    }
+
+    const { rows: [draft] } = await this.runQuery(
+      `INSERT INTO traceflow.project_github_config_revision (
+         project_id, snapshot_id, deliverables_revision_id, github_integration_id,
+         base_version, installation_id, github_repo_id, repo_full_name,
+         config, content_hash, actor_id
+       ) VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8::jsonb, $9, $10)
+       ON CONFLICT (project_id) WHERE version IS NULL DO UPDATE
+         SET id = gen_random_uuid(),
+             snapshot_id = EXCLUDED.snapshot_id,
+             deliverables_revision_id = EXCLUDED.deliverables_revision_id,
+             github_integration_id = NULL,
+             base_version = EXCLUDED.base_version,
+             installation_id = EXCLUDED.installation_id,
+             github_repo_id = EXCLUDED.github_repo_id,
+             repo_full_name = EXCLUDED.repo_full_name,
+             config = EXCLUDED.config,
+             content_hash = EXCLUDED.content_hash,
+             actor_id = EXCLUDED.actor_id,
+             updated_at = now()
+       RETURNING id, project_id, snapshot_id, deliverables_revision_id, github_integration_id,
+                 base_version, version, installation_id, github_repo_id, repo_full_name,
+                 config, content_hash, actor_id, updated_at;`,
+      [
+        params.projectId,
+        params.snapshotId,
+        params.deliverablesRevisionId,
+        params.baseVersion,
+        params.installationId,
+        params.githubRepoId,
+        params.repoFullName,
+        JSON.stringify(params.config),
+        params.hash,
+        params.actorId,
+      ],
+      client,
+    );
+    return this.mapGitConfigRevisionRow(draft);
+  }
+
+  async confirmGitConfigDraft(
+    projectId: string,
+    draftId: string,
+    githubIntegrationId: string,
+    actorId: string,
+    client?: pg.PoolClient | null,
+  ): Promise<GitHubConfigRevision> {
+    if (this.db.getDatabaseMode() !== 'postgres') {
+      const draft = this.mockGitConfigRevisions.find(
+        (r) => r.projectId === projectId && r.id === draftId && r.version === null,
+      );
+      if (!draft) throw new Error('No se encontró el borrador Git para confirmar.');
+      draft.version = draft.baseVersion + 1;
+      draft.githubIntegrationId = githubIntegrationId;
+      draft.actorId = actorId;
+      draft.updatedAt = new Date().toISOString();
+      return draft;
+    }
+
+    const { rows: [confirmed] } = await this.runQuery(
+      `UPDATE traceflow.project_github_config_revision
+       SET version = base_version + 1,
+           github_integration_id = $3,
+           actor_id = $4,
+           updated_at = now()
+       WHERE project_id = $1 AND id = $2 AND version IS NULL
+       RETURNING id, project_id, snapshot_id, deliverables_revision_id, github_integration_id,
+                 base_version, version, installation_id, github_repo_id, repo_full_name,
+                 config, content_hash, actor_id, updated_at;`,
+      [projectId, draftId, githubIntegrationId, actorId],
+      client,
+    );
+    if (!confirmed) throw new Error('No fue posible confirmar la configuración Git del proyecto.');
+    return this.mapGitConfigRevisionRow(confirmed);
+  }
+
+  async findGitHubConfigContextRecords(
+    projectId: string,
+    client?: pg.PoolClient | null,
+  ): Promise<{
+    snapshot: {
+      id: string;
+      version: number;
+      templateId: string;
+      templateCode: string;
+      templateName: string;
+      branchingStrategy: string | null;
+      requiresFormalCCB: boolean;
+      autoTagPattern: string | null;
+      scmDirectories: string[];
+      suggestedEcs: Array<{ code: string; name: string; path: string }>;
+    } | null;
+    deliverables: {
+      hasConfirmedRevision: boolean;
+      revisionId: string | null;
+      version: number | null;
+    };
+    officialEcs: Array<{ code: string; name: string; path: string }>;
+    confirmedDeliverablesEcs: Array<{ code: string; name: string; path: string }>;
+  }> {
+    if (this.db.getDatabaseMode() !== 'postgres') {
+      return {
+        snapshot: null,
+        deliverables: { hasConfirmedRevision: false, revisionId: null, version: null },
+        officialEcs: this.mockConfigItems
+          .filter((ci) => ci.project_id === projectId)
+          .map((ci) => ({
+            code: String(ci.code || ''),
+            name: String(ci.name || ''),
+            path: String(ci.file_path || ''),
+          })),
+        confirmedDeliverablesEcs: [],
+      };
+    }
+
+    const snapRes = await this.runQuery<{
+      id: string;
+      snapshot_version: number;
+      template_id: string;
+      template_code: string;
+      template_name: string;
+      parameters: any;
+      scm_governance_snapshot: any;
+      suggested_ecs_snapshot: any;
+      default_parameters: any;
+    }>(
+      `SELECT s.id, s.snapshot_version, s.template_id, t.code AS template_code, t.name AS template_name,
+              s.parameters, s.scm_governance_snapshot, s.suggested_ecs_snapshot, t.default_parameters
+       FROM traceflow.project_methodology_snapshot s
+       JOIN traceflow.methodology_template t ON t.id = s.template_id
+       WHERE s.project_id = $1 AND s.is_current = TRUE
+       ORDER BY s.snapshot_version DESC
+       LIMIT 1;`,
+      [projectId],
+      client,
+    );
+
+    const ecsRes = await this.runQuery<{ code: string; name: string; file_path: string }>(
+      `SELECT code, name, file_path
+       FROM traceflow.config_item
+       WHERE project_id = $1
+       ORDER BY code ASC;`,
+      [projectId],
+      client,
+    );
+
+    const delivTableCheck = await this.runQuery<{ available: boolean }>(
+      `SELECT to_regclass('traceflow.project_deliverables_revision') IS NOT NULL AS available;`,
+      [],
+      client,
+    );
+    const delivRes = delivTableCheck.rows[0]?.available
+      ? await this.runQuery<{ id: string; version: number; config: any }>(
+          `SELECT id, version, config
+           FROM traceflow.project_deliverables_revision
+           WHERE project_id = $1 AND version IS NOT NULL
+           ORDER BY version DESC
+           LIMIT 1;`,
+          [projectId],
+          client,
+        )
+      : { rows: [] as Array<{ id: string; version: number; config: any }> };
+
+    const row = snapRes.rows[0];
+    const scmGov = row?.scm_governance_snapshot ?? null;
+    const defParams = row?.default_parameters ?? null;
+    const snapshot = row
+      ? {
+          id: row.id,
+          version: Number(row.snapshot_version || 1),
+          templateId: row.template_id,
+          templateCode: row.template_code,
+          templateName: row.template_name,
+          branchingStrategy:
+            (scmGov?.branchingStrategy as string | undefined) ??
+            (row.parameters?.branchingStrategy as string | undefined) ??
+            (defParams?.defaultBranchingStrategy as string | undefined) ??
+            null,
+          requiresFormalCCB: Boolean(scmGov?.requiresFormalCCB ?? row.parameters?.requiresFormalCCB),
+          autoTagPattern:
+            (scmGov?.autoTagPattern as string | undefined) ??
+            (defParams?.autoTagPattern as string | undefined) ??
+            null,
+          scmDirectories: Array.isArray(scmGov?.suggestedDirectoryStructure)
+            ? scmGov.suggestedDirectoryStructure.map((d: unknown) => String(d))
+            : [],
+          suggestedEcs: Array.isArray(row.suggested_ecs_snapshot)
+            ? row.suggested_ecs_snapshot.map((e: any) => ({
+                code: String(e.ecsCode || e.code || ''),
+                name: String(e.name || ''),
+                path: String(e.defaultPath || e.path || ''),
+              }))
+            : [],
+        }
+      : null;
+
+    const delivRow = delivRes.rows[0] ?? null;
+    const confirmedItems = Array.isArray(delivRow?.config?.items)
+      ? delivRow.config.items
+      : [];
+    const confirmedDeliverablesEcs = confirmedItems
+      .filter((item: any) => item?.ecsCode && (item?.ecsPath || item?.suggestedPath))
+      .map((item: any) => ({
+        code: String(item.ecsCode),
+        name: String(item.ecsName || item.name || item.ecsCode),
+        path: String(item.ecsPath || item.suggestedPath),
+      }));
+
+    return {
+      snapshot,
+      deliverables: {
+        hasConfirmedRevision: Boolean(delivRow),
+        revisionId: delivRow?.id ?? null,
+        version: delivRow ? Number(delivRow.version) : null,
+      },
+      officialEcs: ecsRes.rows.map((ci) => ({
+        code: ci.code,
+        name: ci.name,
+        path: ci.file_path,
+      })),
+      confirmedDeliverablesEcs,
+    };
   }
 }

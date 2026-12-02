@@ -30,6 +30,7 @@ import {
   SaveDraftProgressDto,
   SaveStep2TeamDto,
   SaveStep3MethodologyDto,
+  SaveStep4DeliverablesDto,
 } from './dtos/project-setup.dto.js';
 
 @Controller('projects')
@@ -278,6 +279,14 @@ export class ProjectsController {
     };
   }
 
+  @Get(':id/deliverables-directory')
+  async getDeliverablesDirectory(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser
+  ) {
+    return { data: await this.planningService.getDeliverablesDirectory(id, user) };
+  }
+
   // ==========================================================================
   // H03.5 — ASISTENTE Y CONFIGURACIÓN PROGRESIVA (project_setup, DA-05)
   // ==========================================================================
@@ -339,12 +348,37 @@ export class ProjectsController {
     };
   }
 
+  @Put(':id/setup/step-4')
+  async saveStep4Deliverables(
+    @Param('id') id: string,
+    @Body() dto: SaveStep4DeliverablesDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    if (!dto.deliverablesConfirmation) {
+      throw new BadRequestException('Confirma la configuración de entregables y ECS indicando la revisión del borrador.');
+    }
+    const data = await this.planningService.confirmDeliverablesConfiguration(id, dto.deliverablesConfirmation, user);
+    return {
+      message: data.wasIdempotent
+        ? 'Confirmación de entregables y ECS sin cambios (idempotente)'
+        : 'Configuración de entregables y ECS confirmada',
+      data,
+    };
+  }
+
   @Patch(':id/setup/progress')
   async saveDraftProgress(
     @Param('id') id: string,
     @Body() dto: SaveDraftProgressDto,
     @CurrentUser() user: AuthenticatedUser
   ) {
+    if (dto.deliverablesDraft) {
+      if (dto.wizardStep !== undefined || dto.draftPayload !== undefined || dto.planningDraft !== undefined || dto.teamDraft !== undefined) {
+        throw new BadRequestException('Guarda el borrador de entregables y ECS por separado del avance del asistente.');
+      }
+      const data = await this.planningService.saveDeliverablesDraftProgress(id, dto.deliverablesDraft, user);
+      return { message: 'Borrador de entregables y ECS guardado', data };
+    }
     if (dto.teamDraft) {
       if (dto.wizardStep !== undefined || dto.draftPayload !== undefined || dto.planningDraft !== undefined) {
         throw new BadRequestException('Guarda el borrador del equipo por separado del avance del asistente.');

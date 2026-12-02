@@ -1080,6 +1080,85 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Las comprobaciones API de solo lectura verificaron `health` (`200`), catálogo (`5`), `setup` (`200`) y `team-directory` (`200`, `401` anónimo) sin escrituras ni alteración de auditoría. [CURRENT_STATE.md](../../../CURRENT_STATE.md#h02-b43-r--migración-controlada-a-desarrollo-2026-12-01) registra inventario y huella del respaldo.
 - **APTO PARA PUBLICACIÓN.** El inicio de H02-B5 requiere instrucción expresa.
 
+## 41. H02-B5.1 — Directorio de entregables (2026-12-01)
+
+- Directorio visual de solo lectura (`ProjectDeliverablesDirectory.tsx`, `deliverablesDirectory.ts`) en asistente (`?paso=4`) y ficha del proyecto, alimentado por `GET /projects/:id/deliverables-directory` (`build-deliverables-directory.ts`) sin crear entregables oficiales, ECS, versiones ni líneas base.
+- Integra propuestas MIMCP, obligatoriedad (`MANDATORY_GATE`/`MANDATORY_BASELINE`/`OPTIONAL`), registros oficiales en BD, fases, fechas, actividades, hitos/compuertas, RACI asignado, indicadores, búsqueda/filtros, inconsistencias y estados sin metodología, planificación o equipo confirmado.
+- Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-b5.1), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B51` y `-Accion Certificar -Perfil B51 -Plan` (con `-Autorizado` en `traceflow_cert`).
+- **APTO PARA REVISIÓN VISUAL.** H02-B5.1 aprobado sobre `fe5943f`.
+
+## 42. H02-B5.2 — Edición temporal de entregables y vinculación ECS (2026-12-01)
+
+- Configurador en memoria (`ProjectDeliverablesConfigurator.tsx`, `deliverablesEditor.ts`) en asistente (`?paso=4`) y ficha del proyecto (`Configurar entregables y ECS`), sin mutar BD ni crear entregables oficiales, ECS, versiones o líneas base (reservado a H02-B5.3).
+- Consume catálogos de solo lectura añadidos a `GET /projects/:id/deliverables-directory` (`canConfigure`, `suggestedEcs`, `officialEcs`, `milestonesCatalog`, `activitiesCatalog`, `teamParticipants`), aplica sugerencias ECS MIMCP, valida compuertas formales, duplicidades de código/ruta, fechas de fase y RACI contra equipo vigente, protege cambios temporales al navegar (`PendingEditContext` + modal) y opera también sin metodología confirmada.
+- Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-b5.2), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B52` y `-Accion Certificar -Perfil B52 -Plan` (con `-Autorizado` en `traceflow_cert`).
+- **APTO PARA REVISIÓN VISUAL.** H02-B5.2 aprobado sobre `79d9385`.
+
+## 43. H02-B5.3 — Persistencia, confirmación y trazabilidad de entregables (2026-12-01)
+
+- Migración incremental `202612010003_mimcp_deliverables_versions.sql` (+ `_rollback.sql`) con tabla inmutable en filas confirmadas (`project_deliverables_revision`), vinculación a `snapshot_id`, `planning_revision_id` y `team_revision_id`, aplicada y revertida exclusivamente en `traceflow_cert`.
+- Persistencia mediante `PATCH /projects/:id/setup/progress` (`deliverablesDraft`), confirmación versionada en `PUT /projects/:id/setup/step-4` (`deliverablesConfirmation`), validación backend estricta (`validate-deliverables.ts`), control de concurrencia, idempotencia, rollback transaccional, auditoría SHA-256 y revalidación ante cambios de metodología, planificación o equipo sin materializar ECS oficiales ni activar proyectos.
+- UI (`ProjectDeliverablesDirectory.tsx`, `ProjectDeliverablesConfigurator.tsx`, `ProjectDetailView.tsx`) diferenciando cambios pendientes, borrador guardado, configuración confirmada y referencias desactualizadas, con trazabilidad confirmada en catálogo y soporte sin metodología.
+- Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-b5.3), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil B53` y `-Accion Certificar -Perfil B53 -Plan` (con `-Autorizado` en `traceflow_cert`).
+- **APTO PARA REVISIÓN VISUAL Y AUTORIZACIÓN DE MIGRACIÓN.** H02-B5.3 aprobado sobre `d6124c4`.
+
+## 44. H02-B5.3-R — Migración controlada a desarrollo (2026-12-01)
+
+- Completadas en `traceflow_cert` las comprobaciones DDL faltantes de `202612010003_mimcp_deliverables_versions.sql` (5 FK `RESTRICT`, 4 `CHECK`, `uq_deliverables_one_draft` `23505`, inmutabilidad `DELETE`/`UPDATE` `23514`, rollback doble y reaplicación doble, privilegios mínimos de `traceflow_app` sin `DELETE/TRUNCATE/REFERENCES/TRIGGER`).
+- Tras respaldo privado ECO-02 verificado (`262183` bytes, SHA-256 `9eadc3551056f9745d2a0c3e8f1cd4149ed7a5f038e959d8b619926d17c4ca6f`), se aplicó `202612010003_mimcp_deliverables_versions.sql` en transacción única sobre `127.0.0.1:5433/traceflow_mvp_dev`. El contraste de las 38 tablas previas, ACL, permisos y `187` filas de `audit_log` coincidió íntegramente; `traceflow.project_deliverables_revision` quedó vacía (`0` filas).
+- Las comprobaciones API de solo lectura (`default_transaction_read_only=on`) verificaron `health` (`200`), catálogo (`5`), `setup` (`200`), `team-directory` (`200`) y `deliverables-directory` (`200` en `PRJ-H02A-OLSNL`, `401` anónimo) sin escrituras ni alteración de auditoría. [CURRENT_STATE.md](../../../CURRENT_STATE.md#h02-b53-r--migración-controlada-a-desarrollo-2026-12-01) registra inventario y huella del respaldo.
+- **APTO PARA PUBLICACIÓN.** H02-C requiere instrucción expresa.
+
+## 45. H02-C.1 — Configuración segura de GitHub App (2026-12-01)
+
+- Base `bbf7a1e` (tras comprobar `origin/master` en `1965d6c` sin fusionar ramas). Ampliación de la infraestructura INIT-H04 con `GET /api/v1/projects/:id/github/diagnostics` (`github-diagnostics.ts`, `github-api.client.ts`, `github.module.ts`, `github.service.ts`, `github.controller.ts`) en solo lectura, diferenciando `NOT_CONFIGURED`, `MOCK`, `AUTHENTICATED`, `INSTALLATION_AVAILABLE`, `INSUFFICIENT_PERMISSIONS` y `CONNECTION_ERROR`, con rechazo explícito de `PU-08`, aislamiento multitenant `DA-06`, redacción de secretos y bloqueo de fallback silencioso (`GITHUB_CLIENT_MODE=live` + `ALLOW_MOCK_GITHUB=true` o valor inválido).
+- UI en la ficha (`ProjectDetailView.tsx`) y paso dedicado (`?paso=github` en `MethodologySetupView.tsx`, `ProjectGitHubDiagnostics.tsx`, `githubDiagnostics.ts`) junto con plantilla segura `backend/.env.example` y guía operativa [GUIA_GITHUB_APP_MINIMA.md](../../../docs/guias/GUIA_GITHUB_APP_MINIMA.md), sin crear apps, instalaciones, repositorios ni webhooks externos reales.
+- Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-c1), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil C1` y `-Accion Certificar -Perfil C1 -Plan` (con `-Autorizado` en `traceflow_cert`).
+- **LISTO PARA CONFIGURACIÓN DE GITHUB APP REAL.** H02-C.2 queda detenido hasta autorización expresa.
+
+## 46. H02-C.1-R — Conexión real GitHub y arranque ECO-02 live (2026-12-01)
+
+- Comprobada ACL privada (`ownerOk=True`, `nonOwnerRules=0`) de `backend/.env` y del `.pem` configurado por ruta, junto con `GITHUB_CLIENT_MODE=live`, `ALLOW_MOCK_GITHUB=false`, `GITHUB_APP_ID=6014041` y `GITHUB_APP_SLUG=traceflow-scm-dev`.
+- Consultas reales de solo lectura a GitHub verificaron la App `TraceFlow-SCM-Dev`, la instalación `187993171` (`JMedina255`, `selected`) y el repositorio autorizado `JMedina255/TraceFlow_SCM_Sandbox` (`master`, `permissions.push=false`), con permisos efectivos de lectura (`contents:read`, `metadata:read`, `pull_requests:read`).
+- `GitHubService.getDiagnostics` (`github.service.ts`) evalúa también los permisos propios de la App y diagnosticó `INSUFFICIENT_PERMISSIONS` (`contents:write`, `pull_requests:write`, `issues:write` faltantes) sobre `traceflow_mvp_dev` en solo lectura (`187` eventos de auditoría intactos, `0` fugas de secretos, bloqueo activo de fallback a mock). ECO-02 incorpora `-Accion Iniciar -GitHubLive -Plan/-Autorizado` (`operar.ps1`, `postgres.cjs`) preservando `mock` en arranques/pruebas estándar.
+- **NO APTO PARA H02-C.2** hasta habilitar `contents:write`, `pull_requests:write`, `issues:write` en la App/instalación y configurar `GITHUB_WEBHOOK_SECRET`. Sin push, merge ni H02-C.2.
+
+## 47. H02-C.1-R2 — Separación de capacidades y permisos justificados (2026-12-01)
+
+- Auditadas las operaciones reales de `IGitHubApiClient`, `GitHubService` y `GitHubEventProcessorService`: solo consulta/catálogo requiere `metadata:read` + `contents:read` (`GET /app`, `/app/installations/:id`, `/installation/repositories`, `getRepository`, `getBranch`, `getCommit`); la vinculación formal y escritura SCM (`linkExistingRepository`, `validateIntegrationAccess`) exigen `contents:write` (`permissions.push === true`) para marcar `github_completed`; los webhooks exigen `GITHUB_WEBHOOK_SECRET`; y no existen mutaciones remotas en `pull_requests` ni `issues`.
+- `GET /projects/:id/github/diagnostics` y `ProjectGitHubDiagnostics.tsx` incorporan `capabilities` (`readCatalog`, `linkRepository`, `writeOperations`, `webhooks`, `projectActivation`), `linkRequiredPermissions` y [GUIA_GITHUB_APP_MINIMA.md](../../../docs/guias/GUIA_GITHUB_APP_MINIMA.md) actualizada para distinguir conexión válida de solo lectura de capacidades operativas pendientes sin relajar guardas.
+- Pruebas focalizadas aprobadas (`Validar -Perfil C1`: `77/77` backend GitHub, `2/2` UI helpers, `8/8` navegación SSOT; `Validar -Perfil Rapido`: `16/16`; `backend`/`prototype` lint/build). H02-C.2 queda habilitado únicamente para alcance de solo lectura (`readCatalog`) y detenido hasta instrucción expresa.
+
+## 48. H02-C.2.1 — Directorio de repositorios reales (2026-12-02)
+
+- Reutilizados los servicios GitHub y las capacidades de C1-R2 para exponer en solo lectura `GET /projects/:id/github/directory`, `GET .../repositories/:owner/:repo/branches` y `GET .../repositories/:owner/:repo/last-commit` (`github.controller.ts`, `github.service.ts`, `github.repository.ts`, `github-api.client.ts`), con paginación, búsqueda/filtros, aislamiento de códigos ajenos (`DA-06`), verificación `SEC-04`, bloqueo `PU-08` y cero escrituras.
+- Interfaz `ProjectGitHubDirectory.tsx` (`githubDirectory.ts`, `githubDirectory.spec.mjs`) integrada en ficha (`AdminModal` desde tarjeta GitHub) y asistente (`?paso=github&vista=directorio`), mostrando instalaciones, KPIs, filtros, detalle de repositorio, ramas, último commit y manejo seguro de instalaciones vacías, permisos insuficientes y repositorios sin ramas.
+- Verificada consulta real en solo lectura contra instalación `187993171` (`JMedina255`) y `JMedina255/TraceFlow_SCM_Sandbox` (`master`, `public`, `push=false`, sin commits aún), preservando `traceflow_mvp_dev` sin escrituras.
+- Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-c2.1), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil C21` y `-Accion Certificar -Perfil C21 -Plan` (con `-Autorizado` en `traceflow_cert`).
+- **APTO PARA REVISIÓN VISUAL.** Detenido sin push, merge ni H02-C.2.2.
+
+## 49. H02-C.2.2 — Configuración Git temporal (2026-12-02)
+
+- Reutilizados los servicios C21 (`github.controller.ts`, `github.service.ts`, `github.repository.ts`) y añadido `GET /api/v1/projects/:id/github/config-context` junto con `github-config-context.ts` para servir estrategia MIMCP vigente, contratos (`GIT_FLOW`, `GITHUB_FLOW`, `TRUNK_BASED`, `SPEC_BRANCH`), rutas ECS oficiales y entregables confirmados con RBAC (`PU-08` denegado), aislamiento `DA-06` y `0` mutaciones.
+- Implementada configuración temporal en memoria en `ProjectGitHubConfig.tsx` (`githubConfig.ts`, `githubConfig.spec.mjs`) y `ProjectGitHubDiagnostics.tsx` (`?paso=github&vista=config` y modal `"Configuración Git temporal"` en ficha): selección de instalación/repositorio, personalización de estrategia, rama principal y ramas propuestas vs. existentes, validaciones en vivo (nombre Git, duplicados, `push=false`, repositorio sin ramas, rutas ECS y cambio metodológico), vista previa estructural y protección contra descarte sin confirmar.
+- GitHub real y `traceflow_mvp_dev` permanecen en solo lectura sin creación de ramas, archivos, commits, webhooks ni vinculaciones persistentes. Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-c2.2), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil C22` y `-Accion Certificar -Perfil C22 -Plan` (con `-Autorizado` en `traceflow_cert`).
+- **APTO PARA REVISIÓN VISUAL.** Detenido sin push, merge ni H02-C.2.3.
+
+## 50. H02-C.2.3 — Persistencia y vinculación Git (2026-12-02)
+
+- Creada migración incremental reversible [202612020001_github_config_versions.sql](../../../supabase/migrations/202612020001_github_config_versions.sql) (y rollback [202612020001_github_config_versions_rollback.sql](../../../supabase/migrations/202612020001_github_config_versions_rollback.sql)) para versionado e inmutabilidad en `traceflow.project_github_config_revision`.
+- Endpoints `PATCH /api/v1/projects/:id/github/config/draft`, `PUT /api/v1/projects/:id/github/config/confirm` y `POST /api/v1/projects/:id/github/config/revalidate` reutilizan C21/C22/INIT-H04 (`github_integration`, `project_setup.github_completed`), separando validez estructural, compatibilidad metodológica y disponibilidad operativa, con guarda estricta de `contents:write`/`push=true`/repositorios no vacíos, bloqueo de bypass en `/setup/progress`, concurrencia, idempotencia y auditoría SHA-256 con rollback transaccional.
+- Interfaz (`ProjectGitHubConfig.tsx`, `githubConfig.ts`) corrige referencias residuales `main`/`master` al cambiar repositorio o rama principal (`rebaseTempGitConfigPrimary`) y habilita borrador persistente en solo lectura, confirmación operativa y alerta/acción de revalidación.
+- Certificación en `traceflow_cert` mediante `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil C23` y `-Accion Certificar -Perfil C23 -Plan` (`-Autorizado` en CERT + [capturas sintéticas](../mvp-h02/h02-c2.3)), manteniendo `traceflow_mvp_dev` y GitHub real sin mutaciones.
+- **APTO PARA REVISIÓN Y AUTORIZACIÓN DE CONEXIÓN OPERATIVA REAL.** Detenido sin push, merge ni H02-C.3.
+
+## 51. H02-C.2.3-R — Cierre controlado y migración a desarrollo (2026-12-02)
+
+- Ajustadas diferenciación entre confirmación simulada y borrador de otro repositorio, título del modal (`Configuración y vinculación Git`), eliminación de ascendencia Git no verificada en ramas remotas existentes (`githubConfig.ts`, `ProjectGitHubConfig.tsx`, `ProjectGitHubDiagnostics.tsx`) y bloqueo de acreditación/activación en modo `mock` (`github.service.ts`, `github-config-context.ts`).
+- Completadas en `traceflow_cert` (`Certificar -Perfil C23R -Autorizado`: `2/2`, `91` omitidas sin repetir C23) las comprobaciones DDL de `202612020001_github_config_versions.sql` (rollback doble, reaplicación doble, 4 FK `RESTRICT`, 6 `CHECK`, `uq_github_config_one_draft`, inmutabilidad `UPDATE`/`DELETE` `23514` y privilegios mínimos para `traceflow_app`) más captura visual actualizada.
+- Tras respaldo privado ECO-02 verificado (`269240` bytes, SHA-256 `0a420ba6261f754d84f237cc8cfb6465ba92f7d8e54a95154ce1d16c7a508252`), aplicada exclusivamente `202612020001_github_config_versions.sql` en `127.0.0.1:5433/traceflow_mvp_dev` preservando las 39 tablas históricas, ACL, `0` vínculos en `github_integration` y `187` eventos de `audit_log`, con `project_github_config_revision` vacía (`0` filas) y API de solo lectura verificada.
+- **APTO PARA VINCULACIÓN REAL** (con `contents:write` y rama inicial al vincular GitHub real). Detenido sin push, merge ni H02-C.3.
+
 
 
 

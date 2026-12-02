@@ -117,6 +117,10 @@ test('buildGitStructurePreview distingue ramas existentes de propuestas nuevas',
   });
 
   assert.equal(preview.nodes.find(n => n.name === 'main')?.kind, 'PRIMARY_EXISTING');
+  const remoteNode = preview.nodes.find(n => n.name === 'release/v1.0') ?? preview.nodes.find(n => n.kind === 'EXISTING_REMOTE');
+  if (remoteNode?.kind === 'EXISTING_REMOTE') {
+    assert.equal(remoteNode.baseBranch, undefined);
+  }
   assert.equal(preview.nodes.find(n => n.name === 'develop')?.kind, 'PROPOSED_EXISTING');
   assert.equal(preview.nodes.find(n => n.name === 'release/v1.0')?.kind, 'PROPOSED_NEW');
 });
@@ -151,4 +155,14 @@ test('rebaseTempGitConfigPrimary elimina referencias residuales main/master y di
   assert.equal(res.dimensions.methodological.compatible, true);
   assert.equal(res.dimensions.operational.canSaveDraft, true);
   assert.equal(res.dimensions.operational.canConfirmOperational, false);
+
+  const previewNoAncestry = buildGitStructurePreview({
+    draft: rebased,
+    selectedRepo: mockRepo,
+    existingBranches: ['master', 'rama-existente-externa'],
+    ecsReferences: mockContext.ecsReferences,
+  });
+  const extNode = previewNoAncestry.nodes.find(n => n.name === 'rama-existente-externa');
+  assert.equal(extNode?.kind, 'EXISTING_REMOTE');
+  assert.equal(extNode?.baseBranch, undefined);
 });

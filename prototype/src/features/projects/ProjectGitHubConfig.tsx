@@ -126,8 +126,15 @@ export function ProjectGitHubConfig({
   const repoOwner = selectedRepo?.ownerLogin ?? '';
   const repoName = selectedRepo?.name ?? '';
   const repoInstId = selectedRepo?.installationId;
+  const isMockMode = (readyContext?.persistence?.clientMode ?? readyDirectory?.mode) === 'mock';
   const canReadCatalog = Boolean(readyDirectory?.capabilities.readCatalog.enabled);
-  const canLinkApp = Boolean(readyDirectory?.capabilities.linkRepository.enabled);
+  const selectedInstallDiag = readyDirectory?.installations.find(
+    i => i.installationId === (draft?.installationId ?? readyDirectory.selectedInstallationId),
+  );
+  const hasInstallWritePerms = Boolean(selectedInstallDiag && selectedInstallDiag.missingLinkPermissions.length === 0);
+  const canLinkApp = isMockMode
+    ? hasInstallWritePerms
+    : Boolean(readyDirectory?.capabilities.linkRepository.enabled && hasInstallWritePerms);
 
   // 2. Consultar ramas existentes del repositorio seleccionado en solo lectura
   useEffect(() => {
@@ -436,21 +443,37 @@ export function ProjectGitHubConfig({
       validation.dimensions.operational.canConfirmOperational &&
       actionBusy === null,
   );
+  const realLinkAccredited = Boolean(persistence?.realLinkAccredited && !isMockMode);
+  const draftTargetsOtherRepo = Boolean(
+    confirmedRev &&
+      ((selectedRepo && selectedRepo.id !== confirmedRev.githubRepoId) ||
+        (savedDraft && savedDraft.githubRepoId !== confirmedRev.githubRepoId)),
+  );
 
   return (
     <section aria-label="Configuración Git temporal" className="space-y-4">
       {/* Cabecera de estado, persistencia y acciones */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs">
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             {confirmedRev && (
-              <span className="rounded-full border border-emerald-300 bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-950">
-                Confirmada v{confirmedRev.version}
+              <span
+                className={`rounded-full border px-2.5 py-0.5 font-semibold ${
+                  realLinkAccredited
+                    ? 'border-emerald-300 bg-emerald-100 text-emerald-950'
+                    : 'border-amber-300 bg-amber-100 text-amber-950'
+                }`}
+              >
+                {realLinkAccredited
+                  ? `Vinculación real v${confirmedRev.version}`
+                  : `Confirmación simulada v${confirmedRev.version}`}
               </span>
             )}
             {savedDraft && (
               <span className="rounded-full border border-sky-300 bg-sky-100 px-2.5 py-0.5 font-semibold text-sky-950">
-                Borrador guardado
+                {confirmedRev && savedDraft.githubRepoId !== confirmedRev.githubRepoId
+                  ? `Borrador en otro repo (${savedDraft.repoFullName})`
+                  : 'Borrador guardado'}
               </span>
             )}
             {!confirmedRev && !savedDraft && (
@@ -466,6 +489,19 @@ export function ProjectGitHubConfig({
               {dirty ? 'Cambios sin guardar' : 'Sin cambios pendientes'}
             </span>
           </div>
+          {confirmedRev && (
+            <p className="text-[11px] font-medium text-gray-800">
+              Base confirmada v{confirmedRev.version}: <strong className="font-mono">{confirmedRev.repoFullName}</strong> ({confirmedRev.config.strategy} · {realLinkAccredited ? 'acreditada en GitHub live' : 'simulación local, no acredita vinculación real'})
+            </p>
+          )}
+          {draftTargetsOtherRepo && confirmedRev && (
+            <p className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-950">
+              Diferencia de repositorio: estás editando un borrador en{' '}
+              <strong className="font-mono">{selectedRepo?.fullName ?? savedDraft?.repoFullName}</strong>{' '}
+              (aún no confirmado ni vinculado); la versión confirmada pertenece a{' '}
+              <strong className="font-mono">{confirmedRev.repoFullName}</strong>.
+            </p>
+          )}
           <p className="text-indigo-950">{readyContext.readOnlyNotice}</p>
         </div>
 
@@ -500,9 +536,16 @@ export function ProjectGitHubConfig({
                 type="button"
                 disabled={!canConfirmNow}
                 onClick={handleConfirmOperational}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 font-semibold text-white hover:bg-emerald-800 disabled:opacity-40"
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold text-white disabled:opacity-40 ${
+                  isMockMode ? 'bg-indigo-700 hover:bg-indigo-800' : 'bg-emerald-700 hover:bg-emerald-800'
+                }`}
               >
-                <Link2 className="size-3.5" /> {actionBusy === 'confirming' ? 'Confirmando…' : 'Confirmar y vincular'}
+                <Link2 className="size-3.5" />{' '}
+                {actionBusy === 'confirming'
+                  ? 'Confirmando…'
+                  : isMockMode
+                    ? 'Confirmar simulación'
+                    : 'Confirmar y vincular'}
               </button>
             </>
           )}
@@ -888,11 +931,17 @@ export function ProjectGitHubConfig({
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-gray-900">3. Disponibilidad operativa</span>
                 <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                  validation.dimensions.operational.available
-                    ? 'bg-emerald-100 text-emerald-950'
-                    : 'bg-amber-100 text-amber-950'
+                  !validation.dimensions.operational.available
+                    ? 'bg-amber-100 text-amber-950'
+                    : isMockMode
+                      ? 'bg-indigo-100 text-indigo-950'
+                      : 'bg-emerald-100 text-emerald-950'
                 }`}>
-                  {validation.dimensions.operational.available ? 'Lista para vinculación' : 'Solo borrador / bloqueada'}
+                  {!validation.dimensions.operational.available
+                    ? 'Solo borrador / bloqueada'
+                    : isMockMode
+                      ? 'Simulación lista (mock)'
+                      : 'Vinculación real disponible'}
                 </span>
               </div>
               {validation.dimensions.operational.blockingReasons.map(reason => (
@@ -906,9 +955,15 @@ export function ProjectGitHubConfig({
                 </p>
               ))}
               {validation.dimensions.operational.available && (
-                <p className="flex items-center gap-1 text-emerald-900">
-                  <CheckCircle2 className="size-3.5 shrink-0" /> Permiso push, contents:write y rama principal disponibles en GitHub.
-                </p>
+                isMockMode ? (
+                  <p className="flex items-start gap-1 text-indigo-900">
+                    <AlertTriangle className="size-3.5 shrink-0 mt-0.5" /> Modo simulado (mock): no acredita vinculación real con GitHub ni habilita activación del proyecto.
+                  </p>
+                ) : (
+                  <p className="flex items-center gap-1 text-emerald-900">
+                    <CheckCircle2 className="size-3.5 shrink-0" /> Permiso push, contents:write y rama principal disponibles en GitHub real.
+                  </p>
+                )
               )}
             </div>
           </div>
@@ -923,24 +978,30 @@ export function ProjectGitHubConfig({
               {preview.nodes.map(node => (
                 <li key={`${node.kind}-${node.name}`} className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-900 px-2.5 py-1.5">
                   <span>
-                    {node.kind.startsWith('PRIMARY') ? 'HEAD -> ' : `├─ (${node.baseBranch}) -> `}
+                    {node.kind.startsWith('PRIMARY')
+                      ? 'HEAD -> '
+                      : node.kind === 'EXISTING_REMOTE'
+                        ? '• '
+                        : `├─ (desde ${node.baseBranch}) -> `}
                     <strong className="text-white">{node.name}</strong>
                     {node.ecsPathPrefix ? ` [${node.ecsPathPrefix}]` : ''}
                   </span>
                   <span className={`rounded px-1.5 py-0.5 text-[10px] ${
                     node.kind === 'PROPOSED_NEW' || node.kind === 'PRIMARY_INITIAL'
                       ? 'bg-indigo-900 text-indigo-200'
-                      : 'bg-emerald-900 text-emerald-200'
+                      : node.kind === 'EXISTING_REMOTE'
+                        ? 'bg-slate-800 text-slate-300'
+                        : 'bg-emerald-900 text-emerald-200'
                   }`}>
                     {node.kind === 'PRIMARY_EXISTING'
                       ? 'Principal existente'
                       : node.kind === 'PRIMARY_INITIAL'
                         ? 'Principal inicial propuesta'
                         : node.kind === 'EXISTING_REMOTE'
-                          ? 'Existente en GitHub'
+                          ? 'Existente (origen no verificado)'
                           : node.kind === 'PROPOSED_EXISTING'
-                            ? 'Ya existe en GitHub'
-                            : 'Propuesta temporal'}
+                            ? 'Coincide con rama existente'
+                            : 'Propuesta sin crear'}
                   </span>
                 </li>
               ))}

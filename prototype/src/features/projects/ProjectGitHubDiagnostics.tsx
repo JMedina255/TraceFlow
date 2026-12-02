@@ -235,7 +235,7 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
               onClick={() => setConfigModalOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-semibold text-gray-800 hover:bg-gray-50"
             >
-              Configurar Git (temporal)
+              Configurar y vincular Git
             </button>
             <Link
               to={`/projects/${encodeURIComponent(data.project.code || projectId)}/setup?paso=github`}
@@ -259,12 +259,12 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
         <AdminModal
           open={configModalOpen}
           onClose={() => {
-            if (!configDirty || confirmPendingEditExit('Hay cambios en la configuración Git temporal en memoria. ¿Salir y descartarlos?')) {
+            if (!configDirty || confirmPendingEditExit('Hay cambios sin guardar en la configuración Git. ¿Salir y descartarlos?')) {
               setConfigDirty(false);
               setConfigModalOpen(false);
             }
           }}
-          title="Configuración Git temporal"
+          title="Configuración y vinculación Git"
           subtitle={`${data.project.code} · Estrategia MIMCP, ramas propuestas y vinculación Git`}
           maxWidthClass="max-w-6xl"
         >

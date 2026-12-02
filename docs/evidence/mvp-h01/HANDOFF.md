@@ -1152,6 +1152,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Certificación en `traceflow_cert` mediante `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil C23` y `-Accion Certificar -Perfil C23 -Plan` (`-Autorizado` en CERT + [capturas sintéticas](../mvp-h02/h02-c2.3)), manteniendo `traceflow_mvp_dev` y GitHub real sin mutaciones.
 - **APTO PARA REVISIÓN Y AUTORIZACIÓN DE CONEXIÓN OPERATIVA REAL.** Detenido sin push, merge ni H02-C.3.
 
+## 51. H02-C.2.3-R — Cierre controlado y migración a desarrollo (2026-12-02)
+
+- Ajustadas diferenciación entre confirmación simulada y borrador de otro repositorio, título del modal (`Configuración y vinculación Git`), eliminación de ascendencia Git no verificada en ramas remotas existentes (`githubConfig.ts`, `ProjectGitHubConfig.tsx`, `ProjectGitHubDiagnostics.tsx`) y bloqueo de acreditación/activación en modo `mock` (`github.service.ts`, `github-config-context.ts`).
+- Completadas en `traceflow_cert` (`Certificar -Perfil C23R -Autorizado`: `2/2`, `91` omitidas sin repetir C23) las comprobaciones DDL de `202612020001_github_config_versions.sql` (rollback doble, reaplicación doble, 4 FK `RESTRICT`, 6 `CHECK`, `uq_github_config_one_draft`, inmutabilidad `UPDATE`/`DELETE` `23514` y privilegios mínimos para `traceflow_app`) más captura visual actualizada.
+- Tras respaldo privado ECO-02 verificado (`269240` bytes, SHA-256 `0a420ba6261f754d84f237cc8cfb6465ba92f7d8e54a95154ce1d16c7a508252`), aplicada exclusivamente `202612020001_github_config_versions.sql` en `127.0.0.1:5433/traceflow_mvp_dev` preservando las 39 tablas históricas, ACL, `0` vínculos en `github_integration` y `187` eventos de `audit_log`, con `project_github_config_revision` vacía (`0` filas) y API de solo lectura verificada.
+- **APTO PARA VINCULACIÓN REAL** (con `contents:write` y rama inicial al vincular GitHub real). Detenido sin push, merge ni H02-C.3.
+
 
 
 

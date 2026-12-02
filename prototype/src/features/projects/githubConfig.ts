@@ -451,7 +451,6 @@ export function buildGitStructurePreview(input: {
     nodes.push({
       name: existing,
       kind: 'EXISTING_REMOTE',
-      baseBranch: primary,
       protected: false,
     });
   }

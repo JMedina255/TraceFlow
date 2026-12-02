@@ -314,6 +314,8 @@ export interface GitHubConfigContextData {
   strategies: GitStrategyContract[];
   persistence?: {
     available: boolean;
+    clientMode?: 'live' | 'mock';
+    realLinkAccredited?: boolean;
     draft: GitHubConfigRevision | null;
     confirmed: GitHubConfigRevision | null;
     linkedIntegration: {

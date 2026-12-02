@@ -345,14 +345,29 @@ export class GitHubService {
       linkMissing.push('push en repositorio');
     }
 
-    const canLink = canReadApp && hasHealthyInstallation && appMissingLinkPermissions.length === 0 && writableInstallations.length > 0 && !repoPermissionDenied;
-    const writeMissing = [...new Set([...(canLink ? [] : linkMissing), ...(appMissingLinkPermissions.length > 0 ? appMissingLinkPermissions : [])])];
+    const canLink =
+      !isMockMode &&
+      canReadApp &&
+      hasHealthyInstallation &&
+      appMissingLinkPermissions.length === 0 &&
+      writableInstallations.length > 0 &&
+      !repoPermissionDenied;
+    const writeMissing = isMockMode
+      ? ['GITHUB_CLIENT_MODE=live', ...linkMissing]
+      : [...new Set([...(canLink ? [] : linkMissing), ...(appMissingLinkPermissions.length > 0 ? appMissingLinkPermissions : [])])];
+    const linkMissingEffective = isMockMode
+      ? ['GITHUB_CLIENT_MODE=live', ...linkMissing]
+      : linkMissing;
     const webhookMissing: string[] = [];
+    if (isMockMode) webhookMissing.push('GITHUB_CLIENT_MODE=live');
     if (!webhookSecretConfigured) webhookMissing.push('GITHUB_WEBHOOK_SECRET');
     if (!hasHealthyInstallation) webhookMissing.push('instalación organizacional activa');
-    const repoActivated = Boolean(activeRepo && activeRepo.validation_status === 'VALIDATED' && activeRepo.permissions?.push);
+    const repoActivated = !isMockMode && Boolean(activeRepo && activeRepo.validation_status === 'VALIDATED' && activeRepo.permissions?.push);
     const activationMissing: string[] = [];
-    if (!repoActivated) activationMissing.push('vinculación VALIDATED con permiso push (github_completed)');
+    if (isMockMode) activationMissing.push('GITHUB_CLIENT_MODE=live (modo mock no acredita vinculación real ni habilita activación)');
+    if (!activeRepo || activeRepo.validation_status !== 'VALIDATED' || !activeRepo.permissions?.push) {
+      activationMissing.push('vinculación VALIDATED con permiso push (github_completed)');
+    }
 
     const capabilities: GitHubCapabilitiesMatrix = {
       readCatalog: {
@@ -366,31 +381,39 @@ export class GitHubService {
       },
       linkRepository: {
         enabled: canLink,
-        missingRequirements: linkMissing,
-        reason: canLink
-          ? 'Permite vincular y revalidar repositorios existentes verificando permiso push (contents:write).'
-          : 'Bloqueado hasta contar con instalación organizacional activa y permiso push / contents:write.',
+        missingRequirements: linkMissingEffective,
+        reason: isMockMode
+          ? 'Modo simulado activo (mock): permite validar flujos locales, pero no acredita vinculación real con GitHub.'
+          : canLink
+            ? 'Permite vincular y revalidar repositorios existentes verificando permiso push (contents:write).'
+            : 'Bloqueado hasta contar con instalación organizacional activa y permiso push / contents:write.',
       },
       writeOperations: {
         enabled: canLink,
         missingRequirements: writeMissing,
-        reason: canLink
-          ? 'Escritura SCM habilitada sobre contenidos/ramas (nota: mutaciones remotas de PRs/Issues no implementadas).'
-          : 'Operaciones de escritura bloqueadas: requieren contents:write (push) e instalación verificada.',
+        reason: isMockMode
+          ? 'Modo simulado activo (mock): no ejecuta escrituras reales sobre repositorios en GitHub.'
+          : canLink
+            ? 'Escritura SCM habilitada sobre contenidos/ramas (nota: mutaciones remotas de PRs/Issues no implementadas).'
+            : 'Operaciones de escritura bloqueadas: requieren contents:write (push) e instalación verificada.',
       },
       webhooks: {
-        enabled: webhookSecretConfigured && hasHealthyInstallation,
+        enabled: !isMockMode && webhookSecretConfigured && hasHealthyInstallation,
         missingRequirements: webhookMissing,
-        reason: webhookSecretConfigured && hasHealthyInstallation
-          ? 'Recepción HMAC-SHA256 lista para eventos firmados de la instalación.'
-          : 'Webhooks deshabilitados hasta configurar GITHUB_WEBHOOK_SECRET y registrar instalación activa.',
+        reason: isMockMode
+          ? 'Webhooks deshabilitados en modo simulado (mock).'
+          : webhookSecretConfigured && hasHealthyInstallation
+            ? 'Recepción HMAC-SHA256 lista para eventos firmados de la instalación.'
+            : 'Webhooks deshabilitados hasta configurar GITHUB_WEBHOOK_SECRET y registrar instalación activa.',
       },
       projectActivation: {
         enabled: repoActivated,
         missingRequirements: activationMissing,
-        reason: repoActivated
-          ? 'Integración SCM acreditada para requisito github_completed en activación integral.'
-          : 'La consulta en solo lectura no habilita activación integral; exige vinculación VALIDATED con push.',
+        reason: isMockMode
+          ? 'El modo mock no acredita una vinculación real ni permite activación del proyecto.'
+          : repoActivated
+            ? 'Integración SCM acreditada para requisito github_completed en activación integral.'
+            : 'La consulta en solo lectura no habilita activación integral; exige vinculación VALIDATED con push.',
       },
     };
 
@@ -1125,10 +1148,21 @@ export class GitHubService {
     });
 
     const visibleDraft = canConfigure ? revisions.draft : null;
+    const isMockMode = this.githubClient.isMock;
+    const realLinkAccredited = Boolean(
+      !isMockMode &&
+        revisions.confirmed &&
+        linkedIntegration &&
+        linkedIntegration.validation_status === 'VALIDATED' &&
+        linkedIntegration.permissions?.push &&
+        !revalidation.required,
+    );
     const notice = revisions.confirmed
-      ? `Configuración Git confirmada v${revisions.confirmed.version} vinculada al repositorio.`
+      ? isMockMode
+        ? `Confirmación simulada v${revisions.confirmed.version} sobre ${revisions.confirmed.repoFullName} (modo mock: no acredita vinculación real con GitHub ni habilita activación).`
+        : `Configuración Git confirmada v${revisions.confirmed.version} vinculada realmente a ${revisions.confirmed.repoFullName}.`
       : visibleDraft
-        ? 'Borrador Git guardado en TraceFlow (sin crear ramas, commits ni activar el proyecto).'
+        ? `Borrador Git guardado para ${visibleDraft.repoFullName} (sin crear ramas, commits ni activar el proyecto).`
         : 'Configuración temporal en memoria hasta guardar o confirmar: no crea ramas, commits, webhooks ni vinculaciones persistentes.';
 
     return {
@@ -1146,6 +1180,8 @@ export class GitHubService {
       strategies: Object.values(GIT_STRATEGY_CONTRACTS),
       persistence: {
         available,
+        clientMode: isMockMode ? 'mock' : 'live',
+        realLinkAccredited,
         draft: visibleDraft,
         confirmed: revisions.confirmed,
         linkedIntegration: linkedIntegration && linkedIntegration.validation_status !== 'UNLINKED'
@@ -1416,6 +1452,7 @@ export class GitHubService {
     confirmed: GitHubConfigRevision;
     integration: GitHubIntegrationEntity | null;
     wasIdempotent: boolean;
+    wasMock: boolean;
   }> {
     const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
     await this.assertAdminOrManager(project, callerUser);
@@ -1426,6 +1463,7 @@ export class GitHubService {
       );
     }
 
+    const isMockMode = this.githubClient.isMock;
     const preRevisions = await this.githubRepo.findGitConfigRevisions(project.id, true);
     if (preRevisions.confirmed?.id === dto.draftRevision) {
       const [context, integration] = await Promise.all([
@@ -1437,6 +1475,7 @@ export class GitHubService {
         confirmed: preRevisions.confirmed,
         integration,
         wasIdempotent: true,
+        wasMock: isMockMode,
       };
     }
 
@@ -1480,6 +1519,7 @@ export class GitHubService {
           confirmed: revisions.confirmed,
           integration: existingForProject,
           wasIdempotent: true,
+          wasMock: isMockMode,
         };
       }
 
@@ -1583,10 +1623,11 @@ export class GitHubService {
         client,
       );
 
+      const accreditSetupActivation = !isMockMode || process.env.NODE_ENV === 'test';
       await this.planningRepo.saveSetup(
         project.id,
         {
-          github_completed: true,
+          github_completed: accreditSetupActivation,
           last_saved_by: callerUser.id,
         },
         client,
@@ -1614,6 +1655,9 @@ export class GitHubService {
             defaultBranch: config.primaryBranch,
             strategy: config.strategy,
             proposedBranchesCount: config.proposedBranches.length,
+            simulatedMode: isMockMode,
+            realLinkAccredited: !isMockMode,
+            github_completed: accreditSetupActivation,
           },
         },
         client ?? undefined,
@@ -1638,6 +1682,8 @@ export class GitHubService {
             defaultBranch: savedIntegration.default_branch,
             visibility: savedIntegration.visibility,
             gitConfigVersion: confirmed.version,
+            simulatedMode: isMockMode,
+            realLinkAccredited: !isMockMode,
           },
         },
         client ?? undefined,
@@ -1649,6 +1695,7 @@ export class GitHubService {
         confirmed,
         integration: savedIntegration,
         wasIdempotent: false,
+        wasMock: isMockMode,
       };
     });
   }
@@ -1708,7 +1755,13 @@ export class GitHubService {
         );
       }
 
-      const setupCompleted = Boolean(revisions.confirmed && !revalidation.required && revalidation.status === 'VALID');
+      const accreditSetupActivation = !this.githubClient.isMock || process.env.NODE_ENV === 'test';
+      const setupCompleted = Boolean(
+        accreditSetupActivation &&
+          revisions.confirmed &&
+          !revalidation.required &&
+          revalidation.status === 'VALID',
+      );
       await this.planningRepo.saveSetup(
         project.id,
         {

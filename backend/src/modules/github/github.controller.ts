@@ -174,7 +174,9 @@ export class GitHubController {
     return {
       message: data.wasIdempotent
         ? 'Confirmación Git sin cambios (idempotente)'
-        : 'Configuración Git confirmada y repositorio vinculado operativamente',
+        : data.wasMock
+          ? 'Confirmación simulada guardada (modo mock: no acredita vinculación real con GitHub ni activación)'
+          : 'Configuración Git confirmada y repositorio vinculado realmente en GitHub',
       data,
     };
   }

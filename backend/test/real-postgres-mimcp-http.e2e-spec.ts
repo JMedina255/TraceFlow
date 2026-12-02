@@ -3267,5 +3267,281 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
         expect(finalState.baselines).toBe(0);
       }, 90_000);
     });
+
+    describe('H02-C.2.3-R: DDL completo, guarda mock y diferenciación visual', () => {
+      const migration = '202612020001_github_config_versions';
+      const migrateFile = (file: string) => adminPool.query(certMigrationSql(
+        fs.readFileSync(path.resolve('../supabase/migrations', file + '.sql'), 'utf8'),
+      ));
+      const c23rDevCode = 'PRJ-C23R-DEVSECOPS';
+      const c23rNoMetCode = 'PRJ-C23R-SIN-MET';
+      const roRepoId = 2479802079;
+      let c23rDevId = '';
+      let c23rNoMetId = '';
+      let snapshotV2Id = '';
+
+      beforeAll(async () => {
+        await migrateFile(migration);
+        c23rDevId = await project(c23rDevCode);
+        c23rNoMetId = await project(c23rNoMetCode);
+
+        const dev = new MethodologyCatalogService().getTemplateByCode('DEVSECOPS')!;
+        const devIn = { templateId: dev.id, startDate: '2027-01-04', totalDurationDays: 90 };
+        const devGen = await preview(c23rDevId, devIn);
+        expect(devGen.status).toBe(201);
+        const devConf = await confirm(c23rDevId, devIn, devGen.body.data.metadata.deterministicHash, null);
+        expect(devConf.status).toBe(200);
+
+        const scrum = new MethodologyCatalogService().getTemplateByCode('SCRUM')!;
+        const scrIn = { templateId: scrum.id, startDate: '2027-02-01', sprintDurationWeeks: 2, totalCyclesEstimated: 4 };
+        const scrGen = await preview(c23rDevId, scrIn);
+        expect(scrGen.status).toBe(201);
+        const scrConf = await confirm(c23rDevId, scrIn, scrGen.body.data.metadata.deterministicHash, 1);
+        expect(scrConf.status).toBe(200);
+        snapshotV2Id = scrConf.body.data.methodology.snapshot.id;
+
+        await adminPool.query(
+          `UPDATE traceflow.organization_github_installation
+           SET status = 'ACTIVE', target_id = 501, account_login = 'exodo-org',
+               permissions = '{"issues":"write","contents":"write","pull_requests":"write","metadata":"read"}'::jsonb
+           WHERE organization_id = $1 AND installation_id = 12345678`,
+          [orgExodoId],
+        );
+        const mockClient = app.get<any>('IGitHubApiClient');
+        if (typeof mockClient?.addMockRepository === 'function') {
+          mockClient.mockRepositories = mockClient.mockRepositories.filter((r: { id: number }) => r.id !== roRepoId);
+          mockClient.addMockRepository({
+            id: roRepoId,
+            name: 'ReadOnly_Sandbox',
+            full_name: 'exodo-org/ReadOnly_Sandbox',
+            owner: { login: 'exodo-org', id: 501, type: 'Organization' },
+            private: false,
+            default_branch: 'master',
+            visibility: 'public',
+            permissions: { pull: true, push: false, admin: false },
+            html_url: 'https://github.com/exodo-org/ReadOnly_Sandbox',
+            description: 'Repositorio sintético de solo lectura',
+          });
+        }
+      });
+
+      afterAll(async () => {
+        const mockClient = app.get<any>('IGitHubApiClient');
+        if (Array.isArray(mockClient?.mockRepositories)) {
+          mockClient.mockRepositories = mockClient.mockRepositories.filter((r: { id: number }) => r.id !== roRepoId);
+        }
+        await adminPool.query(
+          `UPDATE traceflow.organization_github_installation
+           SET status = 'SUSPENDED'
+           WHERE organization_id = $1 AND installation_id = 12345678`,
+          [orgExodoId],
+        );
+      });
+
+      it('verifica rollback/reaplicación, 4 FK RESTRICT, 6 CHECK, unicidad, inmutabilidad UPDATE/DELETE y privilegios mínimos', async () => {
+        await migrateFile(migration + '_rollback');
+        await migrateFile(migration + '_rollback');
+        const absent = await adminPool.query(`SELECT to_regclass('traceflow.project_github_config_revision') IS NOT NULL AS exists`);
+        expect(absent.rows[0].exists).toBe(false);
+        await migrateFile(migration);
+        await migrateFile(migration);
+
+        const privs = (await appPool.query(`SELECT
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'SELECT') AS select,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'INSERT') AS insert,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'UPDATE') AS update,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'DELETE') AS delete,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'TRUNCATE') AS truncate,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'REFERENCES') AS refs,
+          has_table_privilege(current_user, 'traceflow.project_github_config_revision', 'TRIGGER') AS trig`)).rows[0];
+        expect(privs).toEqual({
+          select: true,
+          insert: true,
+          update: true,
+          delete: false,
+          truncate: false,
+          refs: false,
+          trig: false,
+        });
+
+        const validHash = 'a'.repeat(64);
+        const ddlPrjId = await project('PRJ-C23R-DDL');
+
+        // 4 FK RESTRICT (project_id, snapshot_id, github_integration_id, actor_id)
+        for (const [col, fakeVal] of [
+          ['project_id', randomUUID()],
+          ['snapshot_id', randomUUID()],
+          ['github_integration_id', randomUUID()],
+          ['actor_id', randomUUID()],
+        ] as const) {
+          await expect(adminPool.query(
+            `INSERT INTO traceflow.project_github_config_revision
+               (project_id, snapshot_id, github_integration_id, base_version, version, installation_id, github_repo_id, repo_full_name, config, content_hash, actor_id)
+             VALUES ($1, $2, $3, 0, NULL, 12345678, 9001, 'exodo-org/pasarela-core', '{}'::jsonb, $4, $5)`,
+            [
+              col === 'project_id' ? fakeVal : ddlPrjId,
+              col === 'snapshot_id' ? fakeVal : null,
+              col === 'github_integration_id' ? fakeVal : null,
+              validHash,
+              col === 'actor_id' ? fakeVal : userPu09Authorized.id,
+            ],
+          )).rejects.toMatchObject({ code: '23503' });
+        }
+
+        // 6 CHECKs: base_version, version, installation_id, github_repo_id, jsonb_typeof, content_hash
+        for (const [baseV, ver, instId, repoId, cfgJson, hashVal] of [
+          [-1, null, 12345678, 9001, '{}', validHash],
+          [0, 2, 12345678, 9001, '{}', validHash],
+          [0, null, 0, 9001, '{}', validHash],
+          [0, null, 12345678, 0, '{}', validHash],
+          [0, null, 12345678, 9001, '[]', validHash],
+          [0, null, 12345678, 9001, '{}', 'invalid-hash'],
+        ] as const) {
+          await expect(adminPool.query(
+            `INSERT INTO traceflow.project_github_config_revision
+               (project_id, base_version, version, installation_id, github_repo_id, repo_full_name, config, content_hash, actor_id)
+             VALUES ($1, $2, $3, $4, $5, 'exodo-org/pasarela-core', $6::jsonb, $7, $8)`,
+            [ddlPrjId, baseV, ver, instId, repoId, cfgJson, hashVal, userPu09Authorized.id],
+          )).rejects.toMatchObject({ code: '23514' });
+        }
+
+        // Borrador único (23505) y versión confirmada única (23505)
+        const d1 = (await adminPool.query<{ id: string }>(
+          `INSERT INTO traceflow.project_github_config_revision
+             (project_id, snapshot_id, base_version, version, installation_id, github_repo_id, repo_full_name, config, content_hash, actor_id)
+           VALUES ($1, $2, 0, NULL, 12345678, 9001, 'exodo-org/pasarela-core', '{}'::jsonb, $3, $4)
+           RETURNING id`,
+          [ddlPrjId, snapshotV2Id, validHash, userPu09Authorized.id],
+        )).rows[0];
+        await expect(adminPool.query(
+          `INSERT INTO traceflow.project_github_config_revision
+             (project_id, base_version, version, installation_id, github_repo_id, repo_full_name, config, content_hash, actor_id)
+           VALUES ($1, 0, NULL, 12345678, 9001, 'exodo-org/pasarela-core', '{}'::jsonb, $2, $3)`,
+          [ddlPrjId, validHash, userPu09Authorized.id],
+        )).rejects.toMatchObject({ code: '23505' });
+
+        await adminPool.query(
+          `UPDATE traceflow.project_github_config_revision SET version = 1 WHERE id = $1`,
+          [d1.id],
+        );
+        await expect(adminPool.query(
+          `INSERT INTO traceflow.project_github_config_revision
+             (project_id, base_version, version, installation_id, github_repo_id, repo_full_name, config, content_hash, actor_id)
+           VALUES ($1, 0, 1, 12345678, 9001, 'exodo-org/pasarela-core', '{}'::jsonb, $2, $3)`,
+          [ddlPrjId, validHash, userPu09Authorized.id],
+        )).rejects.toMatchObject({ code: '23505' });
+
+        // Inmutabilidad UPDATE y DELETE (23514) sobre versión confirmada y FK ON DELETE RESTRICT
+        await expect(adminPool.query(
+          `UPDATE traceflow.project_github_config_revision SET repo_full_name = 'x/y' WHERE id = $1`,
+          [d1.id],
+        )).rejects.toMatchObject({ code: '23514' });
+        await expect(adminPool.query(
+          `DELETE FROM traceflow.project_github_config_revision WHERE id = $1`,
+          [d1.id],
+        )).rejects.toMatchObject({ code: '23514' });
+        await expect(adminPool.query(
+          `DELETE FROM traceflow.project WHERE id = $1`,
+          [ddlPrjId],
+        )).rejects.toMatchObject({ code: '23503' });
+        const fkRows = await adminPool.query<{ conname: string; confdeltype: string }>(
+          `SELECT conname, confdeltype
+           FROM pg_constraint
+           WHERE conrelid = 'traceflow.project_github_config_revision'::regclass AND contype = 'f'
+           ORDER BY conname`,
+        );
+        expect(fkRows.rows).toHaveLength(4);
+        expect(fkRows.rows.every(r => r.confdeltype === 'r')).toBe(true);
+      });
+
+      it('impide que modo mock acredite vinculación real o activación y actualiza verificación visual en Chromium', async () => {
+        // Sembrar borrador+confirmación simulada v2 en c23rDevId para contrastar en Chromium
+        const d1 = await request(app.getHttpServer())
+          .patch(projectPath(c23rDevId) + '/github/config/draft')
+          .set('Cookie', pu09AuthCookie)
+          .send({
+            installationId: 12345678,
+            repoId: 9004,
+            repoOwner: 'exodo-org',
+            repoName: 'billetera-fintech-repo',
+            strategy: 'GITHUB_FLOW',
+            primaryBranch: 'main',
+            proposedBranches: [
+              { name: 'feature/sprint-1', purpose: 'FEATURE', baseBranch: 'main', protected: false, ecsPathPrefix: 'src/' },
+            ],
+            snapshotId: snapshotV2Id,
+            deliverablesRevisionId: null,
+            baseVersion: 0,
+            expectedRevision: null,
+          });
+        expect(d1.status).toBe(200);
+        const c1 = await request(app.getHttpServer())
+          .put(projectPath(c23rDevId) + '/github/config/confirm')
+          .set('Cookie', pu09AuthCookie)
+          .send({ draftRevision: d1.body.data.draft.id, snapshotId: snapshotV2Id, deliverablesRevisionId: null });
+        expect(c1.status).toBe(200);
+        expect(c1.body.data.wasMock).toBe(true);
+        expect(c1.body.data.context.persistence.realLinkAccredited).toBe(false);
+
+        const d2 = await request(app.getHttpServer())
+          .patch(projectPath(c23rDevId) + '/github/config/draft')
+          .set('Cookie', pu09AuthCookie)
+          .send({
+            installationId: 12345678,
+            repoId: 9004,
+            repoOwner: 'exodo-org',
+            repoName: 'billetera-fintech-repo',
+            strategy: 'GITHUB_FLOW',
+            primaryBranch: 'main',
+            proposedBranches: [
+              { name: 'feature/sprint-1', purpose: 'FEATURE', baseBranch: 'main', protected: false, ecsPathPrefix: 'src/' },
+            ],
+            snapshotId: snapshotV2Id,
+            deliverablesRevisionId: null,
+            baseVersion: 1,
+            expectedRevision: null,
+          });
+        expect(d2.status).toBe(200);
+        const c2 = await request(app.getHttpServer())
+          .put(projectPath(c23rDevId) + '/github/config/confirm')
+          .set('Cookie', pu09AuthCookie)
+          .send({ draftRevision: d2.body.data.draft.id, snapshotId: snapshotV2Id, deliverablesRevisionId: null });
+        expect(c2.status).toBe(200);
+        expect(c2.body.data.confirmed.version).toBe(2);
+
+        // Diagnóstico en modo mock nunca habilita linkRepository, writeOperations ni projectActivation
+        const diag = await request(app.getHttpServer())
+          .get(projectPath(c23rDevId) + '/github/diagnostics')
+          .set('Cookie', pu09AuthCookie);
+        expect(diag.status).toBe(200);
+        expect(diag.body.data.state).toBe('MOCK');
+        expect(diag.body.data.capabilities.linkRepository.enabled).toBe(false);
+        expect(diag.body.data.capabilities.writeOperations.enabled).toBe(false);
+        expect(diag.body.data.capabilities.projectActivation.enabled).toBe(false);
+
+        // Sembrar borrador en c23rNoMetId para revalidación visual sin metodología
+        const roNoMet = await request(app.getHttpServer())
+          .patch(projectPath(c23rNoMetId) + '/github/config/draft')
+          .set('Cookie', pu09AuthCookie)
+          .send({
+            installationId: 12345678,
+            repoId: roRepoId,
+            repoOwner: 'exodo-org',
+            repoName: 'ReadOnly_Sandbox',
+            strategy: 'TRUNK_BASED',
+            primaryBranch: 'master',
+            proposedBranches: [
+              { name: 'release/v1.0', purpose: 'RELEASE', baseBranch: 'master', protected: true, ecsPathPrefix: 'docs/' },
+            ],
+            snapshotId: null,
+            deliverablesRevisionId: null,
+            baseVersion: 0,
+            expectedRevision: null,
+          });
+        expect(roNoMet.status).toBe(200);
+
+        await checkInChromium([c23rDevCode, c23rNoMetCode]);
+      }, 90_000);
+    });
   }
 );

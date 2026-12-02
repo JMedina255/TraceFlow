@@ -325,9 +325,30 @@ describe('H02-C.2.2: Configuración Git temporal en memoria y sugerencias MIMCP'
     }, userJoanManager);
 
     expect(confirmed.wasIdempotent).toBe(false);
+    expect(confirmed.wasMock).toBe(true);
     expect(confirmed.confirmed.version).toBe(1);
+    expect(confirmed.context.persistence.clientMode).toBe('mock');
+    expect(confirmed.context.persistence.realLinkAccredited).toBe(false);
     expect(confirmed.integration?.validation_status).toBe('VALIDATED');
     expect(confirmed.integration?.repo_full_name).toBe('exodo-org/billetera-fintech-repo');
+
+    // El modo mock nunca acredita vinculación real ni habilita activación en diagnóstico ni en desarrollo
+    const diagAfterMock = await service.getDiagnostics('PRJ-001', userJoanManager);
+    expect(diagAfterMock.state).toBe('MOCK');
+    expect(diagAfterMock.capabilities.linkRepository.enabled).toBe(false);
+    expect(diagAfterMock.capabilities.writeOperations.enabled).toBe(false);
+    expect(diagAfterMock.capabilities.projectActivation.enabled).toBe(false);
+
+    const prevEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'development';
+    try {
+      const revalDevMock = await service.revalidateGitConfig('PRJ-001', userJoanManager);
+      expect(revalDevMock.context.persistence.realLinkAccredited).toBe(false);
+      const setupDev = await planningRepo.findSetupByProjectId('b0000001-0000-0000-0000-000000000001');
+      expect(setupDev?.github_completed).toBe(false);
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+    }
 
     // Idempotencia de confirmación sin duplicar versión ni error de conflicto
     const again = await service.confirmAndLinkGitConfig('PRJ-001', {

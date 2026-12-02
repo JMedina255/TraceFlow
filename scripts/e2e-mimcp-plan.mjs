@@ -44,7 +44,7 @@ async function run() {
   const githubDiagnostics = projectCode === 'PRJ-C1-GITHUB';
   const githubDirectory = projectCode === 'PRJ-C21-DIR';
   const githubConfig = projectCode === 'PRJ-C22-DEVSECOPS';
-  const githubPersist = projectCode === 'PRJ-C23-DEVSECOPS';
+  const githubPersist = projectCode === 'PRJ-C23-DEVSECOPS' || projectCode === 'PRJ-C23R-DEVSECOPS';
   const planning = projectCode === 'PRJ-B33-INTERFAZ';
   const editing = projectCode === 'PRJ-B32-EDITOR';
   const schedule = !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !deliverablesEditor && !deliverablesConfirm && !githubDiagnostics && !githubDirectory && !githubConfig && !githubPersist && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
@@ -1025,9 +1025,9 @@ async function checkGitHubConfig(page, frontend, code, noMetCode) {
   await cfg.getByText('Snapshot MIMCP vigente: DEVSECOPS · Versión 1', { exact: true }).waitFor();
   await cfg.getByText('TRUNK_BASED', { exact: false }).first().waitFor();
   await cfg.getByLabel('Estrategia Git (personalizable)').selectOption('GIT_FLOW');
-  await cfg.getByText('Cambios temporales sin guardar', { exact: true }).waitFor();
-  await cfg.getByText('Propuesta temporal', { exact: true }).first().waitFor();
-  await cfg.getByText('Ya existe en GitHub', { exact: true }).first().waitFor();
+  await cfg.getByText('Cambios sin guardar', { exact: true }).waitFor();
+  await cfg.getByText('Propuesta sin crear', { exact: true }).first().waitFor();
+  await cfg.getByText('Existente (origen no verificado)', { exact: true }).first().waitFor();
   await capture(page, '01-configuracion-git-asistente.png', code);
 
   stage = 'github: validaciones de nombre/duplicidad y aviso al descartar en ficha';
@@ -1035,19 +1035,19 @@ async function checkGitHubConfig(page, frontend, code, noMetCode) {
   const branchInputs = cfg.getByLabel('Nombre de rama');
   await branchInputs.last().fill('main');
   await cfg.getByText(/duplica la rama principal/).first().waitFor();
-  await answerPrompt(page, () => page.getByRole('tab', { name: 'Directorio de repositorios' }).click(), false, /configuración Git temporal/);
+  await answerPrompt(page, () => page.getByRole('tab', { name: 'Directorio de repositorios' }).click(), false, /configuración Git/);
   await cfg.waitFor();
-  await answerPrompt(page, () => page.getByRole('tab', { name: 'Diagnóstico y guía' }).click(), true, /configuración Git temporal/);
+  await answerPrompt(page, () => page.getByRole('tab', { name: 'Diagnóstico y guía' }).click(), true, /configuración Git/);
 
   await page.goto(frontend + '/projects/' + code);
   const card = page.getByTestId('github-diagnostics-card');
-  await card.getByRole('button', { name: 'Configurar Git (temporal)' }).click();
-  const modal = page.getByRole('dialog', { name: 'Configuración Git temporal' });
+  await card.getByRole('button', { name: 'Configurar y vincular Git' }).click();
+  const modal = page.getByRole('dialog', { name: 'Configuración y vinculación Git' });
   await modal.waitFor();
   await modal.getByLabel('Repositorio autorizado').selectOption('1479802079');
   await modal.getByText(/solo lectura \(push=false\)/).waitFor();
   await capture(page, '02-configuracion-git-validacion-y-modal.png', code);
-  await answerPrompt(page, () => modal.getByRole('button', { name: 'Cerrar ventana' }).click(), true, /configuración Git temporal/);
+  await answerPrompt(page, () => modal.getByRole('button', { name: 'Cerrar ventana' }).click(), true, /configuración Git/);
   await modal.waitFor({ state: 'hidden' });
 
   stage = 'github: configuración temporal sin metodología confirmada';
@@ -1074,38 +1074,40 @@ async function checkGitHubPersistence(page, frontend, code, noMetCode) {
   await page.goto(frontend + '/projects/' + code + '/setup?paso=github&vista=config');
   const cfg = page.getByRole('region', { name: 'Configuración Git temporal' });
   await cfg.waitFor();
-  await cfg.getByText('Confirmada v2', { exact: true }).waitFor();
+  await cfg.getByText('Confirmación simulada v2', { exact: true }).waitFor();
 
   await cfg.getByLabel('Repositorio autorizado').selectOption('2479802079');
-  await cfg.getByText('├─ (master)', { exact: false }).first().waitFor();
+  await cfg.getByText('Diferencia de repositorio:', { exact: false }).waitFor();
+  await cfg.getByText('Existente (origen no verificado)', { exact: true }).first().waitFor();
+  await cfg.getByText('├─ (desde master)', { exact: false }).first().waitFor();
   await cfg.getByText('1. Validez estructural', { exact: true }).waitFor();
   await cfg.getByText('2. Compatibilidad metodológica', { exact: true }).waitFor();
   await cfg.getByText('3. Disponibilidad operativa', { exact: true }).waitFor();
   await cfg.getByText('Solo borrador / bloqueada', { exact: true }).waitFor();
 
   await cfg.getByRole('button', { name: 'Guardar borrador' }).click();
-  await cfg.getByText('Borrador guardado', { exact: true }).waitFor();
+  await cfg.getByText('Borrador en otro repo (exodo-org/ReadOnly_Sandbox)', { exact: true }).waitFor();
   await cfg.getByText('Sin cambios pendientes', { exact: true }).waitFor();
   await capture(page, '01-persistencia-git-borrador-solo-lectura.png', code);
 
   await page.reload();
   await cfg.waitFor();
-  await cfg.getByText('Borrador guardado', { exact: true }).waitFor();
-  await cfg.getByText('├─ (master)', { exact: false }).first().waitFor();
+  await cfg.getByText('Borrador en otro repo (exodo-org/ReadOnly_Sandbox)', { exact: true }).waitFor();
+  await cfg.getByText('├─ (desde master)', { exact: false }).first().waitFor();
 
-  stage = 'github: confirmación operativa en modal con repo push';
+  stage = 'github: confirmación simulada en modal con repo push sin acreditar vinculación real';
   await page.goto(frontend + '/projects/' + code);
   const card = page.getByTestId('github-diagnostics-card');
-  await card.getByRole('button', { name: 'Configurar Git (temporal)' }).click();
-  const modal = page.getByRole('dialog', { name: 'Configuración Git temporal' });
+  await card.getByRole('button', { name: 'Configurar y vincular Git' }).click();
+  const modal = page.getByRole('dialog', { name: 'Configuración y vinculación Git' });
   await modal.waitFor();
   await modal.getByLabel('Repositorio autorizado').selectOption('9004');
-  await modal.getByText('├─ (main)', { exact: false }).first().waitFor();
-  await modal.getByText('Lista para vinculación', { exact: true }).waitFor();
+  await modal.getByText('├─ (desde main)', { exact: false }).first().waitFor();
+  await modal.getByText('Simulación lista (mock)', { exact: true }).waitFor();
   await modal.getByRole('button', { name: 'Guardar borrador' }).click();
   await modal.getByText('Sin cambios pendientes', { exact: true }).waitFor();
-  await modal.getByRole('button', { name: 'Confirmar y vincular' }).click();
-  await modal.getByText('Confirmada v3', { exact: true }).waitFor();
+  await modal.getByRole('button', { name: 'Confirmar simulación' }).click();
+  await modal.getByText('Confirmación simulada v3', { exact: true }).waitFor();
   await capture(page, '02-persistencia-git-confirmado-modal.png', code);
   await modal.getByRole('button', { name: 'Cerrar ventana' }).click();
   await modal.waitFor({ state: 'hidden' });

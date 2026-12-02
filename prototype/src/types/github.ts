@@ -114,3 +114,90 @@ export const GITHUB_STATE_META: Record<GitHubConnectionState, {
     panelClass: 'border-rose-200 bg-rose-50/80',
   },
 };
+
+export type GitHubRepoEffectiveAccess = 'READ_ONLY' | 'WRITE_PUSH' | 'NO_ACCESS';
+export type GitHubDirectoryLinkStatus = 'UNLINKED' | 'LINKED_CURRENT' | 'LINKED_OTHER';
+
+export interface GitHubDirectoryRepositoryItem {
+  id: number;
+  installationId: number;
+  name: string;
+  fullName: string;
+  ownerLogin: string;
+  ownerType: string;
+  visibility: 'public' | 'private' | 'internal';
+  isPrivate: boolean;
+  defaultBranch: string;
+  htmlUrl: string;
+  description: string | null;
+  permissions: {
+    pull: boolean;
+    push: boolean;
+    admin: boolean;
+  };
+  effectiveAccess: GitHubRepoEffectiveAccess;
+  linkStatus: GitHubDirectoryLinkStatus;
+  linkedProjectCode: string | null;
+  canLinkWithCurrentPermissions: boolean;
+}
+
+export interface GitHubDirectoryData {
+  project: {
+    id: string;
+    code: string;
+    name: string;
+    organizationId: string | null;
+  };
+  canConfigure: boolean;
+  state: GitHubConnectionState;
+  mode: 'live' | 'mock';
+  silentFallbackAllowed: false;
+  summary: string;
+  checkedAt: string;
+  capabilities: GitHubCapabilitiesMatrix;
+  installations: Array<GitHubInstallationDiagnostic & { missingLinkPermissions: string[] }>;
+  selectedInstallationId: number | null;
+  indicators: {
+    totalInstallations: number;
+    reachableInstallations: number;
+    totalRepositories: number;
+    filteredRepositories: number;
+    linkedCurrentCount: number;
+    linkedOtherCount: number;
+    pushReadyCount: number;
+    readOnlyCount: number;
+  };
+  pagination: {
+    page: number;
+    pageSize: number;
+    totalItems: number;
+    totalPages: number;
+  };
+  items: GitHubDirectoryRepositoryItem[];
+  remediationSteps: string[];
+}
+
+export interface GitHubBranchesData {
+  projectId: string;
+  installationId: number;
+  repoFullName: string;
+  defaultBranch: string;
+  pagination: {
+    page: number;
+    pageSize: number;
+    hasMore: boolean;
+  };
+  branches: Array<{ name: string; commitSha: string; protected: boolean }>;
+}
+
+export interface GitHubLastCommitData {
+  projectId: string;
+  installationId: number;
+  repoFullName: string;
+  branch: string;
+  sha: string;
+  shortMessage: string;
+  authorName: string;
+  committedAt: string;
+  filesCount: number;
+}

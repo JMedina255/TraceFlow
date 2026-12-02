@@ -269,3 +269,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Validación focalizada (`backend`/`prototype` lint/build/test, `Validar -Perfil C1`: `77/77` backend GitHub, `2/2` `githubDiagnostics.spec.mjs`, `8/8` `navigation.spec.mjs`; `Validar -Perfil Rapido`: `16/16`) aprobada.
 
 **APTO PARA H02-C.2 EN SOLO LECTURA (`readCatalog`); BLOQUEADAS VINCULACIÓN/ESCRITURA (`contents:write`), WEBHOOKS (`GITHUB_WEBHOOK_SECRET`) Y ACTIVACIÓN INTEGRAL.** Sin push, merge ni inicio de C2.
+
+## H02-C.2.1 — Directorio de repositorios reales (2026-12-02)
+
+- Base `fb8b1b3`. Implementados endpoints de solo lectura (`0` escrituras en BD, RBAC `PU-08` bloqueado, aislamiento `DA-06`, validación `SEC-04` y redacción de secretos) en `github.controller.ts`, `github.service.ts`, `github.repository.ts` y `github-api.client.ts`: `GET /projects/:id/github/directory` (instalaciones, indicadores, búsqueda, filtros de visibilidad/permisos/vinculación y paginación), `GET /projects/:id/github/repositories/:owner/:repo/branches` (ramas paginadas) y `GET /projects/:id/github/repositories/:owner/:repo/last-commit` (último commit).
+- UI integrada en asistente (`?paso=github&vista=directorio` en `ProjectGitHubDiagnostics.tsx`) y ficha (`AdminModal` `"Directorio de repositorios GitHub"`, componente `ProjectGitHubDirectory.tsx` + `githubDirectory.ts`), cubriendo propietario, visibilidad, rama predeterminada, permisos efectivos, vinculación, ramas, último commit y estados vacíos/carga/error/permisos insuficientes (incluidos repositorios sin ramas iniciales).
+- Consultas reales en solo lectura acreditadas sobre instalación `187993171` (`JMedina255`) y `JMedina255/TraceFlow_SCM_Sandbox` (`id=1479802079`, `master`, `public`, `push=false`, `0` ramas iniciales), manteniendo `traceflow_mvp_dev` intacta (`187` eventos `audit_log`, `0` vínculos).
+- Validación post-cambio (`backend` lint/build, `prototype` lint/build/test, `Validar -Perfil C21`: `6/6` backend `github-directory`+`github-diagnostics`, `2/2` `githubDirectory.spec.mjs`, `2/2` `githubDiagnostics.spec.mjs`, `8/8` `navigation.spec.mjs`; `Certificar -Perfil C21 -Autorizado`: `2/2` en `traceflow_cert` y Chromium, `83` omitidas por `--c21-only`) aprobada.
+- [Capturas sintéticas](docs/evidence/mvp-h02/h02-c2.1) del modal en la ficha y del directorio con búsqueda, detalle, ramas y último commit en el asistente.
+
+**APTO PARA REVISIÓN VISUAL.** Detenido sin push, merge ni H02-C.2.2.

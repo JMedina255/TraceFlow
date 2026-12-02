@@ -27,10 +27,14 @@ import type {
 import {
   buildGitHubInstallUrl,
   evaluateMissingAppPermissions,
+  type GitHubBranchesResponse,
   type GitHubCapabilitiesMatrix,
   type GitHubConnectionState,
   type GitHubDiagnosticsResponse,
+  type GitHubDirectoryRepositoryItem,
+  type GitHubDirectoryResponse,
   type GitHubInstallationDiagnostic,
+  type GitHubLastCommitResponse,
   LINK_GITHUB_APP_PERMISSIONS,
   READ_GITHUB_APP_PERMISSIONS,
   sanitizeGitHubDiagnosticText,
@@ -573,6 +577,351 @@ export class GitHubService {
     }
 
     return this.githubClient.listInstallationRepositories(targetInstallationId);
+  }
+
+  private async resolveVerifiedOrgInstallation(
+    project: ProjectEntity,
+    installationId: number | undefined,
+  ): Promise<{
+    orgInstallation: OrganizationGitHubInstallationEntity;
+    installDetails: GitHubInstallationDetails;
+    permissions: Record<string, string>;
+  }> {
+    const activeInstallations = project.organization_id
+      ? await this.githubRepo.findActiveInstallationsByOrg(project.organization_id)
+      : [];
+    if (activeInstallations.length === 0) {
+      throw new ForbiddenException(
+        `La organización del proyecto '${project.code}' no tiene instalaciones GitHub App activas registradas.`,
+      );
+    }
+
+    const orgInstallation = installationId
+      ? activeInstallations.find((inst) => inst.installation_id === installationId)
+      : activeInstallations[0];
+
+    if (!orgInstallation || orgInstallation.status !== 'ACTIVE') {
+      throw new ForbiddenException(
+        `Acceso denegado: la instalación GitHub ${installationId} no pertenece a la organización del proyecto.`,
+      );
+    }
+
+    let installDetails: GitHubInstallationDetails;
+    try {
+      installDetails = await this.githubClient.getInstallation(orgInstallation.installation_id);
+    } catch (err: any) {
+      if (err?.code === 'INSTALLATION_NOT_FOUND' || err?.status === 404) {
+        throw new NotFoundException(
+          `La instalación GitHub ${orgInstallation.installation_id} no existe o fue retirada en GitHub.`,
+        );
+      }
+      throw new BadRequestException(
+        sanitizeGitHubDiagnosticText(err?.message || 'Error al verificar instalación GitHub.'),
+      );
+    }
+
+    if (installDetails.account.login.toLowerCase() !== orgInstallation.account_login.toLowerCase()) {
+      throw new ForbiddenException(
+        `Inconsistencia de cuenta GitHub: '${installDetails.account.login}' no coincide con '${orgInstallation.account_login}'.`,
+      );
+    }
+    if (
+      orgInstallation.target_id &&
+      installDetails.account.id &&
+      Number(orgInstallation.target_id) !== Number(installDetails.account.id)
+    ) {
+      throw new ForbiddenException(
+        'Inconsistencia crítica de identidad numérica de cuenta GitHub (SEC-04).',
+      );
+    }
+
+    const permissions = (installDetails.permissions && Object.keys(installDetails.permissions).length > 0)
+      ? installDetails.permissions
+      : (orgInstallation.permissions ?? {});
+    const missingRead = evaluateMissingAppPermissions(permissions, READ_GITHUB_APP_PERMISSIONS);
+    if (missingRead.length > 0) {
+      throw new ForbiddenException(
+        `Permisos insuficientes para consulta en solo lectura: faltan ${missingRead.join(', ')}.`,
+      );
+    }
+
+    return { orgInstallation, installDetails, permissions };
+  }
+
+  async getRepositoriesDirectory(
+    projectIdOrCode: string,
+    query: {
+      installationId?: number;
+      q?: string;
+      visibility?: string;
+      linkStatus?: string;
+      permission?: string;
+      page?: number;
+      pageSize?: number;
+    },
+    callerUser: AuthenticatedUser,
+  ): Promise<GitHubDirectoryResponse> {
+    const diagnostics = await this.getDiagnostics(projectIdOrCode, callerUser);
+    const installationsWithLinkGap = diagnostics.installations.map((inst) => ({
+      ...inst,
+      missingLinkPermissions: evaluateMissingAppPermissions(inst.permissions, LINK_GITHUB_APP_PERMISSIONS),
+    }));
+
+    if (query.installationId !== undefined) {
+      const requested = installationsWithLinkGap.find((i) => i.installationId === query.installationId);
+      if (!requested) {
+        throw new ForbiddenException(
+          `Acceso denegado: la instalación GitHub ${query.installationId} no pertenece a la organización del proyecto.`,
+        );
+      }
+    }
+
+    const selected =
+      (query.installationId !== undefined
+        ? installationsWithLinkGap.find((i) => i.installationId === query.installationId)
+        : undefined)
+      ?? installationsWithLinkGap.find((i) => i.reachable && i.identityVerified && i.missingPermissions.length === 0)
+      ?? installationsWithLinkGap[0]
+      ?? null;
+
+    let rawRepos: GitHubRepoDetails[] = [];
+    const remediationSteps = [...diagnostics.remediationSteps];
+    let effectiveSummary = diagnostics.summary;
+    let effectiveState = diagnostics.state;
+    const effectiveCapabilities = {
+      ...diagnostics.capabilities,
+      readCatalog: { ...diagnostics.capabilities.readCatalog },
+    };
+
+    if (selected && selected.missingPermissions.length > 0) {
+      effectiveState = 'INSUFFICIENT_PERMISSIONS';
+      effectiveCapabilities.readCatalog = {
+        enabled: false,
+        missingRequirements: [...selected.missingPermissions],
+        reason: `La instalación seleccionada (${selected.accountLogin}) carece de permisos mínimos de lectura: ${selected.missingPermissions.join(', ')}.`,
+      };
+      effectiveSummary = effectiveCapabilities.readCatalog.reason;
+      remediationSteps.unshift(effectiveCapabilities.readCatalog.reason);
+    }
+
+    const selectedCanRead = Boolean(
+      selected &&
+      selected.reachable &&
+      selected.identityVerified &&
+      selected.missingPermissions.length === 0 &&
+      effectiveCapabilities.readCatalog.enabled,
+    );
+
+    if (selected && selectedCanRead) {
+      try {
+        rawRepos = await this.githubClient.listInstallationRepositories(selected.installationId);
+      } catch (err: any) {
+        effectiveSummary = sanitizeGitHubDiagnosticText(
+          err?.message || 'Error al consultar repositorios autorizados de la instalación GitHub.',
+        );
+        remediationSteps.unshift(effectiveSummary);
+        rawRepos = [];
+      }
+    }
+
+    const activeLinks = await this.githubRepo.findActiveIntegrationsByRepoIds(rawRepos.map((r) => r.id));
+    const linkByRepoId = new Map(activeLinks.map((link) => [link.github_repo_id, link]));
+    const selectedAllowsWrite = Boolean(selected && selected.missingLinkPermissions.length === 0);
+
+    const allItems: GitHubDirectoryRepositoryItem[] = rawRepos.map((repo) => {
+      const link = linkByRepoId.get(repo.id);
+      const linkStatus = !link
+        ? 'UNLINKED'
+        : link.project_id === diagnostics.project.id
+          ? 'LINKED_CURRENT'
+          : 'LINKED_OTHER';
+      const canPush = Boolean(repo.permissions?.push) && selectedAllowsWrite;
+      const canPull = Boolean(repo.permissions?.pull ?? true);
+      const effectiveAccess = canPush ? 'WRITE_PUSH' : canPull ? 'READ_ONLY' : 'NO_ACCESS';
+      return {
+        id: repo.id,
+        installationId: selected!.installationId,
+        name: repo.name,
+        fullName: repo.full_name,
+        ownerLogin: repo.owner.login,
+        ownerType: repo.owner.type,
+        visibility: repo.visibility,
+        isPrivate: repo.private,
+        defaultBranch: repo.default_branch,
+        htmlUrl: repo.html_url,
+        description: sanitizeGitHubDiagnosticText(repo.description ?? null) || null,
+        permissions: {
+          pull: canPull,
+          push: Boolean(repo.permissions?.push),
+          admin: Boolean(repo.permissions?.admin),
+        },
+        effectiveAccess,
+        linkStatus,
+        linkedProjectCode: linkStatus === 'LINKED_CURRENT' ? diagnostics.project.code : null,
+        canLinkWithCurrentPermissions: canPush && diagnostics.canConfigure && linkStatus !== 'LINKED_OTHER',
+      };
+    });
+
+    const q = (query.q || '').trim().toLowerCase();
+    const visibilityFilter = (query.visibility || 'ALL').trim().toLowerCase();
+    const linkFilter = (query.linkStatus || 'ALL').trim().toUpperCase();
+    const permFilter = (query.permission || 'ALL').trim().toUpperCase();
+
+    const filtered = allItems.filter((item) => {
+      if (q) {
+        const hay = `${item.fullName} ${item.ownerLogin} ${item.description ?? ''} ${item.defaultBranch}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (visibilityFilter !== 'all' && item.visibility.toLowerCase() !== visibilityFilter) {
+        return false;
+      }
+      if (linkFilter !== 'ALL' && item.linkStatus !== linkFilter) {
+        return false;
+      }
+      if (permFilter === 'PUSH' && item.effectiveAccess !== 'WRITE_PUSH') {
+        return false;
+      }
+      if (permFilter === 'READ_ONLY' && item.effectiveAccess !== 'READ_ONLY') {
+        return false;
+      }
+      return true;
+    });
+
+    const pageSize = Math.max(1, Math.min(Number(query.pageSize) || 10, 50));
+    const totalItems = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+    const page = Math.max(1, Math.min(Number(query.page) || 1, totalPages));
+    const start = (page - 1) * pageSize;
+
+    return {
+      project: diagnostics.project,
+      canConfigure: diagnostics.canConfigure,
+      state: effectiveState,
+      mode: diagnostics.mode,
+      silentFallbackAllowed: false,
+      summary: effectiveSummary,
+      checkedAt: diagnostics.checkedAt,
+      capabilities: effectiveCapabilities,
+      installations: installationsWithLinkGap,
+      selectedInstallationId: selected?.installationId ?? null,
+      indicators: {
+        totalInstallations: installationsWithLinkGap.length,
+        reachableInstallations: installationsWithLinkGap.filter((i) => i.reachable && i.identityVerified).length,
+        totalRepositories: allItems.length,
+        filteredRepositories: filtered.length,
+        linkedCurrentCount: allItems.filter((i) => i.linkStatus === 'LINKED_CURRENT').length,
+        linkedOtherCount: allItems.filter((i) => i.linkStatus === 'LINKED_OTHER').length,
+        pushReadyCount: allItems.filter((i) => i.effectiveAccess === 'WRITE_PUSH').length,
+        readOnlyCount: allItems.filter((i) => i.effectiveAccess === 'READ_ONLY').length,
+      },
+      pagination: {
+        page,
+        pageSize,
+        totalItems,
+        totalPages,
+      },
+      items: filtered.slice(start, start + pageSize),
+      remediationSteps,
+    };
+  }
+
+  async getRepositoryBranches(
+    projectIdOrCode: string,
+    owner: string,
+    repo: string,
+    query: { installationId?: number; page?: number; pageSize?: number },
+    callerUser: AuthenticatedUser,
+  ): Promise<GitHubBranchesResponse> {
+    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    const { orgInstallation } = await this.resolveVerifiedOrgInstallation(project, query.installationId);
+
+    const safePage = Math.max(1, Number(query.page) || 1);
+    const safePageSize = Math.max(1, Math.min(Number(query.pageSize) || 20, 50));
+
+    let repoDetails: GitHubRepoDetails;
+    try {
+      repoDetails = await this.githubClient.getRepository(owner, repo, orgInstallation.installation_id);
+      const { branches, hasMore } = await this.githubClient.listBranches(
+        repoDetails.owner.login,
+        repoDetails.name,
+        orgInstallation.installation_id,
+        safePage,
+        safePageSize,
+      );
+      return {
+        projectId: project.id,
+        installationId: orgInstallation.installation_id,
+        repoFullName: repoDetails.full_name,
+        defaultBranch: repoDetails.default_branch,
+        pagination: {
+          page: safePage,
+          pageSize: safePageSize,
+          hasMore,
+        },
+        branches,
+      };
+    } catch (err: any) {
+      if (err instanceof ForbiddenException || err instanceof NotFoundException || err instanceof BadRequestException) {
+        throw err;
+      }
+      if (err?.code === 'REPO_NOT_FOUND' || err?.status === 404) {
+        throw new NotFoundException(`Repositorio '${owner}/${repo}' no encontrado o no accesible por la instalación.`);
+      }
+      throw new BadRequestException(
+        sanitizeGitHubDiagnosticText(err?.message || 'Error al consultar ramas del repositorio GitHub.'),
+      );
+    }
+  }
+
+  async getRepositoryLastCommit(
+    projectIdOrCode: string,
+    owner: string,
+    repo: string,
+    query: { installationId?: number; branch?: string },
+    callerUser: AuthenticatedUser,
+  ): Promise<GitHubLastCommitResponse> {
+    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    const { orgInstallation } = await this.resolveVerifiedOrgInstallation(project, query.installationId);
+
+    try {
+      const repoDetails = await this.githubClient.getRepository(owner, repo, orgInstallation.installation_id);
+      const targetBranch = (query.branch || '').trim() || repoDetails.default_branch;
+      const branchDetails = await this.githubClient.getBranch(
+        repoDetails.owner.login,
+        repoDetails.name,
+        targetBranch,
+        orgInstallation.installation_id,
+      );
+      const commit = await this.githubClient.getCommit(
+        repoDetails.owner.login,
+        repoDetails.name,
+        branchDetails.sha,
+        orgInstallation.installation_id,
+      );
+      return {
+        projectId: project.id,
+        installationId: orgInstallation.installation_id,
+        repoFullName: repoDetails.full_name,
+        branch: branchDetails.name,
+        sha: commit.sha,
+        shortMessage: sanitizeGitHubDiagnosticText(String(commit.message || '').split(/\r?\n/)[0]),
+        authorName: sanitizeGitHubDiagnosticText(commit.author?.name || 'Desconocido'),
+        committedAt: commit.author?.date || '',
+        filesCount: Array.isArray(commit.files) ? commit.files.length : 0,
+      };
+    } catch (err: any) {
+      if (err instanceof ForbiddenException || err instanceof NotFoundException || err instanceof BadRequestException) {
+        throw err;
+      }
+      if (['REPO_NOT_FOUND', 'BRANCH_NOT_FOUND', 'COMMIT_NOT_FOUND'].includes(err?.code) || err?.status === 404) {
+        throw new NotFoundException(
+          sanitizeGitHubDiagnosticText(err?.message || `Recurso GitHub no encontrado en '${owner}/${repo}'.`),
+        );
+      }
+      throw new BadRequestException(
+        sanitizeGitHubDiagnosticText(err?.message || 'Error al consultar último commit en GitHub.'),
+      );
+    }
   }
 
   // ==========================================================================

@@ -46,6 +46,92 @@ export class GitHubController {
     };
   }
 
+  @Get('directory')
+  async getDirectory(
+    @Param('id') projectId: string,
+    @Query('installationId') installationId: string | undefined,
+    @Query('q') q: string | undefined,
+    @Query('visibility') visibility: string | undefined,
+    @Query('linkStatus') linkStatus: string | undefined,
+    @Query('permission') permission: string | undefined,
+    @Query('page') page: string | undefined,
+    @Query('pageSize') pageSize: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const parsedInstallationId = installationId ? parseInt(installationId, 10) : undefined;
+    const data = await this.githubService.getRepositoriesDirectory(
+      projectId,
+      {
+        installationId: Number.isFinite(parsedInstallationId) ? parsedInstallationId : undefined,
+        q,
+        visibility,
+        linkStatus,
+        permission,
+        page: page ? parseInt(page, 10) : undefined,
+        pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
+      },
+      user,
+    );
+    return {
+      message: 'Directorio de instalaciones y repositorios GitHub recuperado en solo lectura',
+      data,
+    };
+  }
+
+  @Get('repositories/:owner/:repo/branches')
+  async getRepositoryBranches(
+    @Param('id') projectId: string,
+    @Param('owner') owner: string,
+    @Param('repo') repo: string,
+    @Query('installationId') installationId: string | undefined,
+    @Query('page') page: string | undefined,
+    @Query('pageSize') pageSize: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const parsedInstallationId = installationId ? parseInt(installationId, 10) : undefined;
+    const data = await this.githubService.getRepositoryBranches(
+      projectId,
+      owner,
+      repo,
+      {
+        installationId: Number.isFinite(parsedInstallationId) ? parsedInstallationId : undefined,
+        page: page ? parseInt(page, 10) : undefined,
+        pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
+      },
+      user,
+    );
+    return {
+      message: 'Ramas del repositorio consultadas en solo lectura',
+      data,
+    };
+  }
+
+  @Get('repositories/:owner/:repo/last-commit')
+  async getRepositoryLastCommit(
+    @Param('id') projectId: string,
+    @Param('owner') owner: string,
+    @Param('repo') repo: string,
+    @Query('installationId') installationId: string | undefined,
+    @Query('branch') branch: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const parsedInstallationId = installationId ? parseInt(installationId, 10) : undefined;
+    const data = await this.githubService.getRepositoryLastCommit(
+      projectId,
+      owner,
+      repo,
+      {
+        installationId: Number.isFinite(parsedInstallationId) ? parsedInstallationId : undefined,
+        branch,
+      },
+      user,
+    );
+    return {
+      message: 'Último commit del repositorio consultado en solo lectura',
+      data,
+    };
+  }
+
   @Get('available-repos')
   async getAvailableRepos(
     @Param('id') projectId: string,

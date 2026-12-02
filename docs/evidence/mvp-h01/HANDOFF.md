@@ -1129,6 +1129,14 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - `GET /projects/:id/github/diagnostics` y `ProjectGitHubDiagnostics.tsx` incorporan `capabilities` (`readCatalog`, `linkRepository`, `writeOperations`, `webhooks`, `projectActivation`), `linkRequiredPermissions` y [GUIA_GITHUB_APP_MINIMA.md](../../../docs/guias/GUIA_GITHUB_APP_MINIMA.md) actualizada para distinguir conexión válida de solo lectura de capacidades operativas pendientes sin relajar guardas.
 - Pruebas focalizadas aprobadas (`Validar -Perfil C1`: `77/77` backend GitHub, `2/2` UI helpers, `8/8` navegación SSOT; `Validar -Perfil Rapido`: `16/16`; `backend`/`prototype` lint/build). H02-C.2 queda habilitado únicamente para alcance de solo lectura (`readCatalog`) y detenido hasta instrucción expresa.
 
+## 48. H02-C.2.1 — Directorio de repositorios reales (2026-12-02)
+
+- Reutilizados los servicios GitHub y las capacidades de C1-R2 para exponer en solo lectura `GET /projects/:id/github/directory`, `GET .../repositories/:owner/:repo/branches` y `GET .../repositories/:owner/:repo/last-commit` (`github.controller.ts`, `github.service.ts`, `github.repository.ts`, `github-api.client.ts`), con paginación, búsqueda/filtros, aislamiento de códigos ajenos (`DA-06`), verificación `SEC-04`, bloqueo `PU-08` y cero escrituras.
+- Interfaz `ProjectGitHubDirectory.tsx` (`githubDirectory.ts`, `githubDirectory.spec.mjs`) integrada en ficha (`AdminModal` desde tarjeta GitHub) y asistente (`?paso=github&vista=directorio`), mostrando instalaciones, KPIs, filtros, detalle de repositorio, ramas, último commit y manejo seguro de instalaciones vacías, permisos insuficientes y repositorios sin ramas.
+- Verificada consulta real en solo lectura contra instalación `187993171` (`JMedina255`) y `JMedina255/TraceFlow_SCM_Sandbox` (`master`, `public`, `push=false`, sin commits aún), preservando `traceflow_mvp_dev` sin escrituras.
+- Para reproducir validaciones y [capturas sintéticas](../mvp-h02/h02-c2.1), usar `pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil C21` y `-Accion Certificar -Perfil C21 -Plan` (con `-Autorizado` en `traceflow_cert`).
+- **APTO PARA REVISIÓN VISUAL.** Detenido sin push, merge ni H02-C.2.2.
+
 
 
 

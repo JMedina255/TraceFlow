@@ -2601,5 +2601,149 @@ describe.skipIf(process.env.RUN_REAL_POSTGRES_CERT !== 'true')(
         expect(await state(projectId)).toEqual(beforeState);
       }, 90_000);
     });
+
+    describe('H02-C.2.1: directorio de repositorios reales', () => {
+      const code = 'PRJ-C21-DIR';
+      const pu08User = { id: randomUUID(), code: 'USR-C21-ADM', name: 'Admin C21', email: 'usr-c21-adm@exodo.pe' };
+      const readerUser = { id: randomUUID(), code: 'USR-C21-ARQ', name: 'Elena C21', email: 'usr-c21-arq@exodo.pe' };
+      const unassignedUser = { id: randomUUID(), code: 'USR-C21-DEV', name: 'No Asignado C21', email: 'usr-c21-dev@exodo.pe' };
+
+      let projectId = '';
+      let emptyOrgProjectId = '';
+      let pu08Cookie = '';
+      let readerCookie = '';
+      let unassignedCookie = '';
+
+      const dir = (target: string, qs = '', cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(projectPath(target) + '/github/directory' + qs).set('Cookie', cookie);
+      const branches = (target: string, owner: string, repo: string, qs = '', cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(`${projectPath(target)}/github/repositories/${owner}/${repo}/branches${qs}`).set('Cookie', cookie);
+      const lastCommit = (target: string, owner: string, repo: string, qs = '', cookie = pu09AuthCookie) =>
+        request(app.getHttpServer()).get(`${projectPath(target)}/github/repositories/${owner}/${repo}/last-commit${qs}`).set('Cookie', cookie);
+
+      beforeAll(async () => {
+        for (const [u, roleId] of [[pu08User, 8], [readerUser, 3], [unassignedUser, 6]] as const) {
+          await adminPool.query(`INSERT INTO traceflow.app_user (id,code,username,email,full_name,password_hash,position,status)
+            SELECT $1,$2::text,lower($2::text),$3,$4,password_hash,'Área técnica','ACTIVE'
+            FROM traceflow.app_user WHERE id=$5`, [u.id, u.code, u.email, u.name, userPu09Authorized.id]);
+          await adminPool.query("INSERT INTO traceflow.user_role_assignment (user_id,role_id,status) VALUES ($1,$2,'ACTIVE')", [u.id, roleId]);
+          await adminPool.query("INSERT INTO traceflow.organization_member (organization_id,user_id,status) VALUES ($1,$2,'ACTIVE')", [orgExodoId, u.id]);
+        }
+        const login = async (email: string, roleId: string) => {
+          const res = await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email, password: testPassword, requestedRoleId: roleId });
+          expect(res.status).toBe(200);
+          return res.headers['set-cookie']?.[0] || '';
+        };
+        pu08Cookie = await login(pu08User.email, 'PU-08');
+        readerCookie = await login(readerUser.email, 'PU-03');
+        unassignedCookie = await login(unassignedUser.email, 'PU-06');
+
+        projectId = await project(code);
+        await adminPool.query(
+          'INSERT INTO traceflow.user_project_assignment (user_id, project_id, assigned_by) VALUES ($1, $2, $3)',
+          [readerUser.id, projectId, userPu09Authorized.id],
+        );
+        await adminPool.query(
+          `UPDATE traceflow.organization_github_installation
+           SET status = 'ACTIVE', target_id = 501, account_login = 'exodo-org'
+           WHERE organization_id = $1 AND installation_id = 12345678`,
+          [orgExodoId],
+        );
+
+        const createdInca = await request(app.getHttpServer()).post('/api/v1/projects').set('Cookie', pu09ForeignCookie)
+          .send({ code: 'PRJ-C21-VACIO', projectKey: 'PC21V', name: 'Inca sin instalación', clientName: 'Entidad Inca', organizationId: orgIncaId });
+        expect(createdInca.status).toBe(201);
+        emptyOrgProjectId = createdInca.body.data.id;
+
+        const mockClient = app.get<any>('IGitHubApiClient');
+        if (typeof mockClient?.addMockRepository === 'function') {
+          mockClient.addMockRepository({
+            id: 1479802079,
+            name: 'TraceFlow_SCM_Sandbox',
+            full_name: 'JMedina255/TraceFlow_SCM_Sandbox',
+            owner: { login: 'JMedina255', id: 127976668, type: 'User' },
+            private: false,
+            default_branch: 'master',
+            visibility: 'public',
+            permissions: { pull: true, push: false, admin: false },
+            html_url: 'https://github.com/JMedina255/TraceFlow_SCM_Sandbox',
+            description: 'Sandbox de solo lectura',
+          });
+        }
+      });
+
+      afterAll(async () => {
+        const mockClient = app.get<any>('IGitHubApiClient');
+        if (Array.isArray(mockClient?.mockRepositories)) {
+          mockClient.mockRepositories = mockClient.mockRepositories.filter((r: { id: number }) => r.id !== 1479802079);
+        }
+        await adminPool.query(
+          `UPDATE traceflow.organization_github_installation
+           SET status = 'SUSPENDED'
+           WHERE organization_id = $1 AND installation_id = 12345678`,
+          [orgExodoId],
+        );
+      });
+
+      it('consulta directorio, filtros, paginación, ramas y último commit con RBAC y DA-06 sin escrituras', async () => {
+        const beforeState = await state(projectId);
+        const beforeAudits = await adminPool.query<{ n: number }>('SELECT count(*)::int AS n FROM traceflow.audit_log WHERE project_id=$1', [projectId]);
+
+        expect((await request(app.getHttpServer()).get(projectPath(projectId) + '/github/directory')).status).toBe(401);
+        expect((await dir(projectId, '', pu08Cookie)).status).toBe(403);
+        expect((await dir(projectId, '', pu09ForeignCookie)).status).toBe(403);
+        expect((await dir(projectId, '', unassignedCookie)).status).toBe(403);
+        expect((await dir(projectId, '?installationId=99999999', pu09AuthCookie)).status).toBe(403);
+
+        const emptyOrgRes = await dir(emptyOrgProjectId, '', pu09ForeignCookie);
+        expect(emptyOrgRes.status).toBe(200);
+        expect(emptyOrgRes.body.data.installations).toEqual([]);
+        expect(emptyOrgRes.body.data.items).toEqual([]);
+
+        const page1 = await dir(projectId, '?page=1&pageSize=2', readerCookie);
+        expect(page1.status).toBe(200);
+        expect(page1.body.data).toMatchObject({
+          canConfigure: false,
+          selectedInstallationId: 12345678,
+          pagination: { page: 1, pageSize: 2, totalItems: 7, totalPages: 4 },
+        });
+        expect(page1.body.data.items).toHaveLength(2);
+
+        const sandbox = await dir(projectId, '?q=Sandbox&permission=READ_ONLY&visibility=public', pu09AuthCookie);
+        expect(sandbox.status).toBe(200);
+        expect(sandbox.body.data.items).toHaveLength(1);
+        expect(sandbox.body.data.items[0]).toMatchObject({
+          fullName: 'JMedina255/TraceFlow_SCM_Sandbox',
+          defaultBranch: 'master',
+          visibility: 'public',
+          effectiveAccess: 'READ_ONLY',
+          linkStatus: 'UNLINKED',
+          canLinkWithCurrentPermissions: false,
+        });
+
+        const branchesRes = await branches(projectId, 'JMedina255', 'TraceFlow_SCM_Sandbox', '?page=1&pageSize=2', readerCookie);
+        expect(branchesRes.status).toBe(200);
+        expect(branchesRes.body.data.defaultBranch).toBe('master');
+        expect(branchesRes.body.data.branches.map((b: { name: string }) => b.name)).toEqual(['master', 'develop']);
+
+        const commitRes = await lastCommit(projectId, 'JMedina255', 'TraceFlow_SCM_Sandbox', '?branch=master', readerCookie);
+        expect(commitRes.status).toBe(200);
+        expect(commitRes.body.data).toMatchObject({
+          repoFullName: 'JMedina255/TraceFlow_SCM_Sandbox',
+          branch: 'master',
+        });
+        expect(JSON.stringify(commitRes.body)).not.toMatch(/BEGIN (?:RSA )?PRIVATE KEY|gh[ps]_[A-Za-z0-9]+|Authorization/i);
+
+        const afterAudits = await adminPool.query<{ n: number }>('SELECT count(*)::int AS n FROM traceflow.audit_log WHERE project_id=$1', [projectId]);
+        expect(afterAudits.rows[0].n).toBe(beforeAudits.rows[0].n);
+        expect(await state(projectId)).toEqual(beforeState);
+      });
+
+      it('navega directorio de repositorios, filtros, paginación, ramas y último commit en Chromium sin escrituras', async () => {
+        const beforeState = await state(projectId);
+        await checkInChromium([code]);
+        expect(await state(projectId)).toEqual(beforeState);
+      }, 90_000);
+    });
   }
 );

@@ -42,16 +42,17 @@ async function run() {
   const deliverablesEditor = projectCode === 'PRJ-B52-DEVSECOPS';
   const deliverablesConfirm = projectCode === 'PRJ-B53-DEVSECOPS';
   const githubDiagnostics = projectCode === 'PRJ-C1-GITHUB';
+  const githubDirectory = projectCode === 'PRJ-C21-DIR';
   const planning = projectCode === 'PRJ-B33-INTERFAZ';
   const editing = projectCode === 'PRJ-B32-EDITOR';
-  const schedule = !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !deliverablesEditor && !deliverablesConfirm && !githubDiagnostics && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
+  const schedule = !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !deliverablesEditor && !deliverablesConfirm && !githubDiagnostics && !githubDirectory && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
   const target = new URL(origin);
   assert.ok(target.protocol === 'http:' && target.hostname === '127.0.0.1' && target.port && target.origin === origin);
   assert.ok(schedule
     ? projectCodes.length === 5 && projectCodes.every(code => /^PRJ-B31-(CASCADA|SCRUM|SCRUMBAN|DEVSECOPS|SDD)$/.test(code))
     : (teamRoles || teamConfirm || deliverablesDir || deliverablesEditor || deliverablesConfirm) ? projectCodes.length === 2 : projectCodes.length === 1);
   evidence = path.join(root, 'docs/evidence/mvp-h02',
-    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : teamConfirm ? 'h02-b4.3' : deliverablesDir ? 'h02-b5.1' : deliverablesEditor ? 'h02-b5.2' : deliverablesConfirm ? 'h02-b5.3' : githubDiagnostics ? 'h02-c1' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
+    teamDirectory ? 'h02-b4.1' : teamRoles ? 'h02-b4.2' : teamConfirm ? 'h02-b4.3' : deliverablesDir ? 'h02-b5.1' : deliverablesEditor ? 'h02-b5.2' : deliverablesConfirm ? 'h02-b5.3' : githubDiagnostics ? 'h02-c1' : githubDirectory ? 'h02-c2.1' : planning ? 'h02-b3.3' : editing ? 'h02-b3.2' : schedule ? 'h02-b3.1' : 'h02-b2.3');
   Object.assign(process.env, { VITE_SERVICE_MODE: 'api', VITE_API_BASE_URL: '/api/v1' });
   const { createServer } = await import('../prototype/node_modules/vite/dist/node/index.js');
   vite = await createServer({
@@ -98,6 +99,10 @@ async function run() {
   }
   if (githubDiagnostics) {
     await checkGitHubDiagnostics(page, frontend, projectCode);
+    return;
+  }
+  if (githubDirectory) {
+    await checkGitHubDirectory(page, frontend, projectCode);
     return;
   }
   if (planning) {
@@ -949,6 +954,49 @@ async function checkGitHubDiagnostics(page, frontend, code) {
 
   assert.deepEqual(writes, []);
   console.log('Chromium: H02-C.1 diagnóstico seguro GitHub App, 6 estados, permisos mínimos y guía verificados sin escrituras.');
+}
+
+async function checkGitHubDirectory(page, frontend, code) {
+  const writes = [];
+  page.on('request', req => {
+    const pathname = new URL(req.url()).pathname;
+    if (pathname.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method())) {
+      writes.push(`${req.method()} ${pathname}`);
+    }
+  });
+
+  stage = 'github: apertura de modal directorio desde la ficha';
+  await page.goto(frontend + '/projects/' + code);
+  const card = page.getByTestId('github-diagnostics-card');
+  await card.waitFor();
+  await card.getByRole('button', { name: 'Directorio de repositorios' }).click();
+  const modal = page.getByRole('dialog', { name: 'Directorio de repositorios GitHub' });
+  await modal.waitFor();
+  await modal.getByRole('table').getByText('JMedina255/TraceFlow', { exact: true }).waitFor();
+  await modal.getByRole('button', { name: 'Siguiente' }).click();
+  await modal.getByRole('table').getByText('JMedina255/TraceFlow_SCM_Sandbox', { exact: true }).waitFor();
+  await modal.getByRole('button', { name: 'Anterior' }).click();
+  await capture(page, '01-directorio-repositorios-ficha.png', code);
+  await modal.getByRole('button', { name: 'Cerrar ventana' }).click();
+  await modal.waitFor({ state: 'hidden' });
+
+  stage = 'github: directorio en asistente, búsqueda, detalle, ramas y último commit';
+  await page.goto(frontend + '/projects/' + code + '/setup?paso=github&vista=directorio');
+  const dir = page.getByRole('region', { name: 'Directorio de repositorios GitHub' });
+  await dir.waitFor();
+  await dir.getByText('Solo lectura · Sin vinculación automática', { exact: true }).waitFor();
+  await dir.getByLabel('Buscar repositorio').fill('Sandbox');
+  await dir.getByLabel('Permisos').selectOption('READ_ONLY');
+  await dir.getByRole('table').getByText('JMedina255/TraceFlow_SCM_Sandbox', { exact: true }).waitFor();
+  const detail = dir.getByRole('complementary', { name: 'Detalle del repositorio' });
+  await detail.getByRole('heading', { name: 'JMedina255/TraceFlow_SCM_Sandbox' }).waitFor();
+  await detail.getByText('pull: sí · push: no', { exact: true }).waitFor();
+  await detail.getByText('develop', { exact: true }).waitFor();
+  await detail.getByText('feat: sincronización git de componentes ECS', { exact: true }).waitFor();
+  await capture(page, '02-directorio-repositorios-asistente.png', code);
+
+  assert.deepEqual(writes, []);
+  console.log('Chromium: H02-C.2.1 directorio, indicadores, filtros, paginación, ramas y último commit verificados sin escrituras.');
 }
 
 try {

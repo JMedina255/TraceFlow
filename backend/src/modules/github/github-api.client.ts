@@ -1,7 +1,12 @@
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import { Injectable, Logger } from '@nestjs/common';
-import type { GitHubRepoDetails, GitHubInstallationDetails, GitHubCommitDetails } from './github.entity.js';
+import type {
+  GitHubBranchSummary,
+  GitHubCommitDetails,
+  GitHubInstallationDetails,
+  GitHubRepoDetails,
+} from './github.entity.js';
 import {
   type GitHubAppProbeResult,
   LINK_GITHUB_APP_PERMISSIONS,
@@ -15,6 +20,13 @@ export interface IGitHubApiClient {
   getInstallationAccessToken(installationId: number): Promise<{ token: string; expiresAt: string }>;
   getInstallation(installationId: number): Promise<GitHubInstallationDetails>;
   listInstallationRepositories(installationId: number): Promise<GitHubRepoDetails[]>;
+  listBranches(
+    owner: string,
+    repo: string,
+    installationId?: number,
+    page?: number,
+    perPage?: number,
+  ): Promise<{ branches: GitHubBranchSummary[]; hasMore: boolean }>;
   getRepository(owner: string, repo: string, installationId?: number): Promise<GitHubRepoDetails>;
   getBranch(owner: string, repo: string, branch: string, installationId?: number): Promise<{ name: string; sha: string }>;
   getCommit(owner: string, repo: string, commitSha: string, installationId?: number): Promise<GitHubCommitDetails>;
@@ -272,41 +284,88 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
 
   async listInstallationRepositories(installationId: number): Promise<GitHubRepoDetails[]> {
     const { token } = await this.getInstallationAccessToken(installationId);
-    const url = 'https://api.github.com/installation/repositories?per_page=100';
+    const allRepos: GitHubRepoDetails[] = [];
+    for (let page = 1; page <= 5; page++) {
+      const url = `https://api.github.com/installation/repositories?per_page=100&page=${page}`;
+      const response = await fetch(url, {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `token ${token}`,
+          'X-GitHub-Api-Version': '2022-11-28',
+        },
+        signal: AbortSignal.timeout(8000),
+      });
 
+      if (!response.ok) {
+        throw new Error(`[GitHubApiError ${response.status}] Error al listar repositorios de la instalación ${installationId}`);
+      }
+
+      const data: any = await response.json();
+      const batch = (data.repositories || []).map((r: any) => ({
+        id: r.id,
+        name: r.name,
+        full_name: r.full_name,
+        owner: {
+          login: r.owner.login,
+          id: r.owner.id,
+          type: r.owner.type,
+        },
+        private: r.private,
+        default_branch: r.default_branch || 'main',
+        visibility: r.visibility || (r.private ? 'private' : 'public'),
+        permissions: {
+          admin: r.permissions?.admin ?? false,
+          push: r.permissions?.push ?? false,
+          pull: r.permissions?.pull ?? true,
+        },
+        html_url: r.html_url,
+        description: r.description,
+      }));
+      allRepos.push(...batch);
+      if (batch.length < 100) break;
+    }
+    return allRepos;
+  }
+
+  async listBranches(
+    owner: string,
+    repo: string,
+    installationId?: number,
+    page = 1,
+    perPage = 20,
+  ): Promise<{ branches: GitHubBranchSummary[]; hasMore: boolean }> {
+    if (!installationId) {
+      throw new Error('[GitHubError] installationId obligatorio para listar ramas en repositorios.');
+    }
+    const { token } = await this.getInstallationAccessToken(installationId);
+    const safePage = Math.max(1, Math.min(page, 100));
+    const safePerPage = Math.max(1, Math.min(perPage, 50));
+    const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches?per_page=${safePerPage}&page=${safePage}`;
     const response = await fetch(url, {
       headers: {
         Accept: 'application/vnd.github+json',
         Authorization: `token ${token}`,
         'X-GitHub-Api-Version': '2022-11-28',
       },
+      signal: AbortSignal.timeout(8000),
     });
 
     if (!response.ok) {
-      throw new Error(`[GitHubApiError ${response.status}] Error al listar repositorios de la instalación ${installationId}`);
+      const error: any = new Error(
+        `[GitHubApiError ${response.status}] No fue posible listar ramas de '${owner}/${repo}'.`
+      );
+      error.status = response.status;
+      error.code = response.status === 404 ? 'REPO_NOT_FOUND' : 'GITHUB_API_ERROR';
+      throw error;
     }
 
-    const data: any = await response.json();
-    return (data.repositories || []).map((r: any) => ({
-      id: r.id,
-      name: r.name,
-      full_name: r.full_name,
-      owner: {
-        login: r.owner.login,
-        id: r.owner.id,
-        type: r.owner.type,
-      },
-      private: r.private,
-      default_branch: r.default_branch || 'main',
-      visibility: r.visibility || (r.private ? 'private' : 'public'),
-      permissions: {
-        admin: r.permissions?.admin ?? false,
-        push: r.permissions?.push ?? false,
-        pull: r.permissions?.pull ?? true,
-      },
-      html_url: r.html_url,
-      description: r.description,
+    const data: any[] = await response.json();
+    const branches: GitHubBranchSummary[] = (Array.isArray(data) ? data : []).map((b: any) => ({
+      name: String(b.name || ''),
+      commitSha: String(b.commit?.sha || ''),
+      protected: Boolean(b.protected),
     }));
+    return { branches, hasMore: branches.length >= safePerPage };
   }
 
   async getRepository(owner: string, repo: string, installationId?: number): Promise<GitHubRepoDetails> {
@@ -606,6 +665,27 @@ export class MockGitHubApiClient implements IGitHubApiClient {
       return [];
     }
     return [...this.mockRepositories];
+  }
+
+  async listBranches(
+    owner: string,
+    repo: string,
+    _installationId?: number,
+    page = 1,
+    perPage = 20,
+  ): Promise<{ branches: GitHubBranchSummary[]; hasMore: boolean }> {
+    const repoDetails = await this.getRepository(owner, repo, _installationId);
+    const names = Array.from(new Set([repoDetails.default_branch, 'develop', 'release/v1']));
+    const allBranches: GitHubBranchSummary[] = names.map((name, idx) => ({
+      name,
+      commitSha: `${String(idx + 1).repeat(8)}49ba59abbe56e057f20f883e12345678`,
+      protected: name === repoDetails.default_branch,
+    }));
+    const safePage = Math.max(1, page);
+    const safeSize = Math.max(1, perPage);
+    const start = (safePage - 1) * safeSize;
+    const branches = allBranches.slice(start, start + safeSize);
+    return { branches, hasMore: start + safeSize < allBranches.length };
   }
 
   async getRepository(owner: string, repo: string, _installationId?: number): Promise<GitHubRepoDetails> {

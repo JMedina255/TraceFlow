@@ -15,10 +15,12 @@ import {
   ShieldCheck,
   XCircle,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { AdminModal } from '../../components/common/AdminModal';
 import { projectsApi, TraceFlowApiError } from '../../services/api/apiClient';
 import { GITHUB_STATE_META } from '../../types/github';
 import type { GitHubDiagnosticsData } from '../../types/github';
+import { ProjectGitHubDirectory } from './ProjectGitHubDirectory';
 import {
   getGitHubCardHeadline,
   getGitHubCredentialChecklist,
@@ -49,9 +51,12 @@ function formatTimestamp(value: string | null): string {
 }
 
 export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectGitHubDiagnosticsProps) {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
   const [showGuide, setShowGuide] = useState(wizard);
+  const [directoryModalOpen, setDirectoryModalOpen] = useState(false);
+  const activeTab = searchParams.get('vista') === 'directorio' ? 'directorio' : 'diagnostico';
 
   const loadDiagnostics = useCallback(async (signal?: AbortSignal, silent = false) => {
     if (!projectId) return;
@@ -202,13 +207,32 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
           <span className="text-[11px] text-gray-500">
             Verificado: {formatTimestamp(data.checkedAt)}
           </span>
-          <Link
-            to={`/projects/${encodeURIComponent(data.project.code || projectId)}/setup?paso=github`}
-            className="inline-flex items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
-          >
-            Diagnóstico y guía GitHub App
-          </Link>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setDirectoryModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-semibold text-gray-800 hover:bg-gray-50"
+            >
+              Directorio de repositorios
+            </button>
+            <Link
+              to={`/projects/${encodeURIComponent(data.project.code || projectId)}/setup?paso=github`}
+              className="inline-flex items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
+            >
+              Diagnóstico y guía GitHub App
+            </Link>
+          </div>
         </div>
+
+        <AdminModal
+          open={directoryModalOpen}
+          onClose={() => setDirectoryModalOpen(false)}
+          title="Directorio de repositorios GitHub"
+          subtitle={`${data.project.code} · Consulta de instalaciones, ramas y último commit en solo lectura`}
+          maxWidthClass="max-w-5xl"
+        >
+          <ProjectGitHubDirectory projectId={data.project.code || projectId} />
+        </AdminModal>
       </div>
     );
   }
@@ -280,7 +304,40 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
         </div>
       </header>
 
-      {state.kind === 'loading' && (
+      <div className="flex flex-wrap gap-2 border-b border-gray-200 pb-2" role="tablist" aria-label="Vistas de integración GitHub">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'diagnostico'}
+          onClick={() => setSearchParams({ paso: 'github' })}
+          className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
+            activeTab === 'diagnostico'
+              ? 'bg-indigo-600 text-white'
+              : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+          }`}
+        >
+          Diagnóstico y guía
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'directorio'}
+          onClick={() => setSearchParams({ paso: 'github', vista: 'directorio' })}
+          className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
+            activeTab === 'directorio'
+              ? 'bg-indigo-600 text-white'
+              : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+          }`}
+        >
+          Directorio de repositorios
+        </button>
+      </div>
+
+      {activeTab === 'directorio' ? (
+        <ProjectGitHubDirectory projectId={project?.code ?? projectId} />
+      ) : (
+        <>
+          {state.kind === 'loading' && (
         <p role="status" className="rounded-lg bg-indigo-50 p-4 text-sm text-indigo-950">
           Consultando diagnóstico seguro de GitHub App…
         </p>
@@ -576,6 +633,8 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
           </div>
         );
       })()}
+        </>
+      )}
     </div>
   );
 }

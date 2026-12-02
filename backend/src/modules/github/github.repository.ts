@@ -312,6 +312,29 @@ export class GitHubRepository {
     );
   }
 
+  async findActiveIntegrationsByRepoIds(
+    repoIds: number[],
+    client?: pg.PoolClient | null
+  ): Promise<GitHubIntegrationEntity[]> {
+    const cleanIds = Array.from(new Set(repoIds.filter((id) => Number.isFinite(id) && id > 0)));
+    if (cleanIds.length === 0) return [];
+    if (this.db.getDatabaseMode() === 'postgres') {
+      const sql = `
+        SELECT * FROM traceflow.github_integration
+        WHERE github_repo_id = ANY($1::bigint[])
+          AND validation_status != 'UNLINKED';
+      `;
+      const res = client
+        ? await client.query(sql, [cleanIds])
+        : await this.db.query<GitHubIntegrationEntity>(sql, [cleanIds]);
+      return res.rows.map((r) => this.mapRow(r));
+    }
+
+    return this.mockIntegrations.filter(
+      (i) => cleanIds.includes(i.github_repo_id) && i.validation_status !== 'UNLINKED'
+    );
+  }
+
   async findActiveByRepo(
     owner: string,
     repo: string,

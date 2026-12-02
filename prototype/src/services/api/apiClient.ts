@@ -17,7 +17,12 @@ import type {
   DeliverablesDirectoryData,
   SaveDeliverablesDraftInput,
 } from '../../types/deliverablesDirectory';
-import type { GitHubDiagnosticsData } from '../../types/github';
+import type {
+  GitHubBranchesData,
+  GitHubDiagnosticsData,
+  GitHubDirectoryData,
+  GitHubLastCommitData,
+} from '../../types/github';
 import type { GeneratedProjectPlan, MethodologyCatalogRecord, MethodologyPreviewInput, ProjectMethodologySnapshot } from '../../types/methodology';
 
 export interface ApiErrorResponse {
@@ -305,6 +310,69 @@ export const projectsApi = {
 
   getGitHubDiagnostics: (id: string, signal?: AbortSignal) =>
     request<{ data: GitHubDiagnosticsData }>(`/projects/${encodeURIComponent(id)}/github/diagnostics`, { signal }),
+
+  getGitHubDirectory: (
+    id: string,
+    query: {
+      installationId?: number;
+      q?: string;
+      visibility?: string;
+      linkStatus?: string;
+      permission?: string;
+      page?: number;
+      pageSize?: number;
+    } = {},
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams();
+    if (query.installationId !== undefined) params.set('installationId', String(query.installationId));
+    if (query.q?.trim()) params.set('q', query.q.trim());
+    if (query.visibility && query.visibility !== 'ALL') params.set('visibility', query.visibility);
+    if (query.linkStatus && query.linkStatus !== 'ALL') params.set('linkStatus', query.linkStatus);
+    if (query.permission && query.permission !== 'ALL') params.set('permission', query.permission);
+    if (query.page) params.set('page', String(query.page));
+    if (query.pageSize) params.set('pageSize', String(query.pageSize));
+    const qs = params.toString();
+    return request<{ data: GitHubDirectoryData }>(
+      `/projects/${encodeURIComponent(id)}/github/directory${qs ? `?${qs}` : ''}`,
+      { signal },
+    );
+  },
+
+  getGitHubRepoBranches: (
+    id: string,
+    owner: string,
+    repo: string,
+    query: { installationId?: number; page?: number; pageSize?: number } = {},
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams();
+    if (query.installationId !== undefined) params.set('installationId', String(query.installationId));
+    if (query.page) params.set('page', String(query.page));
+    if (query.pageSize) params.set('pageSize', String(query.pageSize));
+    const qs = params.toString();
+    return request<{ data: GitHubBranchesData }>(
+      `/projects/${encodeURIComponent(id)}/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches${qs ? `?${qs}` : ''}`,
+      { signal },
+    );
+  },
+
+  getGitHubLastCommit: (
+    id: string,
+    owner: string,
+    repo: string,
+    query: { installationId?: number; branch?: string } = {},
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams();
+    if (query.installationId !== undefined) params.set('installationId', String(query.installationId));
+    if (query.branch) params.set('branch', query.branch);
+    const qs = params.toString();
+    return request<{ data: GitHubLastCommitData }>(
+      `/projects/${encodeURIComponent(id)}/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/last-commit${qs ? `?${qs}` : ''}`,
+      { signal },
+    );
+  },
 };
 
 export const methodologiesApi = {

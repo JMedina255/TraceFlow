@@ -4,6 +4,7 @@ import {
   Length, Matches, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
 import type { CanonicalRoleId } from '../../../common/types/index.js';
+import { IsPostgresUuid } from '../../../common/validators/is-postgres-uuid.validator.js';
 import type { RaciRoleType } from '../mimcp/contracts/methodology-template.contract.js';
 
 const CANONICAL_CODES: CanonicalRoleId[] = [
@@ -21,7 +22,7 @@ export class DeliverableRaciLinkDto {
 }
 
 export class TeamAssignmentItemDto {
-  @IsUUID()
+  @IsPostgresUuid()
   userId!: string;
 
   @IsArray()

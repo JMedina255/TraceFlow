@@ -1159,6 +1159,12 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Tras respaldo privado ECO-02 verificado (`269240` bytes, SHA-256 `0a420ba6261f754d84f237cc8cfb6465ba92f7d8e54a95154ce1d16c7a508252`), aplicada exclusivamente `202612020001_github_config_versions.sql` en `127.0.0.1:5433/traceflow_mvp_dev` preservando las 39 tablas históricas, ACL, `0` vínculos en `github_integration` y `187` eventos de `audit_log`, con `project_github_config_revision` vacía (`0` filas) y API de solo lectura verificada.
 - **APTO PARA VINCULACIÓN REAL** (con `contents:write` y rama inicial al vincular GitHub real). Detenido sin push, merge ni H02-C.3.
 
+## 52. QA-MVP-DEF-001 — Corrección de validación UUID en selección de equipo (2026-12-02)
+
+- **Causa raíz:** El frontend ([ProjectTeamDirectory.tsx](../../../prototype/src/features/projects/ProjectTeamDirectory.tsx), [ProjectTeamConfigurator.tsx](../../../prototype/src/features/projects/ProjectTeamConfigurator.tsx), [teamRoleConfig.ts](../../../prototype/src/features/projects/teamRoleConfig.ts)) envía `person.id` (UUID persistente, usando `USR-XXX` solo para visualización), pero `@IsUUID()` de `class-validator` en [team-draft.dto.ts](../../../backend/src/modules/projects/dtos/team-draft.dto.ts) exigía bits `[1-8]`/`[89ab]` (`validator.isUUID(..., 'all')`), rechazando los UUID deterministas históricos de `USR-001..USR-004` (`a0000001-0000-0000-0000-000000000001..4`).
+- **Corrección:** Creado [is-postgres-uuid.validator.ts](../../../backend/src/common/validators/is-postgres-uuid.validator.ts) (`@IsPostgresUuid()`, formato estricto 8-4-4-4-12 aceptado por PostgreSQL) y aplicado a `TeamAssignmentItemDto.userId` manteniendo rechazo a `USR-XXX`, cadenas inválidas, RBAC y SoD.
+- **Verificación:** `Validar -Perfil B43` (`5/5` `teamRoleConfig.spec.mjs`, `8/8` `navigation.spec.mjs`, `backend` lint), `team-draft-validation.spec.ts` (`2/2`), builds y flujo completo en `traceflow_cert` con `USR-001..USR-004` + `USR-014` (con y sin metodología) aprobados preservando datos existentes y `traceflow_mvp_dev`.
+
 
 
 

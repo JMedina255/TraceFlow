@@ -306,3 +306,9 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Tras respaldo privado ECO-02 verificado (`269240` bytes, SHA-256 `0a420ba6261f754d84f237cc8cfb6465ba92f7d8e54a95154ce1d16c7a508252`), aplicada exclusivamente `202612020001_github_config_versions.sql` sobre PostgreSQL 17.12 `127.0.0.1:5433/traceflow_mvp_dev`: 39 tablas y 22 funciones históricas idénticas por SHA-256/ACL (`187` `audit_log`, `0` `github_integration`), nueva `traceflow.project_github_config_revision` vacía (`0` filas) y verificación HTTP/servicio en solo lectura (`default_transaction_read_only=on`).
 
 **APTO PARA VINCULACIÓN REAL** (requiere `contents:write` y rama publicada al ejecutar la vinculación en GitHub real). Sin push, merge ni H02-C.3.
+
+## QA-MVP-DEF-001 — Validación UUID de equipo para cuentas históricas (2026-12-02)
+
+- **Causa raíz y corrección:** El frontend ya enviaba `person.id` (UUID) y no `USR-XXX`, pero `@IsUUID()` (`validator.isUUID` `'all'`) en [team-draft.dto.ts](backend/src/modules/projects/dtos/team-draft.dto.ts) rechazaba los UUID deterministas históricos de `USR-001..USR-004` (`a0000001-0000-0000-0000-000000000001..4`) por sus nibbles `0`. Se incorporó `@IsPostgresUuid()` ([is-postgres-uuid.validator.ts](backend/src/common/validators/is-postgres-uuid.validator.ts)) en `TeamAssignmentItemDto.userId` conservando formato estricto 8-4-4-4-12, rechazo de `USR-XXX`, RBAC y SoD.
+- **Verificación:** `Validar -Perfil B43` (`5/5` `teamRoleConfig.spec.mjs`, `8/8` `navigation.spec.mjs`), `team-draft-validation.spec.ts` (`2/2`), `backend`/`prototype` lint y build, y reproducción completa (selección múltiple, borrador, recuperación y confirmación con y sin metodología) en `traceflow_cert` preservando datos existentes y `traceflow_mvp_dev`.
+

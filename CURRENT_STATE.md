@@ -393,3 +393,12 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 **APTO PARA REVISIÓN Y SIGUIENTE INCREMENTO (`H02-C.3.3` cuando se autorice).** Commit local sin push ni merge.
 
 
+## SESSION-05 — Cierre controlado (2026-12-03)
+
+- **Base certificada y publicada:** H02-C.3.2 en 111bb73, rama feat/mvp-integral-traceflow. La divergencia previa era 0 remotos y 1 local respecto a 64e9c79. El escaneo del rango, incluido OCR de 5 imágenes, dio 0 hallazgos. GitHub confirmó 111bb73 tras el avance rápido.
+- **H02-C.3.3 suspendido:** árbol e índice limpios en la revisión inicial, sin cambios parciales recuperables ni rama WIP. La consulta de solo lectura de traceflow_cert no encontró proyectos ni tablas con los marcadores del incremento, ni sesiones de cliente ajenas.
+- **Continuidad al autorizarse:** implementar elegibilidad, endpoint e interfaz de activación, con validación de equipo, metodología, entregables e integración GitHub real. Resolver la atribución de roles de CU-35 entre el SRS y la matriz de perfiles. Contrastar las dependencias de ramas y exigir webhook validado según RN-12. Persistir DA-04 para habilitar RFC, con RBAC, aislamiento organizacional, idempotencia, transacciones, auditoría, protección contra simulación y bloqueo al desvincular. Ejecutar pruebas focalizadas y E2E en traceflow_cert.
+- **Respaldo privado:** TraceFlow_SESSION05_2026-12-03 junto al repositorio. Contiene los tres dumps, seis archivos de configuración y custodia, una guía y el manifiesto. Se comprobó la lectura completa de los tres archivos con pg_restore, la integridad SHA-256 de las 10 entradas y el acceso exclusivo en los 14 elementos, incluidas las carpetas. SHA-256 del manifiesto B06165B8C6804AE5E0002ACE4332D550F3B6653E0160B803C3F25347A416FFFE.
+- **Servicios:** backend y frontend detenidos, sin procesos temporales de TraceFlow identificados. PostgreSQL 17 conserva su listener en 127.0.0.1:5433. El cierre documental queda local.
+
+**APTO PARA CIERRE DE SESSION-05.** El próximo incremento es H02-C.3.3, pendiente de autorización.

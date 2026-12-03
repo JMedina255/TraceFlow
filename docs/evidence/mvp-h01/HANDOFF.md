@@ -1230,3 +1230,12 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 
 
 
+## 61. SESSION-05 — Cierre controlado y continuidad (2026-12-03)
+
+- **Git:** publicado exclusivamente 111bb7348d97a61c389b143a88f706b7402db603, H02-C.3.2, en feat/mvp-integral-traceflow mediante avance rápido desde 64e9c79. Se comprobó la punta remota antes y después. La auditoría del rango cubrió 1 commit, 22 archivos y OCR de 5 imágenes, con 0 hallazgos. El commit de cierre documental queda local.
+- **Avance parcial:** al suspender H02-C.3.3, HEAD seguía en 111bb73, con índice y árbol limpios, sin archivos sin seguimiento ni cambios recuperables del incremento. No hizo falta crear una rama WIP. Consultas de solo lectura en traceflow_cert sin proyectos ni tablas con los marcadores del incremento ni sesiones de cliente ajenas.
+- **Punto de reanudación:** partir de la base funcional 111bb73. RF-23, RN-12, RN-13, RN-15, CU-35 y DG-INIT-09 rigen el alcance. Contrastar CU-35 en el SRS (PU-02 y PU-04) con la matriz de perfiles (PU-09 responsable) antes de habilitar roles. Implementar elegibilidad, endpoint e interfaz de activación, con verificación de equipo, metodología, entregables, vínculo GitHub real, permisos, dependencias de ramas y evidencia de webhook validado. Persistir DA-04 para la radicación de RFC, aplicando RBAC, aislamiento, idempotencia, transacciones, auditoría y bloqueo por simulación o desvinculación. Los permisos de GitHub App y la configuración del webhook quedaron pendientes. Certificar con pruebas focalizadas y E2E en traceflow_cert.
+- **Respaldo privado:** TraceFlow_SESSION05_2026-12-03 junto al repositorio, con 11 archivos y 906258 bytes. Incluye dumps de traceflow_mvp_dev (285821 bytes), traceflow_demo (252584 bytes) y traceflow_cert (357332 bytes), seis archivos privados y guía de recuperación. pg_restore leyó completos los tres volcados. Manifiesto SHA-256 con 10/10 entradas válidas y 14/14 elementos con ACL exclusiva del titular. SHA-256 del manifiesto B06165B8C6804AE5E0002ACE4332D550F3B6653E0160B803C3F25347A416FFFE. Los secretos y el paquete permanecen fuera de Git.
+- **Operación:** 3001 y 5173 cerrados, sin procesos temporales de TraceFlow identificados. PostgreSQL 17 activo en 127.0.0.1:5433. No se repitieron certificaciones.
+
+**APTO PARA CIERRE DE SESSION-05.** Reanudar H02-C.3.3 tras autorización.

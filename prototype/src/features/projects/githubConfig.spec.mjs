@@ -4,8 +4,10 @@ import {
   buildGitStructurePreview,
   createInitialTempGitConfig,
   DEFAULT_GIT_STRATEGIES,
+  getActiveLinkBannerMeta,
   hasTempGitConfigChanges,
   rebaseTempGitConfigPrimary,
+  summarizeBranchSync,
   validateGitBranchName,
   validateTempGitConfig,
 } from './githubConfig.ts';
@@ -165,4 +167,66 @@ test('rebaseTempGitConfigPrimary elimina referencias residuales main/master y di
   const extNode = previewNoAncestry.nodes.find(n => n.name === 'rama-existente-externa');
   assert.equal(extNode?.kind, 'EXISTING_REMOTE');
   assert.equal(extNode?.baseBranch, undefined);
+});
+
+test('summarizeBranchSync y getActiveLinkBannerMeta reportan brecha de ramas y estado UNLINKED (H02-C.2.4)', () => {
+  const draft = createInitialTempGitConfig(mockContext, 187993171, {
+    ...mockRepo,
+    defaultBranch: 'main',
+  });
+  draft.proposedBranches.push({
+    id: 'b-existing',
+    name: 'develop',
+    purpose: 'INTEGRATION',
+    baseBranch: 'main',
+    protected: true,
+    ecsPathPrefix: 'src/',
+  });
+
+  const sync = summarizeBranchSync(draft, 'JMedina255/TraceFlow_SCM_Sandbox', ['main', 'develop']);
+  assert.equal(sync.readOnly, true);
+  assert.equal(sync.primaryBranchExistsRemote, true);
+  assert.equal(sync.proposedTotal, 2);
+  assert.equal(sync.proposedExistingRemote, 1);
+  assert.equal(sync.proposedPendingCreation, 1);
+
+  const unlinkedBanner = getActiveLinkBannerMeta({
+    available: true,
+    clientMode: 'live',
+    realLinkAccredited: false,
+    draft: null,
+    confirmed: {
+      id: 'rev-1',
+      projectId: 'p1',
+      snapshotId: null,
+      deliverablesRevisionId: null,
+      githubIntegrationId: null,
+      baseVersion: 0,
+      version: 1,
+      installationId: 187993171,
+      githubRepoId: 1479802079,
+      repoFullName: 'JMedina255/TraceFlow_SCM_Sandbox',
+      config: {},
+      contentHash: 'abcd1234',
+      actorId: 'u1',
+      updatedAt: '2026-12-03T00:00:00Z',
+    },
+    linkedIntegration: null,
+    revalidation: {
+      required: true,
+      status: 'OPERATIONAL_BLOCKED',
+      reasons: [],
+      checks: {
+        methodologyChanged: false,
+        deliverablesChanged: false,
+        permissionsRevoked: false,
+        repoChangedOrUnavailable: false,
+        primaryBranchMissing: false,
+        ecsReferencesChanged: false,
+        unlinkedIntegration: true,
+      },
+    },
+  });
+  assert.equal(unlinkedBanner.kind, 'UNLINKED');
+  assert.ok(unlinkedBanner.label.includes('UNLINKED'));
 });

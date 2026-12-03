@@ -281,7 +281,39 @@ export interface GitHubConfigRevalidation {
     repoChangedOrUnavailable: boolean;
     primaryBranchMissing: boolean;
     ecsReferencesChanged: boolean;
+    unlinkedIntegration?: boolean;
   };
+}
+
+export interface GitHubConfigHistoryEntry {
+  id: string;
+  version: number;
+  baseVersion: number;
+  repoFullName: string;
+  githubRepoId: number;
+  strategy: GitStrategyCode;
+  primaryBranch: string;
+  proposedBranchesCount: number;
+  contentHash: string;
+  githubIntegrationId: string | null;
+  updatedAt: string;
+}
+
+export interface GitHubBranchSyncSummary {
+  readOnly: true;
+  repoFullName: string;
+  primaryBranch: string;
+  primaryBranchExistsRemote: boolean;
+  proposedTotal: number;
+  proposedExistingRemote: number;
+  proposedPendingCreation: number;
+  branches: Array<{
+    name: string;
+    purpose: PersistedProposedBranch['purpose'];
+    baseBranch: string;
+    ecsPathPrefix: string;
+    existsRemote: boolean;
+  }>;
 }
 
 export interface GitHubConfigContextData {
@@ -318,6 +350,8 @@ export interface GitHubConfigContextData {
     realLinkAccredited?: boolean;
     draft: GitHubConfigRevision | null;
     confirmed: GitHubConfigRevision | null;
+    history?: GitHubConfigHistoryEntry[];
+    branchSyncSummary?: GitHubBranchSyncSummary | null;
     linkedIntegration: {
       id: string;
       repoFullName: string;

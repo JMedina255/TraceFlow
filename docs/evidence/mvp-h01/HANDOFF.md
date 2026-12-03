@@ -1205,6 +1205,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - **Verificación focalizada y seguridad:** `operar.ps1 -Accion Estado`, `Validar -Perfil Salud`, `Validar -Perfil Rapido`, `prototype` lint/test, `ops:seguridad` (`0` hallazgos), renderizado UI en `http://localhost:5173/login`, `9/9` credenciales `DEMO-01` (`PU-01..PU-09`) y flujo principal `PU-09`/`PU-08` sobre `traceflow_demo`.
 - **APTO PARA `H02-C.2.4`** (sin push, merge ni inicio de `H02-C.2.4`).
 
+## 58. H02-C.2.4 — Ciclo de vida de vinculación, desvinculación lógica e historial Git (2026-12-03)
+
+- **Backend ([github.repository.ts](../../../backend/src/modules/github/github.repository.ts), [github-config-context.ts](../../../backend/src/modules/github/github-config-context.ts), [github.service.ts](../../../backend/src/modules/github/github.service.ts)):** añadidos `findGitConfigHistory` (`persistence.history`), resumen de sincronización de ramas en solo lectura (`buildBranchSyncSummary` -> `persistence.branchSyncSummary`), detección explícita de `UNLINKED` (`checks.unlinkedIntegration`, `OPERATIONAL_BLOCKED` y `readOnlyNotice` actualizado) y guarda `mock` en `validateIntegrationAccess`.
+- **Frontend ([types/github.ts](../../../prototype/src/types/github.ts), [apiClient.ts](../../../prototype/src/services/api/apiClient.ts), [githubConfig.ts](../../../prototype/src/features/projects/githubConfig.ts), [ProjectGitHubConfig.tsx](../../../prototype/src/features/projects/ProjectGitHubConfig.tsx), [ProjectGitHubDiagnostics.tsx](../../../prototype/src/features/projects/ProjectGitHubDiagnostics.tsx)):** incorporadas acciones `Verificar acceso remoto` y `Desvincular repositorio`, panel de estado del vínculo y sincronización de ramas en solo lectura, historial de revisiones confirmadas y actualización del texto del asistente.
+- **Verificación:** `backend` build/lint, `Validar -Perfil C23R`, `51/51` pruebas GitHub (`github-integration`, `github-diagnostics`, `github-config`), `prototype` build/lint/test (`githubConfig.spec.mjs` `5/5`), comprobación PostgreSQL 17 aislada en `traceflow_cert` (`PRJ-C24-1471C0`: `v1` -> `UNLINKED` -> `v2`, `history=[2,1]`) y `ops:seguridad` (`0` hallazgos), sin escrituras en GitHub real ni mutaciones en `traceflow_mvp_dev`.
+- **APTO PARA REVISIÓN.** Detenido sin push, merge ni `H02-C.3`.
+
 
 
 

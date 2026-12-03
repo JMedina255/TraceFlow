@@ -350,3 +350,17 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 
 **APTO PARA `H02-C.2.4`.** Sin push, merge ni inicio de `H02-C.2.4` hasta autorización expresa.
 
+## H02-C.2.4 — Ciclo de vida de vinculación, desvinculación lógica e historial Git (2026-12-03)
+
+- **Backend ([github.repository.ts](backend/src/modules/github/github.repository.ts), [github-config-context.ts](backend/src/modules/github/github-config-context.ts), [github.service.ts](backend/src/modules/github/github.service.ts)):**
+  - Incorporado historial de revisiones confirmadas (`findGitConfigHistory`, orden descendente por `version`) en `persistence.history` y resumen de sincronización de ramas en solo lectura (`buildBranchSyncSummary` -> `persistence.branchSyncSummary`: rama principal y ramas propuestas existentes vs pendientes de creación, sin escrituras remotas).
+  - Corregida la coherencia tras desvinculación lógica (`UNLINKED`): `evaluateGitConfigRevalidation` marca `checks.unlinkedIntegration = true` (`OPERATIONAL_BLOCKED`) y `assembleConfigContext` diferencia `UNLINKED` en `readOnlyNotice`, permitiendo guardar nuevo borrador y confirmar `v2+` en el mismo u otro repositorio.
+  - Alineado `validateIntegrationAccess` con la guarda `mock` (`!isMock || NODE_ENV === 'test'`) para no acreditar `github_completed=true` en modo simulado.
+- **Frontend ([types/github.ts](prototype/src/types/github.ts), [apiClient.ts](prototype/src/services/api/apiClient.ts), [githubConfig.ts](prototype/src/features/projects/githubConfig.ts), [ProjectGitHubConfig.tsx](prototype/src/features/projects/ProjectGitHubConfig.tsx), [ProjectGitHubDiagnostics.tsx](prototype/src/features/projects/ProjectGitHubDiagnostics.tsx)):**
+  - Integrados `validateGitHubIntegration` (`Verificar acceso remoto`), `unlinkGitHubRepo` (`Desvincular repositorio` con confirmación), resumen de sincronización de ramas en solo lectura, historial de revisiones confirmadas y actualización del mensaje del asistente en `ProjectGitHubDiagnostics.tsx`.
+- **Verificación focalizada (sin mutaciones en GitHub real, `traceflow_mvp_dev` ni `traceflow_demo`):**
+  - `backend` `build`/`lint`, `Validar -Perfil C23R` (`6/6` `github-config.spec.ts`, `16/16` `cert-runner-safeguards.spec.ts`, `5/5` `githubConfig.spec.mjs`, `8/8` `navigation.spec.mjs`), `51/51` Vitest GitHub (`github-integration.spec.ts` `42/42`, `github-diagnostics.spec.ts` `3/3`, `github-config.spec.ts` `6/6`), `prototype` `build`/`lint`/`test` aprobados.
+  - Comprobación física en `127.0.0.1:5433/traceflow_cert` (rol efímero sin privilegios, proyecto sintético `PRJ-C24-1471C0` con `MockGitHubApiClient`): confirmar `v1`, `branchSyncSummary`, `unlinkRepository` (`UNLINKED` + `unlinkedIntegration=true`) y re-vinculación `v2` con `history=[2,1]` aprobados.
+
+**APTO PARA REVISIÓN.** Detenido sin push, merge ni inicio de `H02-C.3`.
+

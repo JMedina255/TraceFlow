@@ -444,6 +444,35 @@ export const projectsApi = {
       body: JSON.stringify({}),
       signal,
     }),
+
+  validateGitHubIntegration: (id: string, signal?: AbortSignal) =>
+    request<{
+      message: string;
+      data: {
+        id: string;
+        repo_full_name: string;
+        validation_status: string;
+        validation_error_message: string | null;
+      };
+    }>(`/projects/${encodeURIComponent(id)}/github/validate`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+      signal,
+    }),
+
+  unlinkGitHubRepo: (id: string, signal?: AbortSignal) =>
+    request<{
+      message: string;
+      data: {
+        id: string;
+        repo_full_name: string;
+        validation_status: string;
+      };
+    }>(`/projects/${encodeURIComponent(id)}/github/unlink`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+      signal,
+    }),
 };
 
 export const methodologiesApi = {

@@ -120,7 +120,39 @@ export interface GitHubConfigRevalidation {
     repoChangedOrUnavailable: boolean;
     primaryBranchMissing: boolean;
     ecsReferencesChanged: boolean;
+    unlinkedIntegration: boolean;
   };
+}
+
+export interface GitHubConfigHistoryEntry {
+  id: string;
+  version: number;
+  baseVersion: number;
+  repoFullName: string;
+  githubRepoId: number;
+  strategy: GitStrategyCode;
+  primaryBranch: string;
+  proposedBranchesCount: number;
+  contentHash: string;
+  githubIntegrationId: string | null;
+  updatedAt: string;
+}
+
+export interface GitHubBranchSyncSummary {
+  readOnly: true;
+  repoFullName: string;
+  primaryBranch: string;
+  primaryBranchExistsRemote: boolean;
+  proposedTotal: number;
+  proposedExistingRemote: number;
+  proposedPendingCreation: number;
+  branches: Array<{
+    name: string;
+    purpose: ProposedBranchPurpose;
+    baseBranch: string;
+    ecsPathPrefix: string;
+    existsRemote: boolean;
+  }>;
 }
 
 export interface GitHubConfigContextResponse {
@@ -157,6 +189,8 @@ export interface GitHubConfigContextResponse {
     realLinkAccredited: boolean;
     draft: GitHubConfigRevision | null;
     confirmed: GitHubConfigRevision | null;
+    history: GitHubConfigHistoryEntry[];
+    branchSyncSummary: GitHubBranchSyncSummary | null;
     linkedIntegration: {
       id: string;
       repoFullName: string;
@@ -664,11 +698,21 @@ export function evaluateGitConfigRevalidation(params: {
         repoChangedOrUnavailable: false,
         primaryBranchMissing: false,
         ecsReferencesChanged: false,
+        unlinkedIntegration: false,
       },
     };
   }
 
   const reasons: string[] = [];
+  const unlinkedIntegration = Boolean(
+    params.confirmed &&
+      (!params.linkedIntegration || params.linkedIntegration.validation_status === 'UNLINKED'),
+  );
+  if (unlinkedIntegration) {
+    reasons.push(
+      'El repositorio vinculado fue desvinculado lógicamente (UNLINKED). Confirma una configuración vigente para reestablecer la vinculación.',
+    );
+  }
   const methodologyChanged =
     target.snapshotId !== params.currentSnapshotId ||
     (target.config.sourceSnapshotVersion ?? null) !== params.currentSnapshotVersion;
@@ -742,11 +786,13 @@ export function evaluateGitConfigRevalidation(params: {
         repoChangedOrUnavailable,
         primaryBranchMissing: false,
         ecsReferencesChanged,
+        unlinkedIntegration: false,
       },
     };
   }
 
-  const operationalBlocked = permissionsRevoked || repoChangedOrUnavailable || primaryBranchMissing;
+  const operationalBlocked =
+    unlinkedIntegration || permissionsRevoked || repoChangedOrUnavailable || primaryBranchMissing;
   const required = operationalBlocked || methodologyChanged || deliverablesChanged || ecsReferencesChanged;
 
   return {
@@ -764,6 +810,37 @@ export function evaluateGitConfigRevalidation(params: {
       repoChangedOrUnavailable,
       primaryBranchMissing,
       ecsReferencesChanged,
+      unlinkedIntegration,
     },
+  };
+}
+
+export function buildBranchSyncSummary(params: {
+  revision: GitHubConfigRevision | null;
+  existingBranches: string[];
+  primaryBranchExistsRemote: boolean;
+}): GitHubBranchSyncSummary | null {
+  if (!params.revision) return null;
+  const existingSet = new Set(params.existingBranches.map((b) => b.trim()));
+  const branches = params.revision.config.proposedBranches.map((b) => {
+    const clean = b.name.trim();
+    return {
+      name: clean,
+      purpose: b.purpose,
+      baseBranch: b.baseBranch,
+      ecsPathPrefix: b.ecsPathPrefix,
+      existsRemote: existingSet.has(clean),
+    };
+  });
+  const proposedExistingRemote = branches.filter((b) => b.existsRemote).length;
+  return {
+    readOnly: true,
+    repoFullName: params.revision.repoFullName,
+    primaryBranch: params.revision.config.primaryBranch,
+    primaryBranchExistsRemote: params.primaryBranchExistsRemote,
+    proposedTotal: branches.length,
+    proposedExistingRemote,
+    proposedPendingCreation: branches.length - proposedExistingRemote,
+    branches,
   };
 }

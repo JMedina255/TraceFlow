@@ -41,6 +41,7 @@ import {
   sanitizeGitHubDiagnosticText,
 } from './github-diagnostics.js';
 import {
+  buildBranchSyncSummary,
   evaluateGitConfigRevalidation,
   GIT_STRATEGY_CONTRACTS,
   type GitHubConfigContextEcsReference,
@@ -1024,6 +1025,7 @@ export class GitHubService {
     remoteRepoReachable: boolean;
     remoteHasPush: boolean;
     remoteHasPrimaryBranch: boolean;
+    existingBranches: string[];
     appCanLink: boolean;
     validationFailureReason: string | null;
     validationStatusOnFailure: GitHubValidationStatus | null;
@@ -1033,6 +1035,7 @@ export class GitHubService {
         remoteRepoReachable: false,
         remoteHasPush: false,
         remoteHasPrimaryBranch: false,
+        existingBranches: [],
         appCanLink: false,
         validationFailureReason: null,
         validationStatusOnFailure: null,
@@ -1053,23 +1056,42 @@ export class GitHubService {
           remoteRepoReachable: false,
           remoteHasPush: false,
           remoteHasPrimaryBranch: false,
+          existingBranches: [],
           appCanLink,
           validationFailureReason: 'El repositorio remoto no coincide con el identificador numérico configurado.',
           validationStatusOnFailure: 'REPO_NOT_FOUND',
         };
       }
       const remoteHasPush = Boolean(repoDetails.permissions?.push);
-      let remoteHasPrimaryBranch = false;
+      let existingBranches: string[] = [];
       try {
-        const branch = await this.githubClient.getBranch(
+        const listed = await this.githubClient.listBranches(
           repoDetails.owner.login,
           repoDetails.name,
-          target.config.primaryBranch,
           target.installationId,
+          1,
+          50,
         );
-        remoteHasPrimaryBranch = Boolean(branch);
+        existingBranches = listed.branches.map((b) => b.name);
       } catch {
-        remoteHasPrimaryBranch = false;
+        existingBranches = [];
+      }
+      let remoteHasPrimaryBranch = existingBranches.includes(target.config.primaryBranch);
+      if (!remoteHasPrimaryBranch) {
+        try {
+          const branch = await this.githubClient.getBranch(
+            repoDetails.owner.login,
+            repoDetails.name,
+            target.config.primaryBranch,
+            target.installationId,
+          );
+          remoteHasPrimaryBranch = Boolean(branch);
+          if (branch && !existingBranches.includes(branch.name)) {
+            existingBranches.push(branch.name);
+          }
+        } catch {
+          remoteHasPrimaryBranch = false;
+        }
       }
 
       if (!appCanLink || !remoteHasPush) {
@@ -1077,6 +1099,7 @@ export class GitHubService {
           remoteRepoReachable: true,
           remoteHasPush,
           remoteHasPrimaryBranch,
+          existingBranches,
           appCanLink,
           validationFailureReason: !remoteHasPush
             ? 'Permisos insuficientes: el repositorio está en solo lectura (push=false).'
@@ -1090,6 +1113,7 @@ export class GitHubService {
           remoteRepoReachable: true,
           remoteHasPush,
           remoteHasPrimaryBranch: false,
+          existingBranches,
           appCanLink,
           validationFailureReason: `La rama principal '${target.config.primaryBranch}' no existe en '${repoDetails.full_name}'.`,
           validationStatusOnFailure: 'INVALID_CREDENTIALS',
@@ -1100,6 +1124,7 @@ export class GitHubService {
         remoteRepoReachable: true,
         remoteHasPush,
         remoteHasPrimaryBranch,
+        existingBranches,
         appCanLink,
         validationFailureReason: null,
         validationStatusOnFailure: null,
@@ -1110,6 +1135,7 @@ export class GitHubService {
         remoteRepoReachable: false,
         remoteHasPush: false,
         remoteHasPrimaryBranch: false,
+        existingBranches: [],
         appCanLink: false,
         validationFailureReason: sanitizeGitHubDiagnosticText(err?.message || 'Error al verificar repositorio GitHub.'),
         validationStatusOnFailure: notFound ? 'REPO_NOT_FOUND' : 'INVALID_CREDENTIALS',
@@ -1129,6 +1155,9 @@ export class GitHubService {
     const revisions = available
       ? await this.githubRepo.findGitConfigRevisions(project.id, true, client)
       : { draft: null, confirmed: null };
+    const historyRevisions = available
+      ? await this.githubRepo.findGitConfigHistory(project.id, client)
+      : [];
     const targetForReval = revisions.confirmed ?? revisions.draft;
     const remote = await this.inspectRemoteForRevision(project, targetForReval);
 
@@ -1149,18 +1178,26 @@ export class GitHubService {
 
     const visibleDraft = canConfigure ? revisions.draft : null;
     const isMockMode = this.githubClient.isMock;
+    const isActiveLinked = Boolean(linkedIntegration && linkedIntegration.validation_status !== 'UNLINKED');
     const realLinkAccredited = Boolean(
       !isMockMode &&
         revisions.confirmed &&
-        linkedIntegration &&
-        linkedIntegration.validation_status === 'VALIDATED' &&
+        isActiveLinked &&
+        linkedIntegration?.validation_status === 'VALIDATED' &&
         linkedIntegration.permissions?.push &&
         !revalidation.required,
     );
+    const branchSyncSummary = buildBranchSyncSummary({
+      revision: targetForReval,
+      existingBranches: remote.existingBranches,
+      primaryBranchExistsRemote: remote.remoteHasPrimaryBranch,
+    });
     const notice = revisions.confirmed
-      ? isMockMode
-        ? `Confirmación simulada v${revisions.confirmed.version} sobre ${revisions.confirmed.repoFullName} (modo mock: no acredita vinculación real con GitHub ni habilita activación).`
-        : `Configuración Git confirmada v${revisions.confirmed.version} vinculada realmente a ${revisions.confirmed.repoFullName}.`
+      ? !isActiveLinked
+        ? `Revisión Git confirmada v${revisions.confirmed.version} registrada sobre ${revisions.confirmed.repoFullName}, actualmente desvinculada (UNLINKED). Confirma un borrador vigente para reestablecer la vinculación.`
+        : isMockMode
+          ? `Confirmación simulada v${revisions.confirmed.version} sobre ${revisions.confirmed.repoFullName} (modo mock: no acredita vinculación real con GitHub ni habilita activación).`
+          : `Configuración Git confirmada v${revisions.confirmed.version} vinculada realmente a ${revisions.confirmed.repoFullName}.`
       : visibleDraft
         ? `Borrador Git guardado para ${visibleDraft.repoFullName} (sin crear ramas, commits ni activar el proyecto).`
         : 'Configuración temporal en memoria hasta guardar o confirmar: no crea ramas, commits, webhooks ni vinculaciones persistentes.';
@@ -1184,7 +1221,21 @@ export class GitHubService {
         realLinkAccredited,
         draft: visibleDraft,
         confirmed: revisions.confirmed,
-        linkedIntegration: linkedIntegration && linkedIntegration.validation_status !== 'UNLINKED'
+        history: historyRevisions.map((rev) => ({
+          id: rev.id,
+          version: rev.version ?? 0,
+          baseVersion: rev.baseVersion,
+          repoFullName: rev.repoFullName,
+          githubRepoId: rev.githubRepoId,
+          strategy: rev.config.strategy,
+          primaryBranch: rev.config.primaryBranch,
+          proposedBranchesCount: rev.config.proposedBranches.length,
+          contentHash: rev.contentHash,
+          githubIntegrationId: rev.githubIntegrationId,
+          updatedAt: rev.updatedAt,
+        })),
+        branchSyncSummary,
+        linkedIntegration: isActiveLinked && linkedIntegration
           ? {
               id: linkedIntegration.id,
               repoFullName: linkedIntegration.repo_full_name,
@@ -2084,11 +2135,12 @@ export class GitHubService {
           client
         );
       } else {
-        // Asegurar que github_completed = true
+        // En modo mock fuera de pruebas, no acreditar github_completed=true (H02-C.2.3-R / C.2.4)
+        const accreditSetupActivation = !this.githubClient.isMock || process.env.NODE_ENV === 'test';
         await this.planningRepo.saveSetup(
           project.id,
           {
-            github_completed: true,
+            github_completed: accreditSetupActivation,
             last_saved_by: callerUser.id,
           },
           client
@@ -2109,7 +2161,7 @@ export class GitHubService {
               validationStatus: newStatus,
               repoFullName: updated.repo_full_name,
               defaultBranch: updated.default_branch,
-              github_completed: true,
+              github_completed: accreditSetupActivation,
             },
           },
           client

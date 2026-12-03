@@ -625,7 +625,10 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
                 <strong>Repositorio vinculado:</strong>{' '}
                 {data.repository.linked && data.repository.repoFullName
                   ? `${data.repository.repoFullName} (${data.repository.defaultBranch ?? 'main'} · ${data.repository.validationStatus ?? 'PENDIENTE'})`
-                  : 'Ninguno. La vinculación de repositorio, ramas y webhook activo se habilitará en H02-C.2 tras validar la App.'}
+                  : 'Ninguno. Puedes configurar y vincular un repositorio desde «Configurar y vincular Git»; los webhooks y la activación del proyecto permanecen reservados para H02-C.3.'}
+                {data.repository.validationErrorMessage && (
+                  <p className="mt-1 text-rose-700">{data.repository.validationErrorMessage}</p>
+                )}
               </div>
 
               {data.remediationSteps.length > 0 && (

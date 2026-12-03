@@ -4,12 +4,15 @@ import {
   CheckCircle2,
   FolderGit2,
   GitBranch,
+  History,
   Link2,
+  Link2Off,
   Plus,
   RefreshCw,
   RotateCcw,
   Save,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Trash2,
 } from 'lucide-react';
@@ -27,9 +30,11 @@ import {
   buildProposedBranchesForStrategy,
   createInitialTempGitConfig,
   DEFAULT_GIT_STRATEGIES,
+  getActiveLinkBannerMeta,
   hasTempGitConfigChanges,
   PURPOSE_LABELS,
   rebaseTempGitConfigPrimary,
+  summarizeBranchSync,
   validateTempGitConfig,
 } from './githubConfig';
 import type { ProposedBranchPurpose, TempGitConfigDraft } from './githubConfig';
@@ -62,7 +67,7 @@ export function ProjectGitHubConfig({
   const [branchesData, setBranchesData] = useState<GitHubBranchesData | null>(null);
   const [branchesLoading, setBranchesLoading] = useState(false);
 
-  const [actionBusy, setActionBusy] = useState<'saving' | 'confirming' | 'revalidating' | null>(null);
+  const [actionBusy, setActionBusy] = useState<'saving' | 'confirming' | 'revalidating' | 'validating' | 'unlinking' | null>(null);
   const [actionFeedback, setActionFeedback] = useState<{ kind: 'ok' | 'err'; message: string } | null>(null);
 
   // 1. Cargar contexto MIMCP/ECS/persistencia + directorio de instalaciones/repositorios
@@ -437,6 +442,56 @@ export function ProjectGitHubConfig({
       .finally(() => setActionBusy(null));
   };
 
+  const handleValidateLinkedAccess = () => {
+    if (!persistence?.linkedIntegration || actionBusy !== null) return;
+    setActionBusy('validating');
+    setActionFeedback(null);
+    void projectsApi
+      .validateGitHubIntegration(projectId)
+      .then(async res => {
+        const ctxRes = await projectsApi.getGitHubConfigContext(projectId);
+        applyContextSync(ctxRes.data);
+        setActionFeedback({
+          kind: res.data.validation_status === 'VALIDATED' ? 'ok' : 'err',
+          message:
+            res.data.validation_status === 'VALIDATED'
+              ? res.message
+              : res.data.validation_error_message || `Estado de vínculo: ${res.data.validation_status}`,
+        });
+      })
+      .catch((err: unknown) => {
+        setActionFeedback({
+          kind: 'err',
+          message: err instanceof Error ? err.message : 'No fue posible verificar el acceso remoto del vínculo.',
+        });
+      })
+      .finally(() => setActionBusy(null));
+  };
+
+  const handleUnlinkRepository = () => {
+    const linked = persistence?.linkedIntegration;
+    if (!linked || actionBusy !== null) return;
+    if (!confirmPendingEditExit(`¿Desvincular lógicamente '${linked.repoFullName}' del proyecto? El repositorio remoto en GitHub no será modificado.`)) {
+      return;
+    }
+    setActionBusy('unlinking');
+    setActionFeedback(null);
+    void projectsApi
+      .unlinkGitHubRepo(projectId)
+      .then(async res => {
+        const ctxRes = await projectsApi.getGitHubConfigContext(projectId);
+        applyContextSync(ctxRes.data);
+        setActionFeedback({ kind: 'ok', message: res.message });
+      })
+      .catch((err: unknown) => {
+        setActionFeedback({
+          kind: 'err',
+          message: err instanceof Error ? err.message : 'No fue posible desvincular el repositorio.',
+        });
+      })
+      .finally(() => setActionBusy(null));
+  };
+
   const canConfirmNow = Boolean(
     savedDraft &&
       !dirty &&
@@ -444,6 +499,12 @@ export function ProjectGitHubConfig({
       actionBusy === null,
   );
   const realLinkAccredited = Boolean(persistence?.realLinkAccredited && !isMockMode);
+  const linkBanner = getActiveLinkBannerMeta(persistence);
+  const branchSync =
+    !dirty && persistence?.branchSyncSummary
+      ? persistence.branchSyncSummary
+      : summarizeBranchSync(draft, preview.repoFullName, existingBranches);
+  const historyEntries = persistence?.history ?? [];
   const draftTargetsOtherRepo = Boolean(
     confirmedRev &&
       ((selectedRepo && selectedRepo.id !== confirmedRev.githubRepoId) ||
@@ -1016,6 +1077,81 @@ export function ProjectGitHubConfig({
                     </span>
                   ))}
                 </div>
+              </div>
+            )}
+          </div>
+
+          {/* Gestión del vínculo activo, desvinculación lógica y sincronización de ramas */}
+          <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm space-y-3 text-xs" aria-label="Ciclo de vida del vínculo Git">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2">
+              <h3 className="flex items-center gap-1.5 text-sm font-bold text-gray-950">
+                <ShieldCheck className="size-4 text-indigo-700" /> Vínculo y sincronización (solo lectura)
+              </h3>
+              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                linkBanner.kind === 'LINKED_LIVE'
+                  ? 'border-emerald-300 bg-emerald-100 text-emerald-950'
+                  : linkBanner.kind === 'LINKED_MOCK'
+                    ? 'border-indigo-300 bg-indigo-100 text-indigo-950'
+                    : linkBanner.kind === 'DEGRADED' || linkBanner.kind === 'UNLINKED'
+                      ? 'border-amber-300 bg-amber-100 text-amber-950'
+                      : 'border-slate-300 bg-slate-100 text-slate-800'
+              }`}>
+                {linkBanner.label}
+              </span>
+            </div>
+            <p className="text-[11px] text-gray-700">{linkBanner.detail}</p>
+
+            {readyContext.canConfigure && persistence?.linkedIntegration && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={actionBusy !== null}
+                  onClick={handleValidateLinkedAccess}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 disabled:opacity-40"
+                >
+                  <ShieldCheck className="size-3.5" />
+                  {actionBusy === 'validating' ? 'Verificando…' : 'Verificar acceso remoto'}
+                </button>
+                <button
+                  type="button"
+                  disabled={actionBusy !== null}
+                  onClick={handleUnlinkRepository}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-900 hover:bg-rose-100 disabled:opacity-40"
+                >
+                  <Link2Off className="size-3.5" />
+                  {actionBusy === 'unlinking' ? 'Desvinculando…' : 'Desvincular repositorio'}
+                </button>
+              </div>
+            )}
+
+            <div className="rounded-lg border border-gray-200 bg-gray-50 p-2.5 space-y-1">
+              <p className="font-semibold text-gray-900">
+                Sincronización de ramas propuestas ({branchSync.proposedExistingRemote}/{branchSync.proposedTotal} existentes)
+              </p>
+              <p className="text-[11px] text-gray-600">
+                Rama principal <strong className="font-mono">{branchSync.primaryBranch || 'sin definir'}</strong>:{' '}
+                {branchSync.primaryBranchExistsRemote ? 'publicada en GitHub' : 'pendiente / ausente en GitHub'} ·{' '}
+                {branchSync.proposedPendingCreation} rama(s) adicional(es) pendiente(s) de creación (no se escribe en GitHub).
+              </p>
+            </div>
+
+            {historyEntries.length > 0 && (
+              <div className="space-y-1.5 border-t border-gray-100 pt-2">
+                <p className="flex items-center gap-1.5 font-semibold text-gray-900">
+                  <History className="size-3.5 text-indigo-700" /> Historial de revisiones confirmadas ({historyEntries.length})
+                </p>
+                <ul className="space-y-1 max-h-36 overflow-y-auto">
+                  {historyEntries.map(entry => (
+                    <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-[11px]">
+                      <span>
+                        <strong>v{entry.version}</strong> · <span className="font-mono">{entry.repoFullName}</span> ({entry.strategy} · {entry.primaryBranch})
+                      </span>
+                      <span className="font-mono text-[10px] text-gray-500">
+                        {entry.contentHash.slice(0, 8)} · {entry.proposedBranchesCount} rama(s)
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
           </div>

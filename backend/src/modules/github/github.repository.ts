@@ -1810,6 +1810,29 @@ export class GitHubRepository {
     };
   }
 
+  async findGitConfigHistory(
+    projectId: string,
+    client?: pg.PoolClient | null,
+  ): Promise<GitHubConfigRevision[]> {
+    if (this.db.getDatabaseMode() !== 'postgres') {
+      return this.mockGitConfigRevisions
+        .filter((r) => r.projectId === projectId && r.version !== null)
+        .sort((a, b) => (b.version ?? 0) - (a.version ?? 0));
+    }
+
+    const { rows } = await this.runQuery(
+      `SELECT id, project_id, snapshot_id, deliverables_revision_id, github_integration_id,
+              base_version, version, installation_id, github_repo_id, repo_full_name,
+              config, content_hash, actor_id, updated_at
+       FROM traceflow.project_github_config_revision
+       WHERE project_id = $1 AND version IS NOT NULL
+       ORDER BY version DESC;`,
+      [projectId],
+      client,
+    );
+    return rows.map((r) => this.mapGitConfigRevisionRow(r));
+  }
+
   async saveGitConfigDraft(
     params: {
       projectId: string;

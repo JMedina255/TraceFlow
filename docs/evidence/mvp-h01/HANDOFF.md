@@ -1182,6 +1182,19 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - **Entregable principal:** Creado [GUIA_MVP_TRACEFLOW.md](../../../GUIA_MVP_TRACEFLOW.md) en la raíz del repositorio y enlazado desde [README.md](../../../README.md), consolidando requisitos, instalación `DEMO` (`npm run mvp:diagnostico`, `npm run mvp:instalar`), operación diaria/recuperación, separación PostgreSQL 17 (`5433`: `traceflow_demo`, `traceflow_mvp_dev`, `traceflow_cert`), 9 perfiles `DEMO-01`, guion completo `PU-08 -> PU-09` (4 fases), matriz de módulos y casos de uso contrastada con SRS/SAD/código, alcance MIMCP/GitHub simulado, checklist QA, solución de problemas y plantilla de incidencias.
 - **Verificación:** Validados estructura Markdown, enlaces locales, ausencia de contraseñas/secretos y `npm run ops:seguridad` (`0` hallazgos) sin modificar código funcional ni bases de datos.
 
+## 56. SESSION-04 — Cierre operativo y continuidad (2026-12-02)
+
+- **Sincronización previa (`PUB-MVP-01`):** Publicados en `origin/feat/mvp-integral-traceflow` los incrementos hasta `PORT-02` (`2bb2b56bb12d9e64548f1281b49f85ee7883ae6e`), divergencia `0/0` y árbol limpio antes del cierre.
+- **Detención de servicios:** Backend (`3001`) y frontend (`5173`) detenidos limpiamente; `operar.ps1 -Accion Estado` confirma puertos cerrados y PostgreSQL 17 (`127.0.0.1:5433`) operativo con puerto `5432` intacto.
+- **Paquete de respaldo en Escritorio (`TraceFlow_SESSION04_2026-12-02`):** `10` archivos (`561945` bytes), ACL exclusiva del titular (`0` fallos) y `MANIFEST_SHA256.csv` verificado (`9/9` entradas, `0` fallos), sin duplicar repositorio, `node_modules` ni scripts:
+  - `base_datos/traceflow_mvp_dev.dump` (`285348` bytes, SHA-256 `4cb97e675201e783b1eac09ca348ac3aae958a2c9b0090914a7640606eafd525`; `40` tablas, `20` usuarios, `6` proyectos, `214` `audit_log`), validado con ECO-02 (`pg_restore --list`/`--file=-`).
+  - `base_datos/traceflow_cert.dump` (`266810` bytes, SHA-256 `b6bdf8b10dababdc4b4f165d1348c07d5e1c827ea42f7cbaed3bd070bf23e9ee`; `40` tablas, `14` usuarios, `8` proyectos incluido `PRJ123`, `90` `audit_log`), validado con ECO-02 (`pg_restore --list`/`--file=-`).
+  - `traceflow_demo`: ausente en `127.0.0.1:5433` al cierre (no aplica dump).
+  - `configuracion_privada/`: `backend.env`, `backend.env.cert`, `prototype.env.local`, `credenciales.env`, `traceflow-app.pem` (GitHub App `6014041`) y `DEMO_ACCOUNTS.local.md`, más `GUIA_RECUPERACION.md`.
+- **Avances e incidencias:** Acreditados `QA-MVP-DEF-001` (`82aa18a`), `QA-MVP-DEMO-02` (`d92d6bd`), `PORT-01` (`31af82d`) y `PORT-02` (`2bb2b56`); persiste pendiente en GitHub App `6014041` el permiso `contents:write` (`push=false`) y `GITHUB_WEBHOOK_SECRET`.
+- **Próxima etapa:** `H02-C.2.4` (o habilitación controlada de permisos GitHub App), sin merge a `master`.
+- **APTO PARA CIERRE.**
+
 
 
 

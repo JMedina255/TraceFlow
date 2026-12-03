@@ -329,3 +329,15 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - **Documentación autónoma:** Creado [GUIA_MVP_TRACEFLOW.md](GUIA_MVP_TRACEFLOW.md) y enlazado en [README.md](README.md) cubriendo requisitos, instalación `npm run mvp:instalar`, comandos cortos, separación `traceflow_demo`/`traceflow_mvp_dev`/`traceflow_cert`, perfiles `PU-01..PU-09`, guion `PU-08 -> PU-09`, matriz `CU-01..CU-35` contrastada con SRS/SAD/código, alcance MIMCP/GitHub `mock`, checklist QA, solución de problemas y plantilla de incidencias.
 - **Verificación:** Validación de enlaces Markdown, cero secretos ni cambios en código/BD y `npm run ops:seguridad` (`0` hallazgos).
 
+## SESSION-04 — Cierre y continuidad (2026-12-02)
+
+- **Publicación (`PUB-MVP-01`):** Publicados en `origin/feat/mvp-integral-traceflow` los incrementos hasta `PORT-02` (`2bb2b56bb12d9e64548f1281b49f85ee7883ae6e`), verificado por `Seguridad` (`0` hallazgos) y sincronización `0/0`.
+- **Detención y estado operativo:** Backend (`3001`) y frontend (`5173`) detenidos limpiamente; `operar.ps1 -Accion Estado` confirma `Backend3001=false`, `Frontend5173=false`, PostgreSQL 17 (`127.0.0.1:5433`) activo y puerto `5432` aislado.
+- **Respaldo privado y custodia:** Generado en `%USERPROFILE%\Desktop\TraceFlow_SESSION04_2026-12-02` (`10` archivos, `561945` bytes, ACL exclusiva del titular, `0` fallos en `MANIFEST_SHA256.csv`, sin duplicar repositorio, `node_modules` ni scripts):
+  - `traceflow_mvp_dev.dump` (`285348` bytes, SHA-256 `4cb97e675201e783b1eac09ca348ac3aae958a2c9b0090914a7640606eafd525`; `40` tablas, `20` usuarios, `6` proyectos, `214` eventos `audit_log`).
+  - `traceflow_cert.dump` (`266810` bytes, SHA-256 `b6bdf8b10dababdc4b4f165d1348c07d5e1c827ea42f7cbaed3bd070bf23e9ee`; `40` tablas, `14` usuarios, `8` proyectos incluido `PRJ123`, `90` eventos `audit_log`).
+  - `traceflow_demo`: inexistente en `127.0.0.1:5433` al cierre (no aplica dump).
+  - Configuraciones privadas preservadas (`backend.env`, `backend.env.cert`, `prototype.env.local`, `credenciales.env`, `traceflow-app.pem`, `DEMO_ACCOUNTS.local.md`) y `GUIA_RECUPERACION.md`.
+- **Incidencias resueltas y pendientes:** Corregidos rechazo UUID histórico (`QA-MVP-DEF-001`) y homogeneización local DEMO (`QA-MVP-DEMO-02`). Permanece pendiente en GitHub App `6014041` la ampliación de `contents:write` (`push=false`) y `GITHUB_WEBHOOK_SECRET` para vinculación real.
+- **Próxima etapa:** `H02-C.2.4` (o ampliación controlada de permisos GitHub App), sin merge a `master`.
+

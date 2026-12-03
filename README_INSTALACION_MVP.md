@@ -67,6 +67,25 @@ Durante la primera ejecución se solicitará de forma oculta (sin eco en pantall
 | Detener servicios | `npm run mvp:detener` | `pwsh -File scripts/ops/instalar-mvp.ps1 -Accion Detener` |
 | Escaneo de secretos (ECO-02) | `npm run ops:seguridad` | `pwsh -File scripts/ops/operar.ps1 -Accion Seguridad` |
 
+### Alternar entre Demostración y Desarrollo
+Ambos entornos comparten los puertos `3001` (API) y `5173` (SPA), manteniendo separadas las bases `traceflow_demo` y `traceflow_mvp_dev`:
+
+```powershell
+# 1. Detener servicios activos antes de cambiar de entorno
+npm run mvp:detener
+# (Si se iniciaron con ECO-02: pwsh -File scripts/ops/operar.ps1 -Accion Detener -Autorizado)
+
+# 2A. Iniciar en modo Demostración (traceflow_demo + GitHub mock)
+npm run mvp:iniciar
+
+# 2B. Iniciar en modo Desarrollo (traceflow_mvp_dev + GitHub según backend/.env)
+pwsh -File scripts/ops/instalar-mvp.ps1 -Accion Iniciar -Modo Desarrollo
+# (O en modo solo lectura vía ECO-02: pwsh -File scripts/ops/operar.ps1 -Accion Iniciar -GitHubLive -Autorizado)
+
+# 3. Verificar estado y puertos activos
+npm run ops:estado
+```
+
 ### Recuperación opcional en Modo Desarrollo con respaldo privado `.dump`
 ```powershell
 pwsh -File scripts/ops/instalar-mvp.ps1 -Accion Instalar -Modo Desarrollo `

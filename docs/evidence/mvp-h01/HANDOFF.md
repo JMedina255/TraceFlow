@@ -1195,6 +1195,16 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - **Próxima etapa:** `H02-C.2.4` (o habilitación controlada de permisos GitHub App), sin merge a `master`.
 - **APTO PARA CIERRE.**
 
+## 57. SESSION-05 — REC-07 | Recuperación y cierre operativo (2026-12-03)
+
+- **Recuperación verificada (`b23649f`):** Validados `9/9` archivos de `TraceFlow_SESSION04_2026-12-02\MANIFEST_SHA256.csv`, respaldado el estado previo local en `..\backup-local-pre-session05-20261203` y restauradas las configuraciones privadas (`%LOCALAPPDATA%\TraceFlow\privado\`, rutas actualizadas en `backend/.env`), `traceflow_mvp_dev` (`40` tablas, `20` usuarios, `6` proyectos) y `traceflow_cert` (`40` tablas, `14` usuarios, `8` proyectos) en PostgreSQL 17.12 (`127.0.0.1:5433`, puerto `5432` aislado).
+- **Resolución de observaciones (`REC-07`):**
+  - Inicializada `traceflow_demo` vía [instalar-mvp.ps1](../../../scripts/ops/instalar-mvp.ps1) (`-Accion Instalar -Modo Demo`: `19/19` migraciones, `5` plantillas MIMCP, `9/9` perfiles `DEMO-01`, GitHub `mock`) preservando `traceflow_mvp_dev` y `traceflow_cert`.
+  - Corregido el falso negativo de `Frontend5173` en [operar.ps1](../../../scripts/ops/operar.ps1) (`Test-Port` IPv4/IPv6 loopback y `NO_PROXY` loopback) y añadido `-NoProxy` en `instalar-mvp.ps1` para la comprobación post-arranque de frontend.
+  - Documentados los comandos para alternar entre Demostración y Desarrollo en [README_INSTALACION_MVP.md](../../../README_INSTALACION_MVP.md) y [GUIA_MVP_TRACEFLOW.md](../../../GUIA_MVP_TRACEFLOW.md).
+- **Verificación focalizada y seguridad:** `operar.ps1 -Accion Estado`, `Validar -Perfil Salud`, `Validar -Perfil Rapido`, `prototype` lint/test, `ops:seguridad` (`0` hallazgos), renderizado UI en `http://localhost:5173/login`, `9/9` credenciales `DEMO-01` (`PU-01..PU-09`) y flujo principal `PU-09`/`PU-08` sobre `traceflow_demo`.
+- **APTO PARA `H02-C.2.4`** (sin push, merge ni inicio de `H02-C.2.4`).
+
 
 
 

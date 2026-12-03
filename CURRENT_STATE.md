@@ -341,3 +341,12 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - **Incidencias resueltas y pendientes:** Corregidos rechazo UUID histórico (`QA-MVP-DEF-001`) y homogeneización local DEMO (`QA-MVP-DEMO-02`). Permanece pendiente en GitHub App `6014041` la ampliación de `contents:write` (`push=false`) y `GITHUB_WEBHOOK_SECRET` para vinculación real.
 - **Próxima etapa:** `H02-C.2.4` (o ampliación controlada de permisos GitHub App), sin merge a `master`.
 
+## SESSION-05 — REC-07 | Recuperación y cierre operativo (2026-12-03)
+
+- **Recuperación en estación personal (`b23649f`):** Verificado `MANIFEST_SHA256.csv` (`9/9`), respaldado estado local previo en `..\backup-local-pre-session05-20261203` y restauradas custodia privada (`%LOCALAPPDATA%\TraceFlow\privado\`, rutas actualizadas en `backend/.env`), `traceflow_mvp_dev` (`40` tablas, `20` usuarios, `6` proyectos, `215` `audit_log`) y `traceflow_cert` (`40` tablas, `14` usuarios, `8` proyectos, `113` `audit_log`).
+- **Entorno Demo (`traceflow_demo`):** Inicializado mediante `instalar-mvp.ps1 -Accion Instalar -Modo Demo` (`19/19` migraciones, `5` plantillas MIMCP, `9/9` cuentas `DEMO-01`, GitHub `mock`), preservando íntegramente `traceflow_mvp_dev` y `traceflow_cert`.
+- **Corrección operativa ECO-02/PORT-01:** Actualizado `Test-Port` en [operar.ps1](scripts/ops/operar.ps1) para comprobar loopback IPv4 (`127.0.0.1`) e IPv6 (`::1`) y evitar interferencia de proxy en loopback (`Get-LoopbackNoProxyValue` en `operar.ps1` y `-NoProxy` en [instalar-mvp.ps1](scripts/ops/instalar-mvp.ps1)). Documentada la alternancia entre Demostración y Desarrollo en [README_INSTALACION_MVP.md](README_INSTALACION_MVP.md) y [GUIA_MVP_TRACEFLOW.md](GUIA_MVP_TRACEFLOW.md).
+- **Verificación en Demostración (`http://localhost:5173` / `http://127.0.0.1:3001/api/v1`):** `operar.ps1 -Accion Estado` (`Backend3001=true`, `Frontend5173=true`, `PostgreSQL5433=true`), `Validar -Perfil Salud`, renderizado UI `/login` sin errores en navegador headless, `9/9` logins/me/logout (`PU-01..PU-09`) con `credenciales.env` y flujo principal `PU-09` (`PRJ-DEMO-01`, setup, metodología, equipo, entregables, diagnóstico GitHub `mock`) + `PU-08` (`/admin/users`).
+
+**APTO PARA `H02-C.2.4`.** Sin push, merge ni inicio de `H02-C.2.4` hasta autorización expresa.
+

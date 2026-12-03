@@ -1212,6 +1212,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - **Verificación:** `backend` build/lint, `Validar -Perfil C23R`, `51/51` pruebas GitHub (`github-integration`, `github-diagnostics`, `github-config`), `prototype` build/lint/test (`githubConfig.spec.mjs` `5/5`), comprobación PostgreSQL 17 aislada en `traceflow_cert` (`PRJ-C24-1471C0`: `v1` -> `UNLINKED` -> `v2`, `history=[2,1]`) y `ops:seguridad` (`0` hallazgos), sin escrituras en GitHub real ni mutaciones en `traceflow_mvp_dev`.
 - **APTO PARA REVISIÓN.** Detenido sin push, merge ni `H02-C.3`.
 
+## 59. H02-C.2.4-QA — Certificación visual y funcional E2E (2026-12-03)
+
+- **Cobertura E2E en Chromium (`traceflow_cert`, `NODE_ENV=development`, `GITHUB_CLIENT_MODE=mock`, rol efímero):** validados en navegador real `v1` (`c24-qa-alpha-*`), `Verificar acceso remoto` sin acreditar `github_completed`, resumen de ramas en solo lectura, desvinculación lógica (`UNLINKED` + `OPERATIONAL_BLOCKED`), revinculación `v2` (`c24-qa-beta-*`), historial `[v2, v1]`, bloqueos RBAC (`PU-08`, `PU-06`, externo `403`, modal solo lectura `PU-03`) y cero errores de consola/página (`PRJ-C24QA-8867AB`).
+- **Correcciones en [ProjectGitHubConfig.tsx](../../../prototype/src/features/projects/ProjectGitHubConfig.tsx):** activación de `branchesLoading` condicionada al cambio real de repositorio y restricción del botón `Revalidar configuración` a `readyContext.canConfigure`.
+- **Evidencias:** `5` [capturas sintéticas](../mvp-h02/h02-c2.4), `prototype` build/lint/test y `ops:seguridad` (`0` hallazgos) tras el último cambio, preservando `traceflow_mvp_dev`, `traceflow_demo` y GitHub real.
+- **APTO PARA `H02-C.3`** (cuando se autorice), sin push ni merge.
+
 
 
 

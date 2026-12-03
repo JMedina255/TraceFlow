@@ -364,3 +364,15 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 
 **APTO PARA REVISIÓN.** Detenido sin push, merge ni inicio de `H02-C.3`.
 
+## H02-C.2.4-QA — Certificación visual y funcional E2E (2026-12-03)
+
+- **Ejecución E2E en Chromium sobre `127.0.0.1:5433/traceflow_cert` (`NODE_ENV=development`, `GITHUB_CLIENT_MODE=mock`, rol efímero sin privilegios, proyecto sintético `PRJ-C24QA-8867AB`):**
+  - Verificados en navegador real: borrador y confirmación simulada `v1`, verificación de acceso remoto (`VALIDATED` manteniendo `github_completed=false` y `realLinkAccredited=false`), resumen de sincronización de ramas en solo lectura, desvinculación lógica (`UNLINKED` + bloqueo `OPERATIONAL_BLOCKED`), revinculación `v2` en segundo repositorio e historial descendente `[v2, v1]`.
+  - Verificados controles RBAC: `PU-08`, `PU-06` y `PU-09` externo denegados (`403`); `PU-06` bloqueado en `/setup` (`AccessDeniedView`); `PU-03` limitado a solo lectura en el modal sin botones de guardado, confirmación, verificación, desvinculación ni revalidación.
+- **Defectos corregidos en [ProjectGitHubConfig.tsx](prototype/src/features/projects/ProjectGitHubConfig.tsx):**
+  - `setBranchesLoading` solo se activa cuando cambia `repoId` al seleccionar repositorio (evita estado `consultando…` persistente).
+  - Botón `Revalidar configuración` restringido a `readyContext.canConfigure` para evitar llamadas `403` desde vistas de solo lectura.
+- **Evidencias y regresión posterior:** `5` [capturas sintéticas](docs/evidence/mvp-h02/h02-c2.4), `prototype` `build`/`lint`/`test` y E2E Chromium con `0` errores de consola/página y `traceflow_mvp_dev`/`traceflow_demo` preservadas.
+
+**APTO PARA `H02-C.3` (cuando se autorice).** Sin push, merge ni inicio de `H02-C.3`.
+

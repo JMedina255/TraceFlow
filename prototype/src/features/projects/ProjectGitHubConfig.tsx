@@ -567,14 +567,16 @@ export function ProjectGitHubConfig({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={actionBusy !== null}
-            onClick={handleRevalidate}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 font-semibold text-indigo-900 hover:bg-indigo-100 disabled:opacity-40"
-          >
-            <RefreshCw className="size-3.5" /> Revalidar configuración
-          </button>
+          {readyContext.canConfigure && (
+            <button
+              type="button"
+              disabled={actionBusy !== null}
+              onClick={handleRevalidate}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 font-semibold text-indigo-900 hover:bg-indigo-100 disabled:opacity-40"
+            >
+              <RefreshCw className="size-3.5" /> Revalidar configuración
+            </button>
+          )}
           <button
             type="button"
             disabled={!dirty || actionBusy !== null}
@@ -712,7 +714,9 @@ export function ProjectGitHubConfig({
                   onChange={e => {
                     const nextId = Number(e.target.value);
                     const nextRepo = readyDirectory.items.find(i => i.id === nextId) ?? null;
-                    setBranchesLoading(Boolean(nextRepo && canReadCatalog));
+                    if (nextRepo && canReadCatalog && nextRepo.id !== draft.repoId) {
+                      setBranchesLoading(true);
+                    }
                     setActionFeedback(null);
                     setDraft(prev => prev
                       ? rebaseTempGitConfigPrimary(prev, nextRepo?.defaultBranch || prev.primaryBranch, {

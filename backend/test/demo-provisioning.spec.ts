@@ -27,6 +27,7 @@ import { UsersRepository } from '../src/modules/users/users.repository.js';
 import { UsersService } from '../src/modules/users/users.service.js';
 import {
   DEMO_ACCOUNTS_CATALOG,
+  assertSafeDisposableDemoResetDatabase,
   assertSafeLocalDemoDatabase,
   provisionDemoAccounts,
 } from '../src/scripts/provision-demo.js';
@@ -86,12 +87,12 @@ describe('MVP-H01 / DEMO-01: Aprovisionamiento seguro e idempotente de cuentas d
     ).toThrow(/DATABASE_URL no está definida/);
 
     const blockedUrls = [
-      'postgresql://postgres:pwd@db.xmyfqxlvveiawnxgydtz.supabase.co:5432/postgres',
-      'postgresql://postgres:pwd@aws-1-us-west-2.pooler.supabase.com:6543/postgres',
-      'postgresql://postgres:pwd@my-db.rds.amazonaws.com:5432/traceflow',
-      'postgresql://postgres:pwd@192.168.1.25:5432/traceflow_mvp_dev',
-      'postgresql://postgres:pwd@127.0.0.1:5432/postgres',
-      'postgresql://postgres:pwd@localhost:5432/production',
+      'postgresql://postgres:test_password@db.xmyfqxlvveiawnxgydtz.supabase.co:5432/postgres',
+      'postgresql://postgres:test_password@aws-1-us-west-2.pooler.supabase.com:6543/postgres',
+      'postgresql://postgres:test_password@my-db.rds.amazonaws.com:5432/traceflow',
+      'postgresql://postgres:test_password@192.168.1.25:5432/traceflow_mvp_dev',
+      'postgresql://postgres:test_password@127.0.0.1:5432/postgres',
+      'postgresql://postgres:test_password@localhost:5432/production',
     ];
 
     for (const url of blockedUrls) {
@@ -99,10 +100,10 @@ describe('MVP-H01 / DEMO-01: Aprovisionamiento seguro e idempotente de cuentas d
     }
 
     expect(() =>
-      assertSafeLocalDemoDatabase('postgresql://postgres:pwd@127.0.0.1:5432/traceflow_mvp_dev', 'development')
+      assertSafeLocalDemoDatabase('postgresql://postgres:test_password@127.0.0.1:5432/traceflow_mvp_dev', 'development')
     ).not.toThrow();
     expect(() =>
-      assertSafeLocalDemoDatabase('postgresql://postgres:pwd@localhost:5432/traceflow_local', 'test')
+      assertSafeLocalDemoDatabase('postgresql://postgres:test_password@localhost:5432/traceflow_local', 'test')
     ).not.toThrow();
   });
 
@@ -267,5 +268,58 @@ describe('MVP-H01 / DEMO-01: Aprovisionamiento seguro e idempotente de cuentas d
       expect(projectsCheck.status).toBe(200);
       expect(projectsCheck.body.data).toEqual([]);
     }
+  });
+
+  it('restringe --reset-passwords a bases locales de prueba, revoca sesiones y conserva roles y USR-001..004', async () => {
+    expect(() =>
+      assertSafeDisposableDemoResetDatabase('postgresql://traceflow_app:test_password@127.0.0.1:5433/traceflow_mvp_dev', 'development')
+    ).toThrow(/DEMO-RESET BLOQUEADO/);
+    expect(() =>
+      assertSafeDisposableDemoResetDatabase('postgresql://traceflow_app:test_password@127.0.0.1:5433/traceflow_cert', 'production')
+    ).toThrow(/NODE_ENV=production/);
+    expect(() =>
+      assertSafeDisposableDemoResetDatabase('postgresql://traceflow_app:test_password@127.0.0.1:5433/traceflow_cert', 'development')
+    ).not.toThrow();
+
+    await provisionDemoAccounts(
+      { db, authRepo, usersRepo, orgRepo, authService, usersService, auditService },
+      TEST_LOCAL_SECRET
+    );
+
+    const priorLogin = await request(httpServer)
+      .post('/api/v1/auth/login')
+      .send({ email: 'jefeproyecto@exodo.pe', password: TEST_LOCAL_SECRET, requestedRoleId: 'PU-09' });
+    expect(priorLogin.status).toBe(200);
+    const oldToken = priorLogin.body.sessionToken;
+
+    const legacyBefore = await authRepo.findByEmail('jmedina@exodo.pe');
+    const resetSecret = 'ResetLocalDemo#2026!';
+    const resetRun = await provisionDemoAccounts(
+      { db, authRepo, usersRepo, orgRepo, authService, usersService, auditService },
+      resetSecret,
+      { resetPasswords: true }
+    );
+    expect(resetRun.length).toBe(9);
+    expect(resetRun.every((r) => r.status === 'PASSWORD_RESET')).toBe(true);
+
+    // Sesión anterior revocada
+    const oldSessionCheck = await request(httpServer)
+      .get('/api/v1/projects')
+      .set('x-session-token', oldToken);
+    expect(oldSessionCheck.status).toBe(401);
+
+    // Cuenta histórica intacta y 9 cuentas autenticando con la nueva contraseña y hashes Argon2id distintos
+    expect((await authRepo.findByEmail('jmedina@exodo.pe'))!.password_hash).toBe(legacyBefore!.password_hash);
+    const resetHashes = new Set<string>();
+    for (const spec of DEMO_ACCOUNTS_CATALOG) {
+      const account = await authRepo.findByEmail(spec.email);
+      resetHashes.add(account!.password_hash);
+      const res = await request(httpServer)
+        .post('/api/v1/auth/login')
+        .send({ email: spec.email, password: resetSecret, requestedRoleId: spec.roleCode });
+      expect(res.status).toBe(200);
+    }
+    expect(resetHashes.size).toBe(9);
+    expect(JSON.stringify(auditService.getAuditChain())).not.toContain(resetSecret);
   });
 });

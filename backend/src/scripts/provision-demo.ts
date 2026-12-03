@@ -23,6 +23,7 @@ import { OrganizationsRepository } from '../modules/organizations/organizations.
 import { UsersRepository } from '../modules/users/users.repository.js';
 import { UsersService } from '../modules/users/users.service.js';
 import {
+  isDisposableDatabaseName,
   isLocalDatabaseHost,
   isRemoteDatabaseHost,
   sanitizeDatabaseUrl,
@@ -151,6 +152,20 @@ export function assertSafeLocalDemoDatabase(
   }
 }
 
+export function assertSafeDisposableDemoResetDatabase(
+  databaseUrl?: string,
+  nodeEnv = process.env.NODE_ENV
+): void {
+  assertSafeLocalDemoDatabase(databaseUrl, nodeEnv);
+  const parsed = new URL(databaseUrl!);
+  const dbName = parsed.pathname.replace(/^\/+/, '').trim().toLowerCase();
+  if (!isDisposableDatabaseName(dbName)) {
+    throw new Error(
+      `[DEMO-RESET BLOQUEADO] El restablecimiento de contraseñas DEMO está restringido exclusivamente a bases locales de prueba (${dbName} no autorizada).`
+    );
+  }
+}
+
 export async function promptHiddenPassword(
   promptText = 'Ingrese contraseña común de demostración local (mín. 8 caracteres): '
 ): Promise<string> {
@@ -221,8 +236,13 @@ export interface DemoProvisionAccountResult {
   roleCode: CanonicalRoleId;
   email: string;
   code: string;
-  status: 'CREATED' | 'SKIPPED_EXISTING';
+  status: 'CREATED' | 'SKIPPED_EXISTING' | 'PASSWORD_RESET';
   canCreateProjects: boolean;
+  revokedSessions?: number;
+}
+
+export interface DemoProvisionOptions {
+  resetPasswords?: boolean;
 }
 
 export interface DemoProvisionDependencies {
@@ -235,12 +255,57 @@ export interface DemoProvisionDependencies {
   auditService: AuditService;
 }
 
+async function resetExistingDemoAccountPassword(params: {
+  deps: DemoProvisionDependencies;
+  account: NonNullable<Awaited<ReturnType<AuthRepository['findByEmail']>>>;
+  roleCode: CanonicalRoleId;
+  actorUserId: string;
+  commonPassword: string;
+}): Promise<DemoProvisionAccountResult> {
+  const { deps, account, roleCode, actorUserId, commonPassword } = params;
+  const nextHash = await deps.authService.hashPassword(commonPassword);
+  const revokedSessions = await deps.db.transaction(async (client) => {
+    await deps.usersRepo.updatePasswordHash(account.id, nextHash, client);
+    const revoked = await deps.authRepo.revokeAllUserSessions(account.id, client);
+    await deps.auditService.logEvent(
+      {
+        eventCode: 'DEMO_PASSWORDS_RESET',
+        actorUserId,
+        actorRole: 'PU-08',
+        operation: 'DEMO_RESET_PASSWORDS',
+        entityName: 'app_user',
+        entityId: account.id,
+        resultStatus: 'SUCCESS',
+        payloadDiff: { email: account.email, roleCode, revokedSessions: revoked },
+        ipAddress: '127.0.0.1',
+        userAgent: 'TraceFlow-Demo-Provisioner',
+      },
+      client
+    );
+    return revoked;
+  });
+  return {
+    roleCode,
+    email: account.email,
+    code: account.code,
+    status: 'PASSWORD_RESET',
+    canCreateProjects: Boolean(account.can_create_projects),
+    revokedSessions,
+  };
+}
+
 export async function provisionDemoAccounts(
   deps: DemoProvisionDependencies,
-  commonPassword: string
+  commonPassword: string,
+  options: DemoProvisionOptions = {}
 ): Promise<DemoProvisionAccountResult[]> {
   if (!commonPassword || commonPassword.length < 8) {
     throw new Error('La contraseña común de demostración debe tener al menos 8 caracteres.');
+  }
+
+  const resetPasswords = Boolean(options.resetPasswords);
+  if (resetPasswords && deps.db.getDatabaseMode() === 'postgres') {
+    assertSafeDisposableDemoResetDatabase(process.env.DATABASE_URL, process.env.NODE_ENV);
   }
 
   const orgExodo = await deps.orgRepo.findByIdOrSlugOrCode('ORG-EXODO');
@@ -254,7 +319,7 @@ export async function provisionDemoAccounts(
   const adminSpec = DEMO_ACCOUNTS_CATALOG.find((a) => a.roleCode === 'PU-08')!;
   const normalizedAdminEmail = adminSpec.email.trim().toLowerCase();
 
-  // 1. Resolver o crear cuenta PU-08 (admin@exodo.pe) sin sobrescribir si ya existe
+  // 1. Resolver o crear cuenta PU-08 (admin@exodo.pe) sin sobrescribir salvo --reset-passwords en entorno de prueba
   let existingAdmin = await deps.authRepo.findByEmail(normalizedAdminEmail);
   if (!existingAdmin) {
     existingAdmin = await deps.usersRepo.findByUsername(adminSpec.username);
@@ -266,13 +331,25 @@ export async function provisionDemoAccounts(
         `La cuenta existente '${existingAdmin.email}' no tiene asignado el perfil PU-08 requerido para ejecutar el aprovisionamiento administrativo.`
       );
     }
-    results.push({
-      roleCode: 'PU-08',
-      email: existingAdmin.email,
-      code: existingAdmin.code,
-      status: 'SKIPPED_EXISTING',
-      canCreateProjects: Boolean(existingAdmin.can_create_projects),
-    });
+    if (resetPasswords) {
+      results.push(
+        await resetExistingDemoAccountPassword({
+          deps,
+          account: existingAdmin,
+          roleCode: 'PU-08',
+          actorUserId: existingAdmin.id,
+          commonPassword,
+        })
+      );
+    } else {
+      results.push({
+        roleCode: 'PU-08',
+        email: existingAdmin.email,
+        code: existingAdmin.code,
+        status: 'SKIPPED_EXISTING',
+        canCreateProjects: Boolean(existingAdmin.can_create_projects),
+      });
+    }
   } else {
     const adminHash = await deps.authService.hashPassword(commonPassword);
     const createdAdmin = await deps.db.transaction(async (client) => {
@@ -368,13 +445,25 @@ export async function provisionDemoAccounts(
     const existing = existingByEmail || existingByUsername;
 
     if (existing) {
-      results.push({
-        roleCode: spec.roleCode,
-        email: existing.email,
-        code: existing.code,
-        status: 'SKIPPED_EXISTING',
-        canCreateProjects: Boolean(existing.can_create_projects),
-      });
+      if (resetPasswords) {
+        results.push(
+          await resetExistingDemoAccountPassword({
+            deps,
+            account: existing,
+            roleCode: spec.roleCode,
+            actorUserId: adminCaller.id,
+            commonPassword,
+          })
+        );
+      } else {
+        results.push({
+          roleCode: spec.roleCode,
+          email: existing.email,
+          code: existing.code,
+          status: 'SKIPPED_EXISTING',
+          canCreateProjects: Boolean(existing.can_create_projects),
+        });
+      }
       continue;
     }
 
@@ -411,7 +500,18 @@ export async function provisionDemoAccounts(
 }
 
 async function main() {
-  assertSafeLocalDemoDatabase(process.env.DATABASE_URL, process.env.NODE_ENV);
+  const args = process.argv.slice(2);
+  const resetPasswords = args.includes('--reset-passwords');
+  const unknownArgs = args.filter((arg) => arg !== '--reset-passwords');
+  if (unknownArgs.length > 0) {
+    throw new Error(`Argumentos no soportados: ${unknownArgs.join(', ')}. Uso: provision-demo [--reset-passwords]`);
+  }
+
+  if (resetPasswords) {
+    assertSafeDisposableDemoResetDatabase(process.env.DATABASE_URL, process.env.NODE_ENV);
+  } else {
+    assertSafeLocalDemoDatabase(process.env.DATABASE_URL, process.env.NODE_ENV);
+  }
   const commonPassword = await promptHiddenPassword();
 
   const db = new DatabaseService('postgres');
@@ -434,7 +534,8 @@ async function main() {
 
     const results = await provisionDemoAccounts(
       { db, authRepo, usersRepo, orgRepo, authService, usersService, auditService },
-      commonPassword
+      commonPassword,
+      { resetPasswords }
     );
 
     console.log('\nResultado de aprovisionamiento DEMO-01 (entorno local ÉXODO S.A.C.):');

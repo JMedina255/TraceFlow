@@ -74,4 +74,4 @@ Esto crea sin `DROP DATABASE`:
    cd backend
    npm run provision:demo
    ```
-   *(Solicitará la contraseña común de demostración por entrada local oculta).*
+   *(Solicitará la contraseña común de demostración por entrada local oculta. Consultar [DEMO_PROVISIONING_GUIDE.md](DEMO_PROVISIONING_GUIDE.md) y el archivo local privado `DEMO_ACCOUNTS.local.md` o `TRACEFLOW_DEMO_CREDENTIALS_FILE` excluido de Git).*

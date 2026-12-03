@@ -1165,6 +1165,12 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - **Corrección:** Creado [is-postgres-uuid.validator.ts](../../../backend/src/common/validators/is-postgres-uuid.validator.ts) (`@IsPostgresUuid()`, formato estricto 8-4-4-4-12 aceptado por PostgreSQL) y aplicado a `TeamAssignmentItemDto.userId` manteniendo rechazo a `USR-XXX`, cadenas inválidas, RBAC y SoD.
 - **Verificación:** `Validar -Perfil B43` (`5/5` `teamRoleConfig.spec.mjs`, `8/8` `navigation.spec.mjs`, `backend` lint), `team-draft-validation.spec.ts` (`2/2`), builds y flujo completo en `traceflow_cert` con `USR-001..USR-004` + `USR-014` (con y sin metodología) aprobados preservando datos existentes y `traceflow_mvp_dev`.
 
+## 53. QA-MVP-DEMO-02 — Simplificación de credenciales DEMO locales (2026-12-02)
+
+- **Alcance:** Reutilizado [provision-demo.ts](../../../backend/src/scripts/provision-demo.ts) (`updatePasswordHash` en [users.repository.ts](../../../backend/src/modules/users/users.repository.ts) + `revokeAllUserSessions`) incorporando `--reset-passwords` y `assertSafeDisposableDemoResetDatabase` (restringido exclusivamente a `ALLOWED_DISPOSABLE_DATABASES` locales, bloqueando `traceflow_mvp_dev` y remotos).
+- **Custodia privada y guías:** Actualizados `credenciales.env` externo (`TRACEFLOW_DEMO_CREDENTIALS_FILE`, conservando respaldo privado de `SESSION-03`) y `DEMO_ACCOUNTS.local.md` (verificados con `git check-ignore` / `.gitignore`). Actualizadas [DEMO_PROVISIONING_GUIDE.md](DEMO_PROVISIONING_GUIDE.md) y [ENV03_POSTGRES_LOCAL_GUIDE.md](ENV03_POSTGRES_LOCAL_GUIDE.md) sin contraseñas en código ni archivos versionados.
+- **Verificación:** `demo-provisioning.spec.ts` (`4/4`), `--reset-passwords` en `traceflow_cert` (`9/9` `[PASSWORD_RESET]`, `9` hashes Argon2id distintos, sesiones previas revocadas, `9/9` logins/logouts HTTP `200`, `USR-001..004`/`USR-014`/`PRJ123`/roles/membresías/`traceflow_mvp_dev` preservados).
+
 
 
 

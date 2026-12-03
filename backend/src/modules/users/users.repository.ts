@@ -497,6 +497,29 @@ export class UsersRepository {
     }
   }
 
+  async updatePasswordHash(
+    userId: string,
+    passwordHash: string,
+    client?: pg.PoolClient | null
+  ): Promise<void> {
+    if (this.db.getDatabaseMode() === 'postgres') {
+      await this.getRunner(client).query(
+        `UPDATE traceflow.app_user
+         SET password_hash = $2,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [userId, passwordHash]
+      );
+      return;
+    }
+
+    const mock = this.authRepo.getMockUsersRef().find((u) => u.id === userId);
+    if (mock) {
+      mock.password_hash = passwordHash;
+      mock.updated_at = new Date().toISOString();
+    }
+  }
+
   // ==========================================================================
   // INVITACIONES PERSISTENTES (traceflow.user_invitation)
   // ==========================================================================

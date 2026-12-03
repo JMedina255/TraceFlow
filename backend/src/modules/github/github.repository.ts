@@ -181,6 +181,27 @@ export class GitHubRepository {
     );
   }
 
+  async findInstallationsByOrg(
+    organizationId: string,
+    client?: pg.PoolClient | null
+  ): Promise<OrganizationGitHubInstallationEntity[]> {
+    if (this.db.getDatabaseMode() === 'postgres') {
+      const sql = `
+        SELECT * FROM traceflow.organization_github_installation
+        WHERE organization_id = $1
+        ORDER BY (status = 'ACTIVE') DESC, updated_at DESC, installed_at DESC;
+      `;
+      const res = client
+        ? await client.query(sql, [organizationId])
+        : await this.db.query<OrganizationGitHubInstallationEntity>(sql, [organizationId]);
+      return res.rows.map((r) => this.mapInstallationRow(r));
+    }
+
+    return this.mockInstallations
+      .filter((inst) => inst.organization_id === organizationId)
+      .sort((a, b) => (a.status === 'ACTIVE' ? -1 : 1) - (b.status === 'ACTIVE' ? -1 : 1));
+  }
+
   async saveOrganizationInstallation(
     data: {
       organizationId: string;
@@ -686,6 +707,130 @@ export class GitHubRepository {
     }
 
     return this.mockEvents.find((e) => e.id === id) || null;
+  }
+
+  async findEventsByProject(
+    params: {
+      projectId: string;
+      status?: GitHubEventProcessingStatus;
+      eventType?: string;
+      page: number;
+      pageSize: number;
+    },
+    client?: pg.PoolClient | null,
+  ): Promise<{
+    items: GitHubEventEntity[];
+    total: number;
+    counts: {
+      total: number;
+      pending: number;
+      processing: number;
+      processed: number;
+      failed: number;
+    };
+  }> {
+    const safePage = Math.max(1, Math.floor(params.page || 1));
+    const safePageSize = Math.min(50, Math.max(1, Math.floor(params.pageSize || 20)));
+    const cleanEventType = params.eventType?.trim() || undefined;
+
+    if (this.db.getDatabaseMode() === 'postgres') {
+      const tableCheckSql = `SELECT to_regclass('traceflow.github_event') IS NOT NULL AS available;`;
+      const tableRes = client
+        ? await client.query(tableCheckSql)
+        : await this.db.query<{ available: boolean }>(tableCheckSql);
+
+      if (!tableRes.rows[0]?.available) {
+        return {
+          items: [],
+          total: 0,
+          counts: { total: 0, pending: 0, processing: 0, processed: 0, failed: 0 },
+        };
+      }
+
+      const countsSql = `
+        SELECT processing_status, COUNT(*)::int AS cnt
+        FROM traceflow.github_event
+        WHERE project_id = $1
+        GROUP BY processing_status;
+      `;
+      const countsRes = client
+        ? await client.query(countsSql, [params.projectId])
+        : await this.db.query<{ processing_status: GitHubEventProcessingStatus; cnt: number }>(
+            countsSql,
+            [params.projectId],
+          );
+
+      const counts = { total: 0, pending: 0, processing: 0, processed: 0, failed: 0 };
+      for (const row of countsRes.rows) {
+        const cnt = Number(row.cnt || 0);
+        counts.total += cnt;
+        if (row.processing_status === 'PENDING') counts.pending += cnt;
+        else if (row.processing_status === 'PROCESSING') counts.processing += cnt;
+        else if (row.processing_status === 'PROCESSED') counts.processed += cnt;
+        else if (row.processing_status === 'FAILED') counts.failed += cnt;
+      }
+
+      const filters: string[] = ['project_id = $1'];
+      const queryParams: any[] = [params.projectId];
+      if (params.status) {
+        queryParams.push(params.status);
+        filters.push(`processing_status = $${queryParams.length}`);
+      }
+      if (cleanEventType) {
+        queryParams.push(cleanEventType.toLowerCase());
+        filters.push(`LOWER(event_type) = $${queryParams.length}`);
+      }
+      const whereClause = filters.join(' AND ');
+
+      const countSql = `SELECT COUNT(*)::int AS total FROM traceflow.github_event WHERE ${whereClause};`;
+      const countRes = client
+        ? await client.query(countSql, queryParams)
+        : await this.db.query<{ total: number }>(countSql, queryParams);
+      const total = Number(countRes.rows[0]?.total || 0);
+
+      const offset = (safePage - 1) * safePageSize;
+      const listParams = [...queryParams, safePageSize, offset];
+      const listSql = `
+        SELECT * FROM traceflow.github_event
+        WHERE ${whereClause}
+        ORDER BY created_at DESC, id DESC
+        LIMIT $${listParams.length - 1} OFFSET $${listParams.length};
+      `;
+      const listRes = client
+        ? await client.query(listSql, listParams)
+        : await this.db.query<GitHubEventEntity>(listSql, listParams);
+
+      return {
+        items: listRes.rows.map((r) => this.mapEventRow(r)),
+        total,
+        counts,
+      };
+    }
+
+    const allProjectEvents = this.mockEvents
+      .filter((e) => e.project_id === params.projectId)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+    const counts = {
+      total: allProjectEvents.length,
+      pending: allProjectEvents.filter((e) => e.processing_status === 'PENDING').length,
+      processing: allProjectEvents.filter((e) => e.processing_status === 'PROCESSING').length,
+      processed: allProjectEvents.filter((e) => e.processing_status === 'PROCESSED').length,
+      failed: allProjectEvents.filter((e) => e.processing_status === 'FAILED').length,
+    };
+
+    const filtered = allProjectEvents.filter((e) => {
+      if (params.status && e.processing_status !== params.status) return false;
+      if (cleanEventType && e.event_type.toLowerCase() !== cleanEventType.toLowerCase()) return false;
+      return true;
+    });
+
+    const offset = (safePage - 1) * safePageSize;
+    return {
+      items: filtered.slice(offset, offset + safePageSize),
+      total: filtered.length,
+      counts,
+    };
   }
 
   /**

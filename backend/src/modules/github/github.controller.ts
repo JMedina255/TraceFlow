@@ -19,6 +19,7 @@ import type { AuthenticatedUser } from '../../common/types/index.js';
 import { LinkRepoDto } from './dtos/link-repo.dto.js';
 import { CreateRepoDraftDto } from './dtos/create-repo-draft.dto.js';
 import { ConfirmGitConfigDto, SaveGitConfigDraftDto } from './dtos/git-config.dto.js';
+import { RegisterGitHubInstallationDto } from './dtos/register-installation.dto.js';
 
 @Controller('projects/:id/github')
 @UseGuards(AuthGuard)
@@ -245,6 +246,65 @@ export class GitHubController {
     };
   }
 
+  @Get('installations')
+  async getProjectInstallations(
+    @Param('id') projectId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const data = await this.githubService.getProjectInstallations(projectId, user);
+    return {
+      message: 'Instalaciones GitHub organizacionales consultadas exitosamente',
+      data,
+    };
+  }
+
+  @Post('installations')
+  @HttpCode(HttpStatus.OK)
+  async registerProjectInstallation(
+    @Param('id') projectId: string,
+    @Body() dto: RegisterGitHubInstallationDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const data = await this.githubService.registerProjectOrganizationInstallation(
+      projectId,
+      dto,
+      user,
+    );
+    return {
+      message: data.wasIdempotent
+        ? 'Instalación GitHub ya registrada y sin cambios (idempotente)'
+        : data.simulatedMode
+          ? 'Instalación registrada en modo simulado (no acredita instalación real con GitHub)'
+          : 'Instalación GitHub validada y registrada exitosamente en la organización',
+      data,
+    };
+  }
+
+  @Get('events')
+  async getProjectEvents(
+    @Param('id') projectId: string,
+    @Query('status') status: string | undefined,
+    @Query('eventType') eventType: string | undefined,
+    @Query('page') page: string | undefined,
+    @Query('pageSize') pageSize: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const data = await this.githubService.getProjectEvents(
+      projectId,
+      {
+        status,
+        eventType,
+        page: page ? parseInt(page, 10) : undefined,
+        pageSize: pageSize ? parseInt(pageSize, 10) : undefined,
+      },
+      user,
+    );
+    return {
+      message: 'Eventos GitHub del proyecto y diagnóstico de webhooks (solo lectura)',
+      data,
+    };
+  }
+
   @Post('create-draft')
   async validateCreateDraft(
     @Param('id') projectId: string,
@@ -254,6 +314,48 @@ export class GitHubController {
     const data = await this.githubService.validateRepoDraftContract(projectId, dto, user);
     return {
       message: 'Contrato de creación de repositorio validado exitosamente',
+      data,
+    };
+  }
+}
+
+@Controller('organizations/:orgId/github-installations')
+@UseGuards(AuthGuard)
+export class OrganizationGitHubController {
+  constructor(
+    @Inject(GitHubService) private readonly githubService: GitHubService,
+  ) {}
+
+  @Get()
+  async getOrganizationInstallations(
+    @Param('orgId') orgId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const data = await this.githubService.getOrganizationInstallations(orgId, user);
+    return {
+      message: 'Instalaciones GitHub organizacionales consultadas exitosamente',
+      data,
+    };
+  }
+
+  @Post()
+  @HttpCode(HttpStatus.OK)
+  async registerOrganizationInstallation(
+    @Param('orgId') orgId: string,
+    @Body() dto: RegisterGitHubInstallationDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const data = await this.githubService.registerOrganizationInstallationDetailed(
+      orgId,
+      dto,
+      user,
+    );
+    return {
+      message: data.wasIdempotent
+        ? 'Instalación GitHub ya registrada y sin cambios (idempotente)'
+        : data.simulatedMode
+          ? 'Instalación registrada en modo simulado (no acredita instalación real con GitHub)'
+          : 'Instalación GitHub validada y registrada exitosamente en la organización',
       data,
     };
   }

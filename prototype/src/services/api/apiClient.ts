@@ -23,6 +23,9 @@ import type {
   GitHubDiagnosticsData,
   GitHubDirectoryData,
   GitHubLastCommitData,
+  ProjectGitHubEventsData,
+  ProjectGitHubInstallationsData,
+  RegisterGitHubInstallationData,
 } from '../../types/github';
 import type { GeneratedProjectPlan, MethodologyCatalogRecord, MethodologyPreviewInput, ProjectMethodologySnapshot } from '../../types/methodology';
 
@@ -473,6 +476,43 @@ export const projectsApi = {
       body: JSON.stringify({}),
       signal,
     }),
+
+  getGitHubInstallations: (id: string, signal?: AbortSignal) =>
+    request<{
+      message: string;
+      data: ProjectGitHubInstallationsData;
+    }>(`/projects/${encodeURIComponent(id)}/github/installations`, { signal }),
+
+  registerGitHubInstallation: (
+    id: string,
+    body: { installationId: number; expectedAccountLogin?: string },
+    signal?: AbortSignal,
+  ) =>
+    request<{
+      message: string;
+      data: RegisterGitHubInstallationData;
+    }>(`/projects/${encodeURIComponent(id)}/github/installations`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+      signal,
+    }),
+
+  getGitHubEvents: (
+    id: string,
+    params: { status?: string; eventType?: string; page?: number; pageSize?: number } = {},
+    signal?: AbortSignal,
+  ) => {
+    const query = new URLSearchParams();
+    if (params.status) query.set('status', params.status);
+    if (params.eventType) query.set('eventType', params.eventType);
+    if (params.page) query.set('page', String(params.page));
+    if (params.pageSize) query.set('pageSize', String(params.pageSize));
+    const qs = query.toString();
+    return request<{
+      message: string;
+      data: ProjectGitHubEventsData;
+    }>(`/projects/${encodeURIComponent(id)}/github/events${qs ? `?${qs}` : ''}`, { signal });
+  },
 };
 
 export const methodologiesApi = {

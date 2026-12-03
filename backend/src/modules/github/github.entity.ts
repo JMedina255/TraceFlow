@@ -87,6 +87,8 @@ export interface GitHubInstallationDetails {
   html_url?: string;
   app_id?: number;
   target_type?: string;
+  suspended_at?: string | null;
+  events?: string[];
 }
 
 // ============================================================================

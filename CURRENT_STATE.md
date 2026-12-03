@@ -376,3 +376,20 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 
 **APTO PARA `H02-C.3` (cuando se autorice).** Sin push, merge ni inicio de `H02-C.3`.
 
+## H02-C.3.2 — Instalaciones organizacionales y observabilidad GitHub (2026-12-03)
+
+- **Backend ([github-api.client.ts](backend/src/modules/github/github-api.client.ts), [github.entity.ts](backend/src/modules/github/github.entity.ts), [register-installation.dto.ts](backend/src/modules/github/dtos/register-installation.dto.ts), [github-diagnostics.ts](backend/src/modules/github/github-diagnostics.ts), [github.repository.ts](backend/src/modules/github/github.repository.ts), [github.service.ts](backend/src/modules/github/github.service.ts), [github.controller.ts](backend/src/modules/github/github.controller.ts), [github.module.ts](backend/src/modules/github/github.module.ts)):**
+  - Expuestos `GET/POST /projects/:id/github/installations`, `GET/POST /organizations/:orgId/github-installations` y `GET /projects/:id/github/events` (solo lectura).
+  - Endurecido el registro/sincronización idempotente de instalaciones: bloqueo explícito de `PU-08`, aislamiento organizacional `DA-06` (`403` fuera de organización y `409 Conflict` ante intento de asociar un `installationId` ya registrado en otra organización), validación contra GitHub App (`getInstallation`, rechazo `404` si no existe, `400` si `suspended_at` o `expectedAccountLogin` distinto, `403` si falta `contents:read`), auditoría SHA-256 sin duplicar registros idempotentes y banderas explícitas `simulatedMode` / `realInstallationAccredited`.
+  - Añadido `findEventsByProject` en `GitHubRepository` (`postgres` y `mock`) con conteos por estado, paginación, filtro por `status`/`eventType`, resumen de payload redactado mediante `sanitizeGitHubDiagnosticText` y diagnóstico de webhooks en solo lectura (`endpointPath`, `webhookSecretConfigured`, `webhookReadinessState`, sin activación de webhooks).
+- **Frontend ([types/github.ts](prototype/src/types/github.ts), [apiClient.ts](prototype/src/services/api/apiClient.ts), [githubDiagnostics.ts](prototype/src/features/projects/githubDiagnostics.ts), [ProjectGitHubEvents.tsx](prototype/src/features/projects/ProjectGitHubEvents.tsx), [ProjectGitHubDiagnostics.tsx](prototype/src/features/projects/ProjectGitHubDiagnostics.tsx)):**
+  - Integrados listado/registro validado de instalaciones organizacionales (distinción visual `Simulado (mock — no acredita real)` vs `Acreditada en vivo`, formulario visible solo a `OWNER`/`ADMIN`) y pestaña `Eventos y Webhooks` (`?paso=github&vista=eventos`) con diagnóstico solo lectura y filtro por estado.
+- **Verificación focalizada y QA E2E (`127.0.0.1:5433/traceflow_cert`, fixtures sintéticos y `GITHUB_CLIENT_MODE=mock`):**
+  - Backend: `tsc --noEmit`, `npm run build` y `81/81` pruebas Vitest en `4` suites (`github-installations-observability.spec.ts` `4/4`, `github-integration.spec.ts` `42/42`, `github-webhooks.spec.ts` `32/32`, `github-diagnostics.spec.ts` `3/3`).
+  - Frontend: `githubDiagnostics.spec.mjs` `4/4`, `oxlint` `0` errores, `tsc -b` y `vite build` aprobados.
+  - E2E Chromium (`PRJ-C32-693123`): validados puertas HTTP RBAC/DA-06 (`PU-08` `403`, externo `403`, miembro `403`, cross-org `409`, login esperado `400`, suspendida `400`), registro UI + repetición idempotente sin duplicar `audit_log` y manteniendo `github_completed=false`, observabilidad de eventos con redacción `[TOKEN_REDACTADO]` y aislamiento interproyecto, y vista de solo lectura para miembro no administrador; `5` [capturas sintéticas](docs/evidence/mvp-h02/h02-c3.2) con `0` errores de consola/página.
+  - Preservación: `traceflow_mvp_dev` (`6` proyectos, `1` instalación, `0` eventos, `215` `audit_log`) y `traceflow_demo` (`4` proyectos, `1` instalación, `0` eventos, `35` `audit_log`) intactas; instalación real `187993171` no registrada (`real_inst=0`).
+
+**APTO PARA REVISIÓN Y SIGUIENTE INCREMENTO (`H02-C.3.3` cuando se autorice).** Commit local sin push ni merge.
+
+

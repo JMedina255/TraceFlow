@@ -241,6 +241,10 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
       repository_selection: data.repository_selection || 'selected',
       permissions: data.permissions || {},
       html_url: data.html_url || '',
+      app_id: typeof data.app_id === 'number' ? data.app_id : undefined,
+      target_type: data.target_type || undefined,
+      suspended_at: data.suspended_at ?? null,
+      events: Array.isArray(data.events) ? data.events.map(String) : undefined,
     };
   }
 
@@ -632,7 +636,10 @@ export class MockGitHubApiClient implements IGitHubApiClient {
       error.status = 404;
       throw error;
     }
-    return { ...found };
+    return {
+      ...found,
+      suspended_at: found.suspended_at ?? null,
+    };
   }
 
   async getBranch(

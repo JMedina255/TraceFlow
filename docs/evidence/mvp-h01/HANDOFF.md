@@ -1219,6 +1219,14 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - **Evidencias:** `5` [capturas sintéticas](../mvp-h02/h02-c2.4), `prototype` build/lint/test y `ops:seguridad` (`0` hallazgos) tras el último cambio, preservando `traceflow_mvp_dev`, `traceflow_demo` y GitHub real.
 - **APTO PARA `H02-C.3`** (cuando se autorice), sin push ni merge.
 
+## 60. H02-C.3.2 — Instalaciones organizacionales y observabilidad GitHub (2026-12-03)
+
+- **Backend ([register-installation.dto.ts](../../../backend/src/modules/github/dtos/register-installation.dto.ts), [github.repository.ts](../../../backend/src/modules/github/github.repository.ts), [github.service.ts](../../../backend/src/modules/github/github.service.ts), [github.controller.ts](../../../backend/src/modules/github/github.controller.ts), [github.module.ts](../../../backend/src/modules/github/github.module.ts)):** rutas `GET/POST /projects/:id/github/installations`, `GET/POST /organizations/:orgId/github-installations` y `GET /projects/:id/github/events` (solo lectura) con exclusión `PU-08`, aislamiento `DA-06` (`409` cross-org), validación de titularidad/estado no suspendido/permiso mínimo frente a `IGitHubApiClient.getInstallation`, registro idempotente auditado sin duplicación, redacción de tokens y banderas explícitas `simulatedMode`/`realInstallationAccredited`.
+- **Frontend ([ProjectGitHubDiagnostics.tsx](../../../prototype/src/features/projects/ProjectGitHubDiagnostics.tsx), [ProjectGitHubEvents.tsx](../../../prototype/src/features/projects/ProjectGitHubEvents.tsx), [githubDiagnostics.ts](../../../prototype/src/features/projects/githubDiagnostics.ts), [apiClient.ts](../../../prototype/src/services/api/apiClient.ts)):** gestión y alta validada de instalaciones por `OWNER`/`ADMIN`, diagnóstico solo lectura de webhooks (`/api/v1/github/webhook`, `GITHUB_WEBHOOK_SECRET`, estado `BLOCKED_MOCK_MODE`/`READY_LIVE`) e historial filtrado de `github_event`.
+- **Verificación:** `backend` `tsc`/build y `81/81` Vitest GitHub (`github-installations-observability.spec.ts` `4/4` incluido), `prototype` lint/build/`githubDiagnostics.spec.mjs` (`4/4`) y E2E Chromium sobre `traceflow_cert` (`5` [capturas sintéticas](../mvp-h02/h02-c3.2), `0` errores consola/página), conservando intactas `traceflow_mvp_dev`, `traceflow_demo` y sin registrar la instalación real `187993171`.
+- **APTO PARA `H02-C.3.3`** (pendiente de instrucción), sin push ni merge.
+
+
 
 
 

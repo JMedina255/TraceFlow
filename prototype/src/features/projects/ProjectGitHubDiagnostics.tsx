@@ -20,12 +20,17 @@ import { AdminModal } from '../../components/common/AdminModal';
 import { confirmPendingEditExit } from '../../components/layout/PendingEditContext';
 import { projectsApi, TraceFlowApiError } from '../../services/api/apiClient';
 import { GITHUB_STATE_META } from '../../types/github';
-import type { GitHubDiagnosticsData } from '../../types/github';
+import type {
+  GitHubDiagnosticsData,
+  ProjectGitHubInstallationsData,
+} from '../../types/github';
 import { ProjectGitHubConfig } from './ProjectGitHubConfig';
 import { ProjectGitHubDirectory } from './ProjectGitHubDirectory';
+import { ProjectGitHubEvents } from './ProjectGitHubEvents';
 import {
   getGitHubCardHeadline,
   getGitHubCredentialChecklist,
+  getInstallationAccreditationBadge,
   GITHUB_CAPABILITY_LABELS,
   GITHUB_ENV_PLACEHOLDERS,
   GITHUB_MINIMAL_SETUP_GUIDE,
@@ -60,10 +65,26 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
   const [directoryModalOpen, setDirectoryModalOpen] = useState(false);
   const [configModalOpen, setConfigModalOpen] = useState(false);
   const [configDirty, setConfigDirty] = useState(false);
+  const [installationsData, setInstallationsData] = useState<ProjectGitHubInstallationsData | null>(null);
+  const [installationsError, setInstallationsError] = useState<string | null>(null);
+  const [installIdInput, setInstallIdInput] = useState('');
+  const [expectedLoginInput, setExpectedLoginInput] = useState('');
+  const [registeringInstall, setRegisteringInstall] = useState(false);
+  const [registerFeedback, setRegisterFeedback] = useState<{
+    kind: 'success' | 'error';
+    text: string;
+  } | null>(null);
   const vistaParam = searchParams.get('vista');
-  const activeTab = vistaParam === 'directorio' ? 'directorio' : vistaParam === 'config' ? 'config' : 'diagnostico';
+  const activeTab =
+    vistaParam === 'directorio'
+      ? 'directorio'
+      : vistaParam === 'config'
+        ? 'config'
+        : vistaParam === 'eventos'
+          ? 'eventos'
+          : 'diagnostico';
 
-  const switchWizardTab = (next: 'diagnostico' | 'directorio' | 'config') => {
+  const switchWizardTab = (next: 'diagnostico' | 'directorio' | 'config' | 'eventos') => {
     if (next === activeTab) return;
     if (activeTab === 'config' && configDirty && !confirmPendingEditExit('Hay cambios en la configuración Git temporal en memoria. ¿Cambiar de pestaña y descartarlos?')) {
       return;
@@ -84,6 +105,24 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
       const response = await projectsApi.getGitHubDiagnostics(projectId, signal);
       if (signal?.aborted) return;
       setState({ kind: 'ready', data: response.data });
+
+      if (wizard) {
+        try {
+          const instRes = await projectsApi.getGitHubInstallations(projectId, signal);
+          if (!signal?.aborted) {
+            setInstallationsData(instRes.data);
+            setInstallationsError(null);
+          }
+        } catch (instErr: unknown) {
+          if (!signal?.aborted) {
+            setInstallationsError(
+              instErr instanceof Error
+                ? instErr.message
+                : 'No fue posible consultar instalaciones organizacionales.',
+            );
+          }
+        }
+      }
     } catch (err: unknown) {
       if (signal?.aborted) return;
       if (err instanceof TraceFlowApiError && [401, 403].includes(err.statusCode)) {
@@ -102,7 +141,44 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
         setRefreshing(false);
       }
     }
-  }, [projectId]);
+  }, [projectId, wizard]);
+
+  const handleRegisterInstallation = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!projectId) return;
+    const parsedId = Number.parseInt(installIdInput.trim(), 10);
+    if (!Number.isInteger(parsedId) || parsedId <= 0) {
+      setRegisterFeedback({
+        kind: 'error',
+        text: 'Ingresa un ID de instalación numérico entero positivo válido.',
+      });
+      return;
+    }
+
+    setRegisteringInstall(true);
+    setRegisterFeedback(null);
+    try {
+      const res = await projectsApi.registerGitHubInstallation(projectId, {
+        installationId: parsedId,
+        expectedAccountLogin: expectedLoginInput.trim() || undefined,
+      });
+      setRegisterFeedback({
+        kind: 'success',
+        text: res.message,
+      });
+      await loadDiagnostics(undefined, true);
+    } catch (err: unknown) {
+      setRegisterFeedback({
+        kind: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'No fue posible validar o registrar la instalación organizacional.',
+      });
+    } finally {
+      setRegisteringInstall(false);
+    }
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -385,6 +461,19 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
         >
           Configuración Git
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'eventos'}
+          onClick={() => switchWizardTab('eventos')}
+          className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
+            activeTab === 'eventos'
+              ? 'bg-indigo-600 text-white'
+              : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+          }`}
+        >
+          Eventos y Webhooks
+        </button>
       </div>
 
       {activeTab === 'directorio' ? (
@@ -396,6 +485,8 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
           onDirtyChange={setConfigDirty}
           onConfigUpdated={() => void loadDiagnostics(undefined, true)}
         />
+      ) : activeTab === 'eventos' ? (
+        <ProjectGitHubEvents projectId={project?.code ?? projectId} />
       ) : (
         <>
           {state.kind === 'loading' && (
@@ -579,13 +670,76 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
               </section>
             </div>
 
-            <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm space-y-3">
-              <div className="flex items-center justify-between border-b border-gray-100 pb-2">
-                <h2 className="text-sm font-bold text-gray-950">Instalaciones organizacionales y repositorio</h2>
-                <span className="text-xs text-gray-500">Verificado: {formatTimestamp(data.checkedAt)}</span>
+            <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm space-y-4" data-testid="org-installations-section">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2">
+                <div>
+                  <h2 className="text-sm font-bold text-gray-950">Instalaciones organizacionales y repositorio</h2>
+                  {installationsData && (
+                    <p className="text-[11px] text-gray-600">{installationsData.summary}</p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {installationsData && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        installationsData.mode === 'live'
+                          ? 'bg-emerald-50 text-emerald-900 border border-emerald-200'
+                          : 'bg-amber-50 text-amber-900 border border-amber-200'
+                      }`}
+                    >
+                      Modo: {installationsData.mode.toUpperCase()}
+                    </span>
+                  )}
+                  <span className="text-xs text-gray-500">Verificado: {formatTimestamp(data.checkedAt)}</span>
+                </div>
               </div>
 
-              {data.installations.length === 0 ? (
+              {installationsError && (
+                <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                  {installationsError}
+                </p>
+              )}
+
+              {installationsData ? (
+                installationsData.items.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-gray-200 bg-gray-50 p-4 text-xs text-gray-600">
+                    No hay instalaciones de GitHub App registradas para la organización {installationsData.organization.code}.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {installationsData.items.map((inst) => {
+                      const badge = getInstallationAccreditationBadge(inst);
+                      return (
+                        <div key={inst.id} className="rounded-lg border border-gray-200 bg-gray-50/70 p-3 text-xs space-y-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-gray-950">
+                              {inst.accountLogin} ({inst.accountType}) · ID #{inst.installationId}
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.toneClass}`}>
+                                {badge.label}
+                              </span>
+                              <span className="rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[11px] text-gray-700">
+                                {inst.status} ({inst.repositorySelection})
+                              </span>
+                            </div>
+                          </div>
+                          {inst.missingReadPermissions.length > 0 && (
+                            <p className="text-[11px] text-orange-900">
+                              Faltan permisos mínimos de lectura: {inst.missingReadPermissions.join(', ')}
+                            </p>
+                          )}
+                          {inst.error && (
+                            <p className="flex items-center gap-1.5 text-rose-700">
+                              <AlertTriangle className="size-3.5 shrink-0" /> {inst.error}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )
+              ) : data.installations.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-gray-200 bg-gray-50 p-4 text-xs text-gray-600">
                   No hay instalaciones de GitHub App registradas para la organización de este proyecto.
                 </p>
@@ -619,6 +773,89 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
                     </div>
                   ))}
                 </div>
+              )}
+
+              {installationsData && (
+                installationsData.canRegister ? (
+                  <form
+                    onSubmit={(e) => { void handleRegisterInstallation(e); }}
+                    className="rounded-lg border border-indigo-100 bg-indigo-50/40 p-3.5 space-y-3"
+                    data-testid="register-installation-form"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-gray-950">
+                          Registrar o sincronizar instalación organizacional ({installationsData.organization.code})
+                        </p>
+                        <p className="text-[11px] text-gray-600">
+                          Valida titularidad, estado no suspendido y permisos contra GitHub App antes de asociar por DA-06.
+                        </p>
+                      </div>
+                      {!installationsData.realInstallationAccreditationPossible && (
+                        <span className="rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-950">
+                          Modo MOCK: no acredita instalación real
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                      <div>
+                        <label htmlFor="github-installation-id" className="block text-[11px] font-semibold text-gray-700 mb-1">
+                          ID de instalación GitHub App
+                        </label>
+                        <input
+                          id="github-installation-id"
+                          type="number"
+                          min={1}
+                          required
+                          value={installIdInput}
+                          onChange={(e) => setInstallIdInput(e.target.value)}
+                          placeholder="Ej. 12345678"
+                          className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-gray-900"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="github-expected-login" className="block text-[11px] font-semibold text-gray-700 mb-1">
+                          Cuenta esperada (opcional)
+                        </label>
+                        <input
+                          id="github-expected-login"
+                          type="text"
+                          value={expectedLoginInput}
+                          onChange={(e) => setExpectedLoginInput(e.target.value)}
+                          placeholder="Ej. exodo-org"
+                          className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs text-gray-900"
+                        />
+                      </div>
+                      <div className="flex items-end">
+                        <button
+                          type="submit"
+                          disabled={registeringInstall}
+                          className="w-full rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                        >
+                          {registeringInstall ? 'Validando en GitHub…' : 'Validar y registrar instalación'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {registerFeedback && (
+                      <p
+                        role={registerFeedback.kind === 'error' ? 'alert' : 'status'}
+                        className={`rounded-lg border px-3 py-2 text-xs ${
+                          registerFeedback.kind === 'success'
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                            : 'border-rose-200 bg-rose-50 text-rose-900'
+                        }`}
+                      >
+                        {registerFeedback.text}
+                      </p>
+                    )}
+                  </form>
+                ) : (
+                  <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                    Solo los administradores u owners activos de la organización ({installationsData.organization.code}) pueden registrar o sincronizar instalaciones de GitHub App.
+                  </p>
+                )
               )}
 
               <div className="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-xs text-gray-700">

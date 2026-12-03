@@ -4,7 +4,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { AuditModule } from '../audit/audit.module.js';
 import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { ProjectsModule } from '../projects/projects.module.js';
-import { GitHubController } from './github.controller.js';
+import { GitHubController, OrganizationGitHubController } from './github.controller.js';
 import {
   GitHubWebhookController,
   GitHubProjectWebhookController,
@@ -102,6 +102,7 @@ export function createGitHubApiClient(): IGitHubApiClient {
   ],
   controllers: [
     GitHubController,
+    OrganizationGitHubController,
     GitHubWebhookController,
     GitHubProjectWebhookController,
   ],

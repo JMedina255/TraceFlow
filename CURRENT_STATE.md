@@ -306,3 +306,26 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Tras respaldo privado ECO-02 verificado (`269240` bytes, SHA-256 `0a420ba6261f754d84f237cc8cfb6465ba92f7d8e54a95154ce1d16c7a508252`), aplicada exclusivamente `202612020001_github_config_versions.sql` sobre PostgreSQL 17.12 `127.0.0.1:5433/traceflow_mvp_dev`: 39 tablas y 22 funciones históricas idénticas por SHA-256/ACL (`187` `audit_log`, `0` `github_integration`), nueva `traceflow.project_github_config_revision` vacía (`0` filas) y verificación HTTP/servicio en solo lectura (`default_transaction_read_only=on`).
 
 **APTO PARA VINCULACIÓN REAL** (requiere `contents:write` y rama publicada al ejecutar la vinculación en GitHub real). Sin push, merge ni H02-C.3.
+
+## QA-MVP-DEF-001 — Validación UUID de equipo para cuentas históricas (2026-12-02)
+
+- **Causa raíz y corrección:** El frontend ya enviaba `person.id` (UUID) y no `USR-XXX`, pero `@IsUUID()` (`validator.isUUID` `'all'`) en [team-draft.dto.ts](backend/src/modules/projects/dtos/team-draft.dto.ts) rechazaba los UUID deterministas históricos de `USR-001..USR-004` (`a0000001-0000-0000-0000-000000000001..4`) por sus nibbles `0`. Se incorporó `@IsPostgresUuid()` ([is-postgres-uuid.validator.ts](backend/src/common/validators/is-postgres-uuid.validator.ts)) en `TeamAssignmentItemDto.userId` conservando formato estricto 8-4-4-4-12, rechazo de `USR-XXX`, RBAC y SoD.
+- **Verificación:** `Validar -Perfil B43` (`5/5` `teamRoleConfig.spec.mjs`, `8/8` `navigation.spec.mjs`), `team-draft-validation.spec.ts` (`2/2`), `backend`/`prototype` lint y build, y reproducción completa (selección múltiple, borrador, recuperación y confirmación con y sin metodología) en `traceflow_cert` preservando datos existentes y `traceflow_mvp_dev`.
+
+## QA-MVP-DEMO-02 — Simplificación de credenciales DEMO locales (2026-12-02)
+
+- **Implementación:** Incorporada opción `--reset-passwords` y guarda `assertSafeDisposableDemoResetDatabase` en [provision-demo.ts](backend/src/scripts/provision-demo.ts) (`updatePasswordHash` en [users.repository.ts](backend/src/modules/users/users.repository.ts), Argon2id por cuenta, revocación de sesiones previas y auditoría `DEMO_PASSWORDS_RESET`), restringida a bases locales descartables (`traceflow_cert`).
+- **Custodia y documentación:** Actualizados `credenciales.env` externo y `DEMO_ACCOUNTS.local.md` (excluidos por `.gitignore`), y actualizadas [DEMO_PROVISIONING_GUIDE.md](docs/evidence/mvp-h01/DEMO_PROVISIONING_GUIDE.md) y [ENV03_POSTGRES_LOCAL_GUIDE.md](docs/evidence/mvp-h01/ENV03_POSTGRES_LOCAL_GUIDE.md) sin secretos versionados.
+- **Verificación:** `demo-provisioning.spec.ts` (`4/4`), restablecimiento en `traceflow_cert` (`9/9` `PASSWORD_RESET`, `9` hashes Argon2id únicos, sesiones revocadas, `9/9` logins/logouts `200`), preservación de `USR-001..004`, `USR-014`, `PRJ123` y `traceflow_mvp_dev`.
+
+## PORT-01 — Instalación reproducible desde GitHub (2026-12-02)
+
+- **Orquestación y separación de BD:** Creados [instalar-mvp.ps1](scripts/ops/instalar-mvp.ps1), [init-local-mvp-db.ts](backend/src/scripts/init-local-mvp-db.ts) y [package.json](package.json) (`npm run mvp:*`) separando `traceflow_demo` (`Demo`, GitHub `mock`), `traceflow_mvp_dev` (`Desarrollo`, recuperación opcional desde `.dump`) y `traceflow_cert` (`CERT`), bloqueando puerto `5432` y preservando bases/servicios existentes.
+- **Documentación y plantillas:** Actualizados [README.md](README.md), [backend/.env.example](backend/.env.example), [prototype/.env.example](prototype/.env.example) y creado [README_INSTALACION_MVP.md](README_INSTALACION_MVP.md) sin secretos ni contraseñas versionadas.
+- **Certificación:** `mvp:diagnostico`, instalación limpia (`19` migraciones, `5` MIMCP, `9/9` DEMO-01), segunda ejecución idempotente (`0` migraciones, `SKIPPED_EXISTING`) y reinicio (`Detener`/`Iniciar`) con persistencia íntegra de `PRJ-PORT01-CERT` en `traceflow_isolated_test`, preservando `PRJ123`, `traceflow_cert`, `traceflow_mvp_dev` y bases legacy.
+
+## PORT-02 — Guía de distribución del MVP (2026-12-02)
+
+- **Documentación autónoma:** Creado [GUIA_MVP_TRACEFLOW.md](GUIA_MVP_TRACEFLOW.md) y enlazado en [README.md](README.md) cubriendo requisitos, instalación `npm run mvp:instalar`, comandos cortos, separación `traceflow_demo`/`traceflow_mvp_dev`/`traceflow_cert`, perfiles `PU-01..PU-09`, guion `PU-08 -> PU-09`, matriz `CU-01..CU-35` contrastada con SRS/SAD/código, alcance MIMCP/GitHub `mock`, checklist QA, solución de problemas y plantilla de incidencias.
+- **Verificación:** Validación de enlaces Markdown, cero secretos ni cambios en código/BD y `npm run ops:seguridad` (`0` hallazgos).
+

@@ -1,0 +1,15 @@
+{
+  "name": "traceflow-scm",
+  "private": true,
+  "description": "TraceFlow SCM — Comandos operativos y de instalación local reproducible",
+  "scripts": {
+    "mvp:instalar": "pwsh -NoProfile -File scripts/ops/instalar-mvp.ps1 -Accion Instalar",
+    "mvp:instalar:dev": "pwsh -NoProfile -File scripts/ops/instalar-mvp.ps1 -Accion Instalar -Modo Desarrollo",
+    "mvp:actualizar": "pwsh -NoProfile -File scripts/ops/instalar-mvp.ps1 -Accion Actualizar",
+    "mvp:iniciar": "pwsh -NoProfile -File scripts/ops/instalar-mvp.ps1 -Accion Iniciar",
+    "mvp:detener": "pwsh -NoProfile -File scripts/ops/instalar-mvp.ps1 -Accion Detener",
+    "mvp:diagnostico": "pwsh -NoProfile -File scripts/ops/instalar-mvp.ps1 -Accion Diagnostico",
+    "ops:estado": "pwsh -NoProfile -File scripts/ops/operar.ps1 -Accion Estado",
+    "ops:seguridad": "pwsh -NoProfile -File scripts/ops/operar.ps1 -Accion Seguridad"
+  }
+}

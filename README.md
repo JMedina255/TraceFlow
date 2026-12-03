@@ -92,7 +92,10 @@ La plataforma opera bajo un modelo de Control de Acceso Basado en Roles (**RBAC*
 | **PU-08** | **Administrador del Sistema** | Gobernanza global: gestiona usuarios, estados, perfiles operativos, invitaciones y autoriza `PU-09`. |
 | **PU-09** | **Jefe de Proyecto** | Autorizado mediante `can_create_projects` para crear proyectos y dirigir su configuración inicial. |
 
-> *Estado operativo actual (`MVP-H01` completo / PostgreSQL 17 local):* consulte la guía viva de continuidad y puesta en marcha en [docs/evidence/mvp-h01/HANDOFF.md](docs/evidence/mvp-h01/HANDOFF.md) y el estado consolidado en [docs/ESTADO_DEL_PROYECTO.md](docs/ESTADO_DEL_PROYECTO.md).
+> [!TIP]
+> **Manual autónomo del equipo (PORT-02):** Consulte [GUIA_MVP_TRACEFLOW.md](GUIA_MVP_TRACEFLOW.md) para instalación desde cero en Windows (`npm run mvp:instalar`), cuentas `DEMO-01`, guion `PU-08 -> PU-09`, matriz de casos de uso e incidencias.
+
+> *Estado operativo actual (`MVP-H01` / `PORT-02` sobre PostgreSQL 17 local):* consulte la guía viva de continuidad en [docs/evidence/mvp-h01/HANDOFF.md](docs/evidence/mvp-h01/HANDOFF.md) y el estado consolidado en [docs/ESTADO_DEL_PROYECTO.md](docs/ESTADO_DEL_PROYECTO.md).
 
 ---
 
@@ -233,68 +236,38 @@ TraceFlow SCM ha alcanzado la madurez operativa en sus capas de backend, base de
 
 ## 8. Instrucciones de Instalación y Ejecución Local Reproducible
 
-### Requisitos Previos:
-- **Node.js:** v22.x o superior (LTS recomendado).
-- **npm:** v10.x o superior.
-- **Git:** v2.40 o superior.
+Para instalar y ejecutar el MVP desde GitHub en Windows 11 con PostgreSQL 17 (`127.0.0.1:5433`, sin depender de paquetes externos), consulte la guía completa [README_INSTALACION_MVP.md](README_INSTALACION_MVP.md).
 
-### 8.1. Puesta en Marcha del Backend NestJS
-```bash
-cd backend
+### Requisitos Previos
+- **Git**, **Node.js** (`v20+` / `v22+`), **npm** (`v10+`), **PowerShell 7.4+** (`pwsh`) y **PostgreSQL 17** escuchando localmente en `127.0.0.1:5433` (el puerto `5432` queda aislado y nunca debe alterarse).
 
-# 1. Instalar dependencias exactas
-npm ci
+### Comandos Cortos (`PORT-01` / `ECO-02`)
+```powershell
+# 1. Diagnóstico previo de herramientas, puertos y custodia privada
+npm run mvp:diagnostico
 
-# 2. Configurar variables de entorno locales (a partir del ejemplo seguro)
-cp .env.example .env
-# Configurar DATABASE_URL con las credenciales autorizadas de PostgreSQL en Supabase
+# 2. Instalación limpia en modo Demo (base traceflow_demo, GitHub mock, 9 cuentas DEMO-01)
+npm run mvp:instalar
 
-# 3. Compilar TypeScript
-npm run build
-
-# 4. Iniciar el servidor API (puerto 3001)
-npm start
+# 3. Ciclo operativo diario
+npm run mvp:iniciar
+npm run mvp:detener
+npm run mvp:actualizar
 ```
-El backend estará disponible en `http://localhost:3001/api/v1` (Health: `GET /api/v1/health`).
 
-### 8.2. Puesta en Marcha del Frontend React
-```bash
-cd ../prototype
+Las URL locales por defecto son `http://localhost:5173` (Frontend) y `http://127.0.0.1:3001/api/v1` (Backend, `GET /health`). Las credenciales locales de evaluación se custodian exclusivamente en el archivo privado `$env:LOCALAPPDATA\TraceFlow\privado\credenciales.env` y en `docs/evidence/mvp-h01/DEMO_ACCOUNTS.local.md` (excluidos por `.gitignore`).
 
-# 1. Instalar dependencias exactas
-npm ci
+### Ejecución de Pruebas Automatizadas
+```powershell
+# Validación rápida sin BD ni secretos
+pwsh -File scripts/ops/operar.ps1 -Accion Validar -Perfil Rapido
 
-# 2. Configurar variables de entorno locales
-# Para operar conectado al Backend NestJS real:
-echo "VITE_SERVICE_MODE=api" > .env.local
-echo "VITE_API_BASE_URL=http://localhost:3001/api/v1" >> .env.local
+# Pruebas unitarias Backend y Frontend
+npm --prefix backend test
+npm --prefix prototype test
 
-# 3. Compilar y empaquetar
-npm run build
-
-# 4. Iniciar servidor de desarrollo Vite (puerto 5173)
-npm run dev
-```
-La aplicación web estará disponible en `http://localhost:5173`.
-
-### 8.3. Ejecución de Pruebas Automatizadas
-```bash
-# Backend: Pruebas unitarias e integración en memoria
-cd backend
-npm test
-
-# Backend: Flujo vertical real contra Supabase PostgreSQL
-npx vitest run test/real-postgres-integration.spec.ts test/real-postgres-vertical-flow.spec.ts
-
-# Frontend: Linter, compilación y 9 suites de pruebas unitarias
-cd ../prototype
-npm run lint
-npm run build
-npm test
-
-# Certificación E2E Playwright en vivo (requiere backend en :3001 y frontend en :5173)
-cd ..
-node scripts/e2e-int01-runner.mjs
+# Certificación física aislada (exclusivo en traceflow_cert, previa autorización)
+pwsh -File scripts/ops/operar.ps1 -Accion Certificar -Perfil Integral -Plan
 ```
 
 ---

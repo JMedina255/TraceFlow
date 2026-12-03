@@ -1159,6 +1159,29 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - Tras respaldo privado ECO-02 verificado (`269240` bytes, SHA-256 `0a420ba6261f754d84f237cc8cfb6465ba92f7d8e54a95154ce1d16c7a508252`), aplicada exclusivamente `202612020001_github_config_versions.sql` en `127.0.0.1:5433/traceflow_mvp_dev` preservando las 39 tablas históricas, ACL, `0` vínculos en `github_integration` y `187` eventos de `audit_log`, con `project_github_config_revision` vacía (`0` filas) y API de solo lectura verificada.
 - **APTO PARA VINCULACIÓN REAL** (con `contents:write` y rama inicial al vincular GitHub real). Detenido sin push, merge ni H02-C.3.
 
+## 52. QA-MVP-DEF-001 — Corrección de validación UUID en selección de equipo (2026-12-02)
+
+- **Causa raíz:** El frontend ([ProjectTeamDirectory.tsx](../../../prototype/src/features/projects/ProjectTeamDirectory.tsx), [ProjectTeamConfigurator.tsx](../../../prototype/src/features/projects/ProjectTeamConfigurator.tsx), [teamRoleConfig.ts](../../../prototype/src/features/projects/teamRoleConfig.ts)) envía `person.id` (UUID persistente, usando `USR-XXX` solo para visualización), pero `@IsUUID()` de `class-validator` en [team-draft.dto.ts](../../../backend/src/modules/projects/dtos/team-draft.dto.ts) exigía bits `[1-8]`/`[89ab]` (`validator.isUUID(..., 'all')`), rechazando los UUID deterministas históricos de `USR-001..USR-004` (`a0000001-0000-0000-0000-000000000001..4`).
+- **Corrección:** Creado [is-postgres-uuid.validator.ts](../../../backend/src/common/validators/is-postgres-uuid.validator.ts) (`@IsPostgresUuid()`, formato estricto 8-4-4-4-12 aceptado por PostgreSQL) y aplicado a `TeamAssignmentItemDto.userId` manteniendo rechazo a `USR-XXX`, cadenas inválidas, RBAC y SoD.
+- **Verificación:** `Validar -Perfil B43` (`5/5` `teamRoleConfig.spec.mjs`, `8/8` `navigation.spec.mjs`, `backend` lint), `team-draft-validation.spec.ts` (`2/2`), builds y flujo completo en `traceflow_cert` con `USR-001..USR-004` + `USR-014` (con y sin metodología) aprobados preservando datos existentes y `traceflow_mvp_dev`.
+
+## 53. QA-MVP-DEMO-02 — Simplificación de credenciales DEMO locales (2026-12-02)
+
+- **Alcance:** Reutilizado [provision-demo.ts](../../../backend/src/scripts/provision-demo.ts) (`updatePasswordHash` en [users.repository.ts](../../../backend/src/modules/users/users.repository.ts) + `revokeAllUserSessions`) incorporando `--reset-passwords` y `assertSafeDisposableDemoResetDatabase` (restringido exclusivamente a `ALLOWED_DISPOSABLE_DATABASES` locales, bloqueando `traceflow_mvp_dev` y remotos).
+- **Custodia privada y guías:** Actualizados `credenciales.env` externo (`TRACEFLOW_DEMO_CREDENTIALS_FILE`, conservando respaldo privado de `SESSION-03`) y `DEMO_ACCOUNTS.local.md` (verificados con `git check-ignore` / `.gitignore`). Actualizadas [DEMO_PROVISIONING_GUIDE.md](DEMO_PROVISIONING_GUIDE.md) y [ENV03_POSTGRES_LOCAL_GUIDE.md](ENV03_POSTGRES_LOCAL_GUIDE.md) sin contraseñas en código ni archivos versionados.
+- **Verificación:** `demo-provisioning.spec.ts` (`4/4`), `--reset-passwords` en `traceflow_cert` (`9/9` `[PASSWORD_RESET]`, `9` hashes Argon2id distintos, sesiones previas revocadas, `9/9` logins/logouts HTTP `200`, `USR-001..004`/`USR-014`/`PRJ123`/roles/membresías/`traceflow_mvp_dev` preservados).
+
+## 54. PORT-01 — Instalación reproducible desde GitHub (2026-12-02)
+
+- **Orquestación reproducible:** Creados [instalar-mvp.ps1](../../../scripts/ops/instalar-mvp.ps1), [init-local-mvp-db.ts](../../../backend/src/scripts/init-local-mvp-db.ts) y [package.json](../../../package.json) raíz (`mvp:instalar`, `mvp:instalar:dev`, `mvp:actualizar`, `mvp:iniciar`, `mvp:detener`, `mvp:diagnostico`, `ops:estado`, `ops:seguridad`), reutilizando `provision-demo.ts`, migraciones `supabase/migrations/` y guardas ECO-02 (`5432` bloqueado, sin sobrescribir bases ni alterar servicios compartidos).
+- **Modalidades y custodia:** Modalidad predeterminada `Demo` (`traceflow_demo`, GitHub `mock`, `DEMO_ACCOUNTS.local.md` y `credenciales.env` privados excluidos por `.gitignore`) y `Desarrollo` (`traceflow_mvp_dev`, recuperación opcional con `-BackupDump`/`-BackupSha256`), manteniendo `traceflow_cert` reservada para CERT.
+- **Documentación y verificación:** Actualizados [README.md](../../../README.md), [backend/.env.example](../../../backend/.env.example), [prototype/.env.example](../../../prototype/.env.example) y creado [README_INSTALACION_MVP.md](../../../README_INSTALACION_MVP.md). Certificado ciclo completo (`Instalar` limpio -> `Detener` -> segunda ejecución idempotente -> `Detener`/`Iniciar` sin pérdida de `PRJ-PORT01-CERT`) sobre `traceflow_isolated_test`, preservando `PRJ123`, `traceflow_cert`, `traceflow_mvp_dev` y bases legacy.
+
+## 55. PORT-02 — Guía autónoma de distribución del MVP (2026-12-02)
+
+- **Entregable principal:** Creado [GUIA_MVP_TRACEFLOW.md](../../../GUIA_MVP_TRACEFLOW.md) en la raíz del repositorio y enlazado desde [README.md](../../../README.md), consolidando requisitos, instalación `DEMO` (`npm run mvp:diagnostico`, `npm run mvp:instalar`), operación diaria/recuperación, separación PostgreSQL 17 (`5433`: `traceflow_demo`, `traceflow_mvp_dev`, `traceflow_cert`), 9 perfiles `DEMO-01`, guion completo `PU-08 -> PU-09` (4 fases), matriz de módulos y casos de uso contrastada con SRS/SAD/código, alcance MIMCP/GitHub simulado, checklist QA, solución de problemas y plantilla de incidencias.
+- **Verificación:** Validados estructura Markdown, enlaces locales, ausencia de contraseñas/secretos y `npm run ops:seguridad` (`0` hallazgos) sin modificar código funcional ni bases de datos.
+
 
 
 

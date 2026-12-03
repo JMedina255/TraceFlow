@@ -219,3 +219,55 @@ test('reconoce responsabilidad PU-09 del jefe de proyecto, valida invitaciones y
   assert.deepEqual(hydrated.selectedIds, [dev.id]);
   assert.equal(hydrated.invitations.length, 1);
 });
+
+test('serializeTeamDraftPayload emite UUID persistente (históricos y admin) y nunca código USR-XXX', () => {
+  const pmId = 'b26d6ea3-a0f8-4dda-a771-a3855575e570';
+  const historicalIds = [
+    'a0000001-0000-0000-0000-000000000001',
+    'a0000001-0000-0000-0000-000000000002',
+    'a0000001-0000-0000-0000-000000000003',
+    'a0000001-0000-0000-0000-000000000004',
+  ];
+  const adminUserId = '3491daff-202c-4457-9816-693de42261d0';
+  const dir = {
+    project: { id: '2675a064-55dc-4aa0-9f6f-5f980da4c1eb', code: 'PRJ123', name: 'Proyecto prueba', managerId: pmId },
+    completedSteps: [1],
+    methodology: null,
+    members: [
+      {
+        id: pmId, code: 'USR-013', name: 'Jefe Proyecto', position: 'PM',
+        profiles: ['PU-09'], accountActive: true, membershipActive: true,
+        projectAssigned: true, competencies: null, roles: [],
+      },
+    ],
+    candidates: [
+      ...historicalIds.map((id, idx) => ({
+        id, code: `USR-00${idx + 1}`, name: `Histórico ${idx + 1}`, position: 'Ingeniero',
+        profiles: ['PU-02'], accountActive: true, membershipActive: true,
+        projectAssigned: false, competencies: null, roles: [],
+      })),
+      {
+        id: adminUserId, code: 'USR-014', name: 'Admin User', position: 'Desarrollador',
+        profiles: ['PU-06'], accountActive: true, membershipActive: true,
+        projectAssigned: false, competencies: null, roles: [],
+      },
+    ],
+    invitations: [],
+    responsibilities: [],
+    deliverables: [],
+    activities: [],
+  };
+
+  const participants = [dir.members[0], ...dir.candidates];
+  const drafts = Object.fromEntries(
+    dir.candidates.map((person) => [person.id, { ...createInitialTeamDraft(person), assignedRoles: [person.profiles[0]] }]),
+  );
+  const payload = serializeTeamDraftPayload(dir, participants, drafts, []);
+  assert.deepEqual(
+    payload.assignments.map((item) => item.userId),
+    [...historicalIds, adminUserId],
+  );
+  for (const item of payload.assignments) {
+    assert.doesNotMatch(item.userId, /^USR-/i);
+  }
+});

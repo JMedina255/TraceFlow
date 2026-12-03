@@ -1171,6 +1171,12 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - **Custodia privada y guías:** Actualizados `credenciales.env` externo (`TRACEFLOW_DEMO_CREDENTIALS_FILE`, conservando respaldo privado de `SESSION-03`) y `DEMO_ACCOUNTS.local.md` (verificados con `git check-ignore` / `.gitignore`). Actualizadas [DEMO_PROVISIONING_GUIDE.md](DEMO_PROVISIONING_GUIDE.md) y [ENV03_POSTGRES_LOCAL_GUIDE.md](ENV03_POSTGRES_LOCAL_GUIDE.md) sin contraseñas en código ni archivos versionados.
 - **Verificación:** `demo-provisioning.spec.ts` (`4/4`), `--reset-passwords` en `traceflow_cert` (`9/9` `[PASSWORD_RESET]`, `9` hashes Argon2id distintos, sesiones previas revocadas, `9/9` logins/logouts HTTP `200`, `USR-001..004`/`USR-014`/`PRJ123`/roles/membresías/`traceflow_mvp_dev` preservados).
 
+## 54. PORT-01 — Instalación reproducible desde GitHub (2026-12-02)
+
+- **Orquestación reproducible:** Creados [instalar-mvp.ps1](../../../scripts/ops/instalar-mvp.ps1), [init-local-mvp-db.ts](../../../backend/src/scripts/init-local-mvp-db.ts) y [package.json](../../../package.json) raíz (`mvp:instalar`, `mvp:instalar:dev`, `mvp:actualizar`, `mvp:iniciar`, `mvp:detener`, `mvp:diagnostico`, `ops:estado`, `ops:seguridad`), reutilizando `provision-demo.ts`, migraciones `supabase/migrations/` y guardas ECO-02 (`5432` bloqueado, sin sobrescribir bases ni alterar servicios compartidos).
+- **Modalidades y custodia:** Modalidad predeterminada `Demo` (`traceflow_demo`, GitHub `mock`, `DEMO_ACCOUNTS.local.md` y `credenciales.env` privados excluidos por `.gitignore`) y `Desarrollo` (`traceflow_mvp_dev`, recuperación opcional con `-BackupDump`/`-BackupSha256`), manteniendo `traceflow_cert` reservada para CERT.
+- **Documentación y verificación:** Actualizados [README.md](../../../README.md), [backend/.env.example](../../../backend/.env.example), [prototype/.env.example](../../../prototype/.env.example) y creado [README_INSTALACION_MVP.md](../../../README_INSTALACION_MVP.md). Certificado ciclo completo (`Instalar` limpio -> `Detener` -> segunda ejecución idempotente -> `Detener`/`Iniciar` sin pérdida de `PRJ-PORT01-CERT`) sobre `traceflow_isolated_test`, preservando `PRJ123`, `traceflow_cert`, `traceflow_mvp_dev` y bases legacy.
+
 
 
 

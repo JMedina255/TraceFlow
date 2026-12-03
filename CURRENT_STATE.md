@@ -318,3 +318,9 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - **Custodia y documentación:** Actualizados `credenciales.env` externo y `DEMO_ACCOUNTS.local.md` (excluidos por `.gitignore`), y actualizadas [DEMO_PROVISIONING_GUIDE.md](docs/evidence/mvp-h01/DEMO_PROVISIONING_GUIDE.md) y [ENV03_POSTGRES_LOCAL_GUIDE.md](docs/evidence/mvp-h01/ENV03_POSTGRES_LOCAL_GUIDE.md) sin secretos versionados.
 - **Verificación:** `demo-provisioning.spec.ts` (`4/4`), restablecimiento en `traceflow_cert` (`9/9` `PASSWORD_RESET`, `9` hashes Argon2id únicos, sesiones revocadas, `9/9` logins/logouts `200`), preservación de `USR-001..004`, `USR-014`, `PRJ123` y `traceflow_mvp_dev`.
 
+## PORT-01 — Instalación reproducible desde GitHub (2026-12-02)
+
+- **Orquestación y separación de BD:** Creados [instalar-mvp.ps1](scripts/ops/instalar-mvp.ps1), [init-local-mvp-db.ts](backend/src/scripts/init-local-mvp-db.ts) y [package.json](package.json) (`npm run mvp:*`) separando `traceflow_demo` (`Demo`, GitHub `mock`), `traceflow_mvp_dev` (`Desarrollo`, recuperación opcional desde `.dump`) y `traceflow_cert` (`CERT`), bloqueando puerto `5432` y preservando bases/servicios existentes.
+- **Documentación y plantillas:** Actualizados [README.md](README.md), [backend/.env.example](backend/.env.example), [prototype/.env.example](prototype/.env.example) y creado [README_INSTALACION_MVP.md](README_INSTALACION_MVP.md) sin secretos ni contraseñas versionadas.
+- **Certificación:** `mvp:diagnostico`, instalación limpia (`19` migraciones, `5` MIMCP, `9/9` DEMO-01), segunda ejecución idempotente (`0` migraciones, `SKIPPED_EXISTING`) y reinicio (`Detener`/`Iniciar`) con persistencia íntegra de `PRJ-PORT01-CERT` en `traceflow_isolated_test`, preservando `PRJ123`, `traceflow_cert`, `traceflow_mvp_dev` y bases legacy.
+

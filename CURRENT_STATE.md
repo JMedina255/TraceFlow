@@ -324,3 +324,8 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - **Documentación y plantillas:** Actualizados [README.md](README.md), [backend/.env.example](backend/.env.example), [prototype/.env.example](prototype/.env.example) y creado [README_INSTALACION_MVP.md](README_INSTALACION_MVP.md) sin secretos ni contraseñas versionadas.
 - **Certificación:** `mvp:diagnostico`, instalación limpia (`19` migraciones, `5` MIMCP, `9/9` DEMO-01), segunda ejecución idempotente (`0` migraciones, `SKIPPED_EXISTING`) y reinicio (`Detener`/`Iniciar`) con persistencia íntegra de `PRJ-PORT01-CERT` en `traceflow_isolated_test`, preservando `PRJ123`, `traceflow_cert`, `traceflow_mvp_dev` y bases legacy.
 
+## PORT-02 — Guía de distribución del MVP (2026-12-02)
+
+- **Documentación autónoma:** Creado [GUIA_MVP_TRACEFLOW.md](GUIA_MVP_TRACEFLOW.md) y enlazado en [README.md](README.md) cubriendo requisitos, instalación `npm run mvp:instalar`, comandos cortos, separación `traceflow_demo`/`traceflow_mvp_dev`/`traceflow_cert`, perfiles `PU-01..PU-09`, guion `PU-08 -> PU-09`, matriz `CU-01..CU-35` contrastada con SRS/SAD/código, alcance MIMCP/GitHub `mock`, checklist QA, solución de problemas y plantilla de incidencias.
+- **Verificación:** Validación de enlaces Markdown, cero secretos ni cambios en código/BD y `npm run ops:seguridad` (`0` hallazgos).
+

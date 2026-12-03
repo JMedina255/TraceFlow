@@ -92,7 +92,10 @@ La plataforma opera bajo un modelo de Control de Acceso Basado en Roles (**RBAC*
 | **PU-08** | **Administrador del Sistema** | Gobernanza global: gestiona usuarios, estados, perfiles operativos, invitaciones y autoriza `PU-09`. |
 | **PU-09** | **Jefe de Proyecto** | Autorizado mediante `can_create_projects` para crear proyectos y dirigir su configuración inicial. |
 
-> *Estado operativo actual (`MVP-H01` completo / PostgreSQL 17 local):* consulte la guía viva de continuidad y puesta en marcha en [docs/evidence/mvp-h01/HANDOFF.md](docs/evidence/mvp-h01/HANDOFF.md) y el estado consolidado en [docs/ESTADO_DEL_PROYECTO.md](docs/ESTADO_DEL_PROYECTO.md).
+> [!TIP]
+> **Manual autónomo del equipo (PORT-02):** Consulte [GUIA_MVP_TRACEFLOW.md](GUIA_MVP_TRACEFLOW.md) para instalación desde cero en Windows (`npm run mvp:instalar`), cuentas `DEMO-01`, guion `PU-08 -> PU-09`, matriz de casos de uso e incidencias.
+
+> *Estado operativo actual (`MVP-H01` / `PORT-02` sobre PostgreSQL 17 local):* consulte la guía viva de continuidad en [docs/evidence/mvp-h01/HANDOFF.md](docs/evidence/mvp-h01/HANDOFF.md) y el estado consolidado en [docs/ESTADO_DEL_PROYECTO.md](docs/ESTADO_DEL_PROYECTO.md).
 
 ---
 

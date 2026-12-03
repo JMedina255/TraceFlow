@@ -1177,6 +1177,11 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - **Modalidades y custodia:** Modalidad predeterminada `Demo` (`traceflow_demo`, GitHub `mock`, `DEMO_ACCOUNTS.local.md` y `credenciales.env` privados excluidos por `.gitignore`) y `Desarrollo` (`traceflow_mvp_dev`, recuperación opcional con `-BackupDump`/`-BackupSha256`), manteniendo `traceflow_cert` reservada para CERT.
 - **Documentación y verificación:** Actualizados [README.md](../../../README.md), [backend/.env.example](../../../backend/.env.example), [prototype/.env.example](../../../prototype/.env.example) y creado [README_INSTALACION_MVP.md](../../../README_INSTALACION_MVP.md). Certificado ciclo completo (`Instalar` limpio -> `Detener` -> segunda ejecución idempotente -> `Detener`/`Iniciar` sin pérdida de `PRJ-PORT01-CERT`) sobre `traceflow_isolated_test`, preservando `PRJ123`, `traceflow_cert`, `traceflow_mvp_dev` y bases legacy.
 
+## 55. PORT-02 — Guía autónoma de distribución del MVP (2026-12-02)
+
+- **Entregable principal:** Creado [GUIA_MVP_TRACEFLOW.md](../../../GUIA_MVP_TRACEFLOW.md) en la raíz del repositorio y enlazado desde [README.md](../../../README.md), consolidando requisitos, instalación `DEMO` (`npm run mvp:diagnostico`, `npm run mvp:instalar`), operación diaria/recuperación, separación PostgreSQL 17 (`5433`: `traceflow_demo`, `traceflow_mvp_dev`, `traceflow_cert`), 9 perfiles `DEMO-01`, guion completo `PU-08 -> PU-09` (4 fases), matriz de módulos y casos de uso contrastada con SRS/SAD/código, alcance MIMCP/GitHub simulado, checklist QA, solución de problemas y plantilla de incidencias.
+- **Verificación:** Validados estructura Markdown, enlaces locales, ausencia de contraseñas/secretos y `npm run ops:seguridad` (`0` hallazgos) sin modificar código funcional ni bases de datos.
+
 
 
 

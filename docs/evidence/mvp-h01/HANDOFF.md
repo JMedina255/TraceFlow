@@ -1182,6 +1182,60 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - **Entregable principal:** Creado [GUIA_MVP_TRACEFLOW.md](../../../GUIA_MVP_TRACEFLOW.md) en la raíz del repositorio y enlazado desde [README.md](../../../README.md), consolidando requisitos, instalación `DEMO` (`npm run mvp:diagnostico`, `npm run mvp:instalar`), operación diaria/recuperación, separación PostgreSQL 17 (`5433`: `traceflow_demo`, `traceflow_mvp_dev`, `traceflow_cert`), 9 perfiles `DEMO-01`, guion completo `PU-08 -> PU-09` (4 fases), matriz de módulos y casos de uso contrastada con SRS/SAD/código, alcance MIMCP/GitHub simulado, checklist QA, solución de problemas y plantilla de incidencias.
 - **Verificación:** Validados estructura Markdown, enlaces locales, ausencia de contraseñas/secretos y `npm run ops:seguridad` (`0` hallazgos) sin modificar código funcional ni bases de datos.
 
+## 56. SESSION-04 — Cierre operativo y continuidad (2026-12-02)
+
+- **Sincronización previa (`PUB-MVP-01`):** Publicados en `origin/feat/mvp-integral-traceflow` los incrementos hasta `PORT-02` (`2bb2b56bb12d9e64548f1281b49f85ee7883ae6e`), divergencia `0/0` y árbol limpio antes del cierre.
+- **Detención de servicios:** Backend (`3001`) y frontend (`5173`) detenidos limpiamente; `operar.ps1 -Accion Estado` confirma puertos cerrados y PostgreSQL 17 (`127.0.0.1:5433`) operativo con puerto `5432` intacto.
+- **Paquete de respaldo en Escritorio (`TraceFlow_SESSION04_2026-12-02`):** `10` archivos (`561945` bytes), ACL exclusiva del titular (`0` fallos) y `MANIFEST_SHA256.csv` verificado (`9/9` entradas, `0` fallos), sin duplicar repositorio, `node_modules` ni scripts:
+  - `base_datos/traceflow_mvp_dev.dump` (`285348` bytes, SHA-256 `4cb97e675201e783b1eac09ca348ac3aae958a2c9b0090914a7640606eafd525`; `40` tablas, `20` usuarios, `6` proyectos, `214` `audit_log`), validado con ECO-02 (`pg_restore --list`/`--file=-`).
+  - `base_datos/traceflow_cert.dump` (`266810` bytes, SHA-256 `b6bdf8b10dababdc4b4f165d1348c07d5e1c827ea42f7cbaed3bd070bf23e9ee`; `40` tablas, `14` usuarios, `8` proyectos incluido `PRJ123`, `90` `audit_log`), validado con ECO-02 (`pg_restore --list`/`--file=-`).
+  - `traceflow_demo`: ausente en `127.0.0.1:5433` al cierre (no aplica dump).
+  - `configuracion_privada/`: `backend.env`, `backend.env.cert`, `prototype.env.local`, `credenciales.env`, `traceflow-app.pem` (GitHub App `6014041`) y `DEMO_ACCOUNTS.local.md`, más `GUIA_RECUPERACION.md`.
+- **Avances e incidencias:** Acreditados `QA-MVP-DEF-001` (`82aa18a`), `QA-MVP-DEMO-02` (`d92d6bd`), `PORT-01` (`31af82d`) y `PORT-02` (`2bb2b56`); persiste pendiente en GitHub App `6014041` el permiso `contents:write` (`push=false`) y `GITHUB_WEBHOOK_SECRET`.
+- **Próxima etapa:** `H02-C.2.4` (o habilitación controlada de permisos GitHub App), sin merge a `master`.
+- **APTO PARA CIERRE.**
+
+## 57. SESSION-05 — REC-07 | Recuperación y cierre operativo (2026-12-03)
+
+- **Recuperación verificada (`b23649f`):** Validados `9/9` archivos de `TraceFlow_SESSION04_2026-12-02\MANIFEST_SHA256.csv`, respaldado el estado previo local en `..\backup-local-pre-session05-20261203` y restauradas las configuraciones privadas (`%LOCALAPPDATA%\TraceFlow\privado\`, rutas actualizadas en `backend/.env`), `traceflow_mvp_dev` (`40` tablas, `20` usuarios, `6` proyectos) y `traceflow_cert` (`40` tablas, `14` usuarios, `8` proyectos) en PostgreSQL 17.12 (`127.0.0.1:5433`, puerto `5432` aislado).
+- **Resolución de observaciones (`REC-07`):**
+  - Inicializada `traceflow_demo` vía [instalar-mvp.ps1](../../../scripts/ops/instalar-mvp.ps1) (`-Accion Instalar -Modo Demo`: `19/19` migraciones, `5` plantillas MIMCP, `9/9` perfiles `DEMO-01`, GitHub `mock`) preservando `traceflow_mvp_dev` y `traceflow_cert`.
+  - Corregido el falso negativo de `Frontend5173` en [operar.ps1](../../../scripts/ops/operar.ps1) (`Test-Port` IPv4/IPv6 loopback y `NO_PROXY` loopback) y añadido `-NoProxy` en `instalar-mvp.ps1` para la comprobación post-arranque de frontend.
+  - Documentados los comandos para alternar entre Demostración y Desarrollo en [README_INSTALACION_MVP.md](../../../README_INSTALACION_MVP.md) y [GUIA_MVP_TRACEFLOW.md](../../../GUIA_MVP_TRACEFLOW.md).
+- **Verificación focalizada y seguridad:** `operar.ps1 -Accion Estado`, `Validar -Perfil Salud`, `Validar -Perfil Rapido`, `prototype` lint/test, `ops:seguridad` (`0` hallazgos), renderizado UI en `http://localhost:5173/login`, `9/9` credenciales `DEMO-01` (`PU-01..PU-09`) y flujo principal `PU-09`/`PU-08` sobre `traceflow_demo`.
+- **APTO PARA `H02-C.2.4`** (sin push, merge ni inicio de `H02-C.2.4`).
+
+## 58. H02-C.2.4 — Ciclo de vida de vinculación, desvinculación lógica e historial Git (2026-12-03)
+
+- **Backend ([github.repository.ts](../../../backend/src/modules/github/github.repository.ts), [github-config-context.ts](../../../backend/src/modules/github/github-config-context.ts), [github.service.ts](../../../backend/src/modules/github/github.service.ts)):** añadidos `findGitConfigHistory` (`persistence.history`), resumen de sincronización de ramas en solo lectura (`buildBranchSyncSummary` -> `persistence.branchSyncSummary`), detección explícita de `UNLINKED` (`checks.unlinkedIntegration`, `OPERATIONAL_BLOCKED` y `readOnlyNotice` actualizado) y guarda `mock` en `validateIntegrationAccess`.
+- **Frontend ([types/github.ts](../../../prototype/src/types/github.ts), [apiClient.ts](../../../prototype/src/services/api/apiClient.ts), [githubConfig.ts](../../../prototype/src/features/projects/githubConfig.ts), [ProjectGitHubConfig.tsx](../../../prototype/src/features/projects/ProjectGitHubConfig.tsx), [ProjectGitHubDiagnostics.tsx](../../../prototype/src/features/projects/ProjectGitHubDiagnostics.tsx)):** incorporadas acciones `Verificar acceso remoto` y `Desvincular repositorio`, panel de estado del vínculo y sincronización de ramas en solo lectura, historial de revisiones confirmadas y actualización del texto del asistente.
+- **Verificación:** `backend` build/lint, `Validar -Perfil C23R`, `51/51` pruebas GitHub (`github-integration`, `github-diagnostics`, `github-config`), `prototype` build/lint/test (`githubConfig.spec.mjs` `5/5`), comprobación PostgreSQL 17 aislada en `traceflow_cert` (`PRJ-C24-1471C0`: `v1` -> `UNLINKED` -> `v2`, `history=[2,1]`) y `ops:seguridad` (`0` hallazgos), sin escrituras en GitHub real ni mutaciones en `traceflow_mvp_dev`.
+- **APTO PARA REVISIÓN.** Detenido sin push, merge ni `H02-C.3`.
+
+## 59. H02-C.2.4-QA — Certificación visual y funcional E2E (2026-12-03)
+
+- **Cobertura E2E en Chromium (`traceflow_cert`, `NODE_ENV=development`, `GITHUB_CLIENT_MODE=mock`, rol efímero):** validados en navegador real `v1` (`c24-qa-alpha-*`), `Verificar acceso remoto` sin acreditar `github_completed`, resumen de ramas en solo lectura, desvinculación lógica (`UNLINKED` + `OPERATIONAL_BLOCKED`), revinculación `v2` (`c24-qa-beta-*`), historial `[v2, v1]`, bloqueos RBAC (`PU-08`, `PU-06`, externo `403`, modal solo lectura `PU-03`) y cero errores de consola/página (`PRJ-C24QA-8867AB`).
+- **Correcciones en [ProjectGitHubConfig.tsx](../../../prototype/src/features/projects/ProjectGitHubConfig.tsx):** activación de `branchesLoading` condicionada al cambio real de repositorio y restricción del botón `Revalidar configuración` a `readyContext.canConfigure`.
+- **Evidencias:** `5` [capturas sintéticas](../mvp-h02/h02-c2.4), `prototype` build/lint/test y `ops:seguridad` (`0` hallazgos) tras el último cambio, preservando `traceflow_mvp_dev`, `traceflow_demo` y GitHub real.
+- **APTO PARA `H02-C.3`** (cuando se autorice), sin push ni merge.
+
+## 60. H02-C.3.2 — Instalaciones organizacionales y observabilidad GitHub (2026-12-03)
+
+- **Backend ([register-installation.dto.ts](../../../backend/src/modules/github/dtos/register-installation.dto.ts), [github.repository.ts](../../../backend/src/modules/github/github.repository.ts), [github.service.ts](../../../backend/src/modules/github/github.service.ts), [github.controller.ts](../../../backend/src/modules/github/github.controller.ts), [github.module.ts](../../../backend/src/modules/github/github.module.ts)):** rutas `GET/POST /projects/:id/github/installations`, `GET/POST /organizations/:orgId/github-installations` y `GET /projects/:id/github/events` (solo lectura) con exclusión `PU-08`, aislamiento `DA-06` (`409` cross-org), validación de titularidad/estado no suspendido/permiso mínimo frente a `IGitHubApiClient.getInstallation`, registro idempotente auditado sin duplicación, redacción de tokens y banderas explícitas `simulatedMode`/`realInstallationAccredited`.
+- **Frontend ([ProjectGitHubDiagnostics.tsx](../../../prototype/src/features/projects/ProjectGitHubDiagnostics.tsx), [ProjectGitHubEvents.tsx](../../../prototype/src/features/projects/ProjectGitHubEvents.tsx), [githubDiagnostics.ts](../../../prototype/src/features/projects/githubDiagnostics.ts), [apiClient.ts](../../../prototype/src/services/api/apiClient.ts)):** gestión y alta validada de instalaciones por `OWNER`/`ADMIN`, diagnóstico solo lectura de webhooks (`/api/v1/github/webhook`, `GITHUB_WEBHOOK_SECRET`, estado `BLOCKED_MOCK_MODE`/`READY_LIVE`) e historial filtrado de `github_event`.
+- **Verificación:** `backend` `tsc`/build y `81/81` Vitest GitHub (`github-installations-observability.spec.ts` `4/4` incluido), `prototype` lint/build/`githubDiagnostics.spec.mjs` (`4/4`) y E2E Chromium sobre `traceflow_cert` (`5` [capturas sintéticas](../mvp-h02/h02-c3.2), `0` errores consola/página), conservando intactas `traceflow_mvp_dev`, `traceflow_demo` y sin registrar la instalación real `187993171`.
+- **APTO PARA `H02-C.3.3`** (pendiente de instrucción), sin push ni merge.
 
 
 
+
+
+## 61. SESSION-05 — Cierre controlado y continuidad (2026-12-03)
+
+- **Git:** publicado exclusivamente 111bb7348d97a61c389b143a88f706b7402db603, H02-C.3.2, en feat/mvp-integral-traceflow mediante avance rápido desde 64e9c79. Se comprobó la punta remota antes y después. La auditoría del rango cubrió 1 commit, 22 archivos y OCR de 5 imágenes, con 0 hallazgos. El commit de cierre documental queda local.
+- **Avance parcial:** al suspender H02-C.3.3, HEAD seguía en 111bb73, con índice y árbol limpios, sin archivos sin seguimiento ni cambios recuperables del incremento. No hizo falta crear una rama WIP. Consultas de solo lectura en traceflow_cert sin proyectos ni tablas con los marcadores del incremento ni sesiones de cliente ajenas.
+- **Punto de reanudación:** partir de la base funcional 111bb73. RF-23, RN-12, RN-13, RN-15, CU-35 y DG-INIT-09 rigen el alcance. Contrastar CU-35 en el SRS (PU-02 y PU-04) con la matriz de perfiles (PU-09 responsable) antes de habilitar roles. Implementar elegibilidad, endpoint e interfaz de activación, con verificación de equipo, metodología, entregables, vínculo GitHub real, permisos, dependencias de ramas y evidencia de webhook validado. Persistir DA-04 para la radicación de RFC, aplicando RBAC, aislamiento, idempotencia, transacciones, auditoría y bloqueo por simulación o desvinculación. Los permisos de GitHub App y la configuración del webhook quedaron pendientes. Certificar con pruebas focalizadas y E2E en traceflow_cert.
+- **Respaldo privado:** TraceFlow_SESSION05_2026-12-03 junto al repositorio, con 11 archivos y 906258 bytes. Incluye dumps de traceflow_mvp_dev (285821 bytes), traceflow_demo (252584 bytes) y traceflow_cert (357332 bytes), seis archivos privados y guía de recuperación. pg_restore leyó completos los tres volcados. Manifiesto SHA-256 con 10/10 entradas válidas y 14/14 elementos con ACL exclusiva del titular. SHA-256 del manifiesto B06165B8C6804AE5E0002ACE4332D550F3B6653E0160B803C3F25347A416FFFE. Los secretos y el paquete permanecen fuera de Git.
+- **Operación:** 3001 y 5173 cerrados, sin procesos temporales de TraceFlow identificados. PostgreSQL 17 activo en 127.0.0.1:5433. No se repitieron certificaciones.
+
+**APTO PARA CIERRE DE SESSION-05.** Reanudar H02-C.3.3 tras autorización.

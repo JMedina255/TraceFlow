@@ -67,6 +67,25 @@ La segunda ejecución de `npm run mvp:instalar` es **idempotente**: preserva bas
 | Estado ECO-02 | `npm run ops:estado` | `pwsh -File scripts/ops/operar.ps1 -Accion Estado` |
 | Escaneo de secretos (ECO-02) | `npm run ops:seguridad` | `pwsh -File scripts/ops/operar.ps1 -Accion Seguridad` |
 
+### Alternar entre Demostración y Desarrollo
+Detenga siempre el entorno activo antes de cambiar de modo, ya que ambos utilizan los puertos `3001` y `5173`:
+
+```powershell
+# Detener servicios activos
+npm run mvp:detener
+# (Si se iniciaron con ECO-02: pwsh -File scripts/ops/operar.ps1 -Accion Detener -Autorizado)
+
+# Cambiar a Demostración (traceflow_demo, GitHub mock)
+npm run mvp:iniciar
+
+# Cambiar a Desarrollo (traceflow_mvp_dev, GitHub según backend/.env)
+pwsh -File scripts/ops/instalar-mvp.ps1 -Accion Iniciar -Modo Desarrollo
+# (O en solo lectura con GitHub live: pwsh -File scripts/ops/operar.ps1 -Accion Iniciar -GitHubLive -Autorizado)
+
+# Verificar estado de PostgreSQL 17, backend y frontend
+npm run ops:estado
+```
+
 ### Recuperación en Desarrollo desde respaldo privado `.dump`
 ```powershell
 pwsh -File scripts/ops/instalar-mvp.ps1 -Accion Instalar -Modo Desarrollo `

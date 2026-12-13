@@ -329,3 +329,76 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - **Documentación autónoma:** Creado [GUIA_MVP_TRACEFLOW.md](GUIA_MVP_TRACEFLOW.md) y enlazado en [README.md](README.md) cubriendo requisitos, instalación `npm run mvp:instalar`, comandos cortos, separación `traceflow_demo`/`traceflow_mvp_dev`/`traceflow_cert`, perfiles `PU-01..PU-09`, guion `PU-08 -> PU-09`, matriz `CU-01..CU-35` contrastada con SRS/SAD/código, alcance MIMCP/GitHub `mock`, checklist QA, solución de problemas y plantilla de incidencias.
 - **Verificación:** Validación de enlaces Markdown, cero secretos ni cambios en código/BD y `npm run ops:seguridad` (`0` hallazgos).
 
+## SESSION-04 — Cierre y continuidad (2026-12-02)
+
+- **Publicación (`PUB-MVP-01`):** Publicados en `origin/feat/mvp-integral-traceflow` los incrementos hasta `PORT-02` (`2bb2b56bb12d9e64548f1281b49f85ee7883ae6e`), verificado por `Seguridad` (`0` hallazgos) y sincronización `0/0`.
+- **Detención y estado operativo:** Backend (`3001`) y frontend (`5173`) detenidos limpiamente; `operar.ps1 -Accion Estado` confirma `Backend3001=false`, `Frontend5173=false`, PostgreSQL 17 (`127.0.0.1:5433`) activo y puerto `5432` aislado.
+- **Respaldo privado y custodia:** Generado en `%USERPROFILE%\Desktop\TraceFlow_SESSION04_2026-12-02` (`10` archivos, `561945` bytes, ACL exclusiva del titular, `0` fallos en `MANIFEST_SHA256.csv`, sin duplicar repositorio, `node_modules` ni scripts):
+  - `traceflow_mvp_dev.dump` (`285348` bytes, SHA-256 `4cb97e675201e783b1eac09ca348ac3aae958a2c9b0090914a7640606eafd525`; `40` tablas, `20` usuarios, `6` proyectos, `214` eventos `audit_log`).
+  - `traceflow_cert.dump` (`266810` bytes, SHA-256 `b6bdf8b10dababdc4b4f165d1348c07d5e1c827ea42f7cbaed3bd070bf23e9ee`; `40` tablas, `14` usuarios, `8` proyectos incluido `PRJ123`, `90` eventos `audit_log`).
+  - `traceflow_demo`: inexistente en `127.0.0.1:5433` al cierre (no aplica dump).
+  - Configuraciones privadas preservadas (`backend.env`, `backend.env.cert`, `prototype.env.local`, `credenciales.env`, `traceflow-app.pem`, `DEMO_ACCOUNTS.local.md`) y `GUIA_RECUPERACION.md`.
+- **Incidencias resueltas y pendientes:** Corregidos rechazo UUID histórico (`QA-MVP-DEF-001`) y homogeneización local DEMO (`QA-MVP-DEMO-02`). Permanece pendiente en GitHub App `6014041` la ampliación de `contents:write` (`push=false`) y `GITHUB_WEBHOOK_SECRET` para vinculación real.
+- **Próxima etapa:** `H02-C.2.4` (o ampliación controlada de permisos GitHub App), sin merge a `master`.
+
+## SESSION-05 — REC-07 | Recuperación y cierre operativo (2026-12-03)
+
+- **Recuperación en estación personal (`b23649f`):** Verificado `MANIFEST_SHA256.csv` (`9/9`), respaldado estado local previo en `..\backup-local-pre-session05-20261203` y restauradas custodia privada (`%LOCALAPPDATA%\TraceFlow\privado\`, rutas actualizadas en `backend/.env`), `traceflow_mvp_dev` (`40` tablas, `20` usuarios, `6` proyectos, `215` `audit_log`) y `traceflow_cert` (`40` tablas, `14` usuarios, `8` proyectos, `113` `audit_log`).
+- **Entorno Demo (`traceflow_demo`):** Inicializado mediante `instalar-mvp.ps1 -Accion Instalar -Modo Demo` (`19/19` migraciones, `5` plantillas MIMCP, `9/9` cuentas `DEMO-01`, GitHub `mock`), preservando íntegramente `traceflow_mvp_dev` y `traceflow_cert`.
+- **Corrección operativa ECO-02/PORT-01:** Actualizado `Test-Port` en [operar.ps1](scripts/ops/operar.ps1) para comprobar loopback IPv4 (`127.0.0.1`) e IPv6 (`::1`) y evitar interferencia de proxy en loopback (`Get-LoopbackNoProxyValue` en `operar.ps1` y `-NoProxy` en [instalar-mvp.ps1](scripts/ops/instalar-mvp.ps1)). Documentada la alternancia entre Demostración y Desarrollo en [README_INSTALACION_MVP.md](README_INSTALACION_MVP.md) y [GUIA_MVP_TRACEFLOW.md](GUIA_MVP_TRACEFLOW.md).
+- **Verificación en Demostración (`http://localhost:5173` / `http://127.0.0.1:3001/api/v1`):** `operar.ps1 -Accion Estado` (`Backend3001=true`, `Frontend5173=true`, `PostgreSQL5433=true`), `Validar -Perfil Salud`, renderizado UI `/login` sin errores en navegador headless, `9/9` logins/me/logout (`PU-01..PU-09`) con `credenciales.env` y flujo principal `PU-09` (`PRJ-DEMO-01`, setup, metodología, equipo, entregables, diagnóstico GitHub `mock`) + `PU-08` (`/admin/users`).
+
+**APTO PARA `H02-C.2.4`.** Sin push, merge ni inicio de `H02-C.2.4` hasta autorización expresa.
+
+## H02-C.2.4 — Ciclo de vida de vinculación, desvinculación lógica e historial Git (2026-12-03)
+
+- **Backend ([github.repository.ts](backend/src/modules/github/github.repository.ts), [github-config-context.ts](backend/src/modules/github/github-config-context.ts), [github.service.ts](backend/src/modules/github/github.service.ts)):**
+  - Incorporado historial de revisiones confirmadas (`findGitConfigHistory`, orden descendente por `version`) en `persistence.history` y resumen de sincronización de ramas en solo lectura (`buildBranchSyncSummary` -> `persistence.branchSyncSummary`: rama principal y ramas propuestas existentes vs pendientes de creación, sin escrituras remotas).
+  - Corregida la coherencia tras desvinculación lógica (`UNLINKED`): `evaluateGitConfigRevalidation` marca `checks.unlinkedIntegration = true` (`OPERATIONAL_BLOCKED`) y `assembleConfigContext` diferencia `UNLINKED` en `readOnlyNotice`, permitiendo guardar nuevo borrador y confirmar `v2+` en el mismo u otro repositorio.
+  - Alineado `validateIntegrationAccess` con la guarda `mock` (`!isMock || NODE_ENV === 'test'`) para no acreditar `github_completed=true` en modo simulado.
+- **Frontend ([types/github.ts](prototype/src/types/github.ts), [apiClient.ts](prototype/src/services/api/apiClient.ts), [githubConfig.ts](prototype/src/features/projects/githubConfig.ts), [ProjectGitHubConfig.tsx](prototype/src/features/projects/ProjectGitHubConfig.tsx), [ProjectGitHubDiagnostics.tsx](prototype/src/features/projects/ProjectGitHubDiagnostics.tsx)):**
+  - Integrados `validateGitHubIntegration` (`Verificar acceso remoto`), `unlinkGitHubRepo` (`Desvincular repositorio` con confirmación), resumen de sincronización de ramas en solo lectura, historial de revisiones confirmadas y actualización del mensaje del asistente en `ProjectGitHubDiagnostics.tsx`.
+- **Verificación focalizada (sin mutaciones en GitHub real, `traceflow_mvp_dev` ni `traceflow_demo`):**
+  - `backend` `build`/`lint`, `Validar -Perfil C23R` (`6/6` `github-config.spec.ts`, `16/16` `cert-runner-safeguards.spec.ts`, `5/5` `githubConfig.spec.mjs`, `8/8` `navigation.spec.mjs`), `51/51` Vitest GitHub (`github-integration.spec.ts` `42/42`, `github-diagnostics.spec.ts` `3/3`, `github-config.spec.ts` `6/6`), `prototype` `build`/`lint`/`test` aprobados.
+  - Comprobación física en `127.0.0.1:5433/traceflow_cert` (rol efímero sin privilegios, proyecto sintético `PRJ-C24-1471C0` con `MockGitHubApiClient`): confirmar `v1`, `branchSyncSummary`, `unlinkRepository` (`UNLINKED` + `unlinkedIntegration=true`) y re-vinculación `v2` con `history=[2,1]` aprobados.
+
+**APTO PARA REVISIÓN.** Detenido sin push, merge ni inicio de `H02-C.3`.
+
+## H02-C.2.4-QA — Certificación visual y funcional E2E (2026-12-03)
+
+- **Ejecución E2E en Chromium sobre `127.0.0.1:5433/traceflow_cert` (`NODE_ENV=development`, `GITHUB_CLIENT_MODE=mock`, rol efímero sin privilegios, proyecto sintético `PRJ-C24QA-8867AB`):**
+  - Verificados en navegador real: borrador y confirmación simulada `v1`, verificación de acceso remoto (`VALIDATED` manteniendo `github_completed=false` y `realLinkAccredited=false`), resumen de sincronización de ramas en solo lectura, desvinculación lógica (`UNLINKED` + bloqueo `OPERATIONAL_BLOCKED`), revinculación `v2` en segundo repositorio e historial descendente `[v2, v1]`.
+  - Verificados controles RBAC: `PU-08`, `PU-06` y `PU-09` externo denegados (`403`); `PU-06` bloqueado en `/setup` (`AccessDeniedView`); `PU-03` limitado a solo lectura en el modal sin botones de guardado, confirmación, verificación, desvinculación ni revalidación.
+- **Defectos corregidos en [ProjectGitHubConfig.tsx](prototype/src/features/projects/ProjectGitHubConfig.tsx):**
+  - `setBranchesLoading` solo se activa cuando cambia `repoId` al seleccionar repositorio (evita estado `consultando…` persistente).
+  - Botón `Revalidar configuración` restringido a `readyContext.canConfigure` para evitar llamadas `403` desde vistas de solo lectura.
+- **Evidencias y regresión posterior:** `5` [capturas sintéticas](docs/evidence/mvp-h02/h02-c2.4), `prototype` `build`/`lint`/`test` y E2E Chromium con `0` errores de consola/página y `traceflow_mvp_dev`/`traceflow_demo` preservadas.
+
+**APTO PARA `H02-C.3` (cuando se autorice).** Sin push, merge ni inicio de `H02-C.3`.
+
+## H02-C.3.2 — Instalaciones organizacionales y observabilidad GitHub (2026-12-03)
+
+- **Backend ([github-api.client.ts](backend/src/modules/github/github-api.client.ts), [github.entity.ts](backend/src/modules/github/github.entity.ts), [register-installation.dto.ts](backend/src/modules/github/dtos/register-installation.dto.ts), [github-diagnostics.ts](backend/src/modules/github/github-diagnostics.ts), [github.repository.ts](backend/src/modules/github/github.repository.ts), [github.service.ts](backend/src/modules/github/github.service.ts), [github.controller.ts](backend/src/modules/github/github.controller.ts), [github.module.ts](backend/src/modules/github/github.module.ts)):**
+  - Expuestos `GET/POST /projects/:id/github/installations`, `GET/POST /organizations/:orgId/github-installations` y `GET /projects/:id/github/events` (solo lectura).
+  - Endurecido el registro/sincronización idempotente de instalaciones: bloqueo explícito de `PU-08`, aislamiento organizacional `DA-06` (`403` fuera de organización y `409 Conflict` ante intento de asociar un `installationId` ya registrado en otra organización), validación contra GitHub App (`getInstallation`, rechazo `404` si no existe, `400` si `suspended_at` o `expectedAccountLogin` distinto, `403` si falta `contents:read`), auditoría SHA-256 sin duplicar registros idempotentes y banderas explícitas `simulatedMode` / `realInstallationAccredited`.
+  - Añadido `findEventsByProject` en `GitHubRepository` (`postgres` y `mock`) con conteos por estado, paginación, filtro por `status`/`eventType`, resumen de payload redactado mediante `sanitizeGitHubDiagnosticText` y diagnóstico de webhooks en solo lectura (`endpointPath`, `webhookSecretConfigured`, `webhookReadinessState`, sin activación de webhooks).
+- **Frontend ([types/github.ts](prototype/src/types/github.ts), [apiClient.ts](prototype/src/services/api/apiClient.ts), [githubDiagnostics.ts](prototype/src/features/projects/githubDiagnostics.ts), [ProjectGitHubEvents.tsx](prototype/src/features/projects/ProjectGitHubEvents.tsx), [ProjectGitHubDiagnostics.tsx](prototype/src/features/projects/ProjectGitHubDiagnostics.tsx)):**
+  - Integrados listado/registro validado de instalaciones organizacionales (distinción visual `Simulado (mock — no acredita real)` vs `Acreditada en vivo`, formulario visible solo a `OWNER`/`ADMIN`) y pestaña `Eventos y Webhooks` (`?paso=github&vista=eventos`) con diagnóstico solo lectura y filtro por estado.
+- **Verificación focalizada y QA E2E (`127.0.0.1:5433/traceflow_cert`, fixtures sintéticos y `GITHUB_CLIENT_MODE=mock`):**
+  - Backend: `tsc --noEmit`, `npm run build` y `81/81` pruebas Vitest en `4` suites (`github-installations-observability.spec.ts` `4/4`, `github-integration.spec.ts` `42/42`, `github-webhooks.spec.ts` `32/32`, `github-diagnostics.spec.ts` `3/3`).
+  - Frontend: `githubDiagnostics.spec.mjs` `4/4`, `oxlint` `0` errores, `tsc -b` y `vite build` aprobados.
+  - E2E Chromium (`PRJ-C32-693123`): validados puertas HTTP RBAC/DA-06 (`PU-08` `403`, externo `403`, miembro `403`, cross-org `409`, login esperado `400`, suspendida `400`), registro UI + repetición idempotente sin duplicar `audit_log` y manteniendo `github_completed=false`, observabilidad de eventos con redacción `[TOKEN_REDACTADO]` y aislamiento interproyecto, y vista de solo lectura para miembro no administrador; `5` [capturas sintéticas](docs/evidence/mvp-h02/h02-c3.2) con `0` errores de consola/página.
+  - Preservación: `traceflow_mvp_dev` (`6` proyectos, `1` instalación, `0` eventos, `215` `audit_log`) y `traceflow_demo` (`4` proyectos, `1` instalación, `0` eventos, `35` `audit_log`) intactas; instalación real `187993171` no registrada (`real_inst=0`).
+
+**APTO PARA REVISIÓN Y SIGUIENTE INCREMENTO (`H02-C.3.3` cuando se autorice).** Commit local sin push ni merge.
+
+
+## SESSION-05 — Cierre controlado (2026-12-03)
+
+- **Base certificada y publicada:** H02-C.3.2 en 111bb73, rama feat/mvp-integral-traceflow. La divergencia previa era 0 remotos y 1 local respecto a 64e9c79. El escaneo del rango, incluido OCR de 5 imágenes, dio 0 hallazgos. GitHub confirmó 111bb73 tras el avance rápido.
+- **H02-C.3.3 suspendido:** árbol e índice limpios en la revisión inicial, sin cambios parciales recuperables ni rama WIP. La consulta de solo lectura de traceflow_cert no encontró proyectos ni tablas con los marcadores del incremento, ni sesiones de cliente ajenas.
+- **Continuidad al autorizarse:** implementar elegibilidad, endpoint e interfaz de activación, con validación de equipo, metodología, entregables e integración GitHub real. Resolver la atribución de roles de CU-35 entre el SRS y la matriz de perfiles. Contrastar las dependencias de ramas y exigir webhook validado según RN-12. Persistir DA-04 para habilitar RFC, con RBAC, aislamiento organizacional, idempotencia, transacciones, auditoría, protección contra simulación y bloqueo al desvincular. Ejecutar pruebas focalizadas y E2E en traceflow_cert.
+- **Respaldo privado:** TraceFlow_SESSION05_2026-12-03 junto al repositorio. Contiene los tres dumps, seis archivos de configuración y custodia, una guía y el manifiesto. Se comprobó la lectura completa de los tres archivos con pg_restore, la integridad SHA-256 de las 10 entradas y el acceso exclusivo en los 14 elementos, incluidas las carpetas. SHA-256 del manifiesto B06165B8C6804AE5E0002ACE4332D550F3B6653E0160B803C3F25347A416FFFE.
+- **Servicios:** backend y frontend detenidos, sin procesos temporales de TraceFlow identificados. PostgreSQL 17 conserva su listener en 127.0.0.1:5433. El cierre documental queda local.
+
+**APTO PARA CIERRE DE SESSION-05.** El próximo incremento es H02-C.3.3, pendiente de autorización.

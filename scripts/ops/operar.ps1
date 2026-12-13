@@ -61,8 +61,21 @@ function Invoke-Tool([string]$Name, [string]$Directory, [string[]]$Arguments, [h
     }
 }
 
+function Get-LoopbackNoProxyValue {
+    $required = @('localhost', '127.0.0.1', '::1')
+    $existing = @($env:NO_PROXY, $env:no_proxy) -join ',' -split ',' |
+        ForEach-Object { $_.Trim() } |
+        Where-Object { $_ }
+    $merged = [System.Collections.Generic.List[string]]::new()
+    foreach ($entry in @($existing + $required)) {
+        if ($merged -notcontains $entry) { $merged.Add($entry) }
+    }
+    return ($merged -join ',')
+}
+
 function Get-LocalEnvironment {
-    $environment = @{ NODE_OPTIONS = $null; NODE_PATH = $null; GITHUB_CLIENT_MODE = 'mock' }
+    $noProxy = Get-LoopbackNoProxyValue
+    $environment = @{ NODE_OPTIONS = $null; NODE_PATH = $null; GITHUB_CLIENT_MODE = 'mock'; NO_PROXY = $noProxy }
     foreach ($item in (Get-ChildItem Env: | Where-Object Name -Match '^(?:PG|TEST_DB_|SUPABASE_)|^(?:TEST_DATABASE_URL|DATABASE_URL|TRACEFLOW_CERT_LOCK_PID)$')) {
         $environment[$item.Name] = $null
     }
@@ -70,15 +83,17 @@ function Get-LocalEnvironment {
 }
 
 function Test-Port([int]$Port) {
-    $client = [Net.Sockets.TcpClient]::new()
-    try {
-        $connection = $client.ConnectAsync([Net.IPAddress]::Loopback, $Port)
-        return ($connection.Wait(400) -and $client.Connected)
-    } catch {
-        return $false
-    } finally {
-        $client.Dispose()
+    foreach ($address in @([Net.IPAddress]::Loopback, [Net.IPAddress]::IPv6Loopback)) {
+        $client = [Net.Sockets.TcpClient]::new($address.AddressFamily)
+        try {
+            $connection = $client.ConnectAsync($address, $Port)
+            if ($connection.Wait(400) -and $client.Connected) { return $true }
+        } catch {
+        } finally {
+            $client.Dispose()
+        }
     }
+    return $false
 }
 
 function Show-State {

@@ -1,4 +1,5 @@
 import type {
+  GitHubBranchSyncSummary,
   GitHubConfigContextData,
   GitHubConfigContextEcsReference,
   GitHubDirectoryRepositoryItem,
@@ -473,5 +474,79 @@ export function buildGitStructurePreview(input: {
     primaryBranch: primary,
     nodes,
     ecsPaths,
+  };
+}
+
+export function summarizeBranchSync(
+  draft: TempGitConfigDraft,
+  repoFullName: string,
+  existingBranches: string[],
+): GitHubBranchSyncSummary {
+  const existingSet = new Set(existingBranches.map(b => b.trim()));
+  const primary = draft.primaryBranch.trim();
+  const branches = draft.proposedBranches
+    .map(b => ({
+      name: b.name.trim(),
+      purpose: b.purpose,
+      baseBranch: b.baseBranch.trim() || primary,
+      ecsPathPrefix: b.ecsPathPrefix.trim(),
+      existsRemote: existingSet.has(b.name.trim()),
+    }))
+    .filter(b => Boolean(b.name));
+  const proposedExistingRemote = branches.filter(b => b.existsRemote).length;
+  return {
+    readOnly: true,
+    repoFullName,
+    primaryBranch: primary,
+    primaryBranchExistsRemote: Boolean(primary && existingSet.has(primary)),
+    proposedTotal: branches.length,
+    proposedExistingRemote,
+    proposedPendingCreation: branches.length - proposedExistingRemote,
+    branches,
+  };
+}
+
+export function getActiveLinkBannerMeta(persistence: GitHubConfigContextData['persistence'] | undefined): {
+  kind: 'LINKED_LIVE' | 'LINKED_MOCK' | 'DEGRADED' | 'UNLINKED' | 'NONE';
+  label: string;
+  detail: string;
+} {
+  const linked = persistence?.linkedIntegration ?? null;
+  const confirmed = persistence?.confirmed ?? null;
+  const isMock = persistence?.clientMode === 'mock';
+
+  if (linked) {
+    if (linked.validationStatus !== 'VALIDATED') {
+      return {
+        kind: 'DEGRADED',
+        label: `Vínculo degradado (${linked.validationStatus})`,
+        detail: linked.validationErrorMessage || `Requiere verificar acceso sobre ${linked.repoFullName}.`,
+      };
+    }
+    return isMock
+      ? {
+          kind: 'LINKED_MOCK',
+          label: `Vínculo simulado (${linked.repoFullName})`,
+          detail: 'Confirmación en modo mock: permite probar flujo local sin acreditar GitHub real.',
+        }
+      : {
+          kind: 'LINKED_LIVE',
+          label: `Repositorio vinculado (${linked.repoFullName})`,
+          detail: `Rama principal ${linked.defaultBranch} · acceso validado en GitHub real.`,
+        };
+  }
+
+  if (confirmed) {
+    return {
+      kind: 'UNLINKED',
+      label: `Revisión v${confirmed.version} desvinculada (UNLINKED)`,
+      detail: `Se conserva el historial hasta v${confirmed.version} sobre ${confirmed.repoFullName}; confirma un borrador para vincular de nuevo.`,
+    };
+  }
+
+  return {
+    kind: 'NONE',
+    label: 'Sin repositorio vinculado',
+    detail: 'Guarda un borrador y confírmalo para vincular un repositorio autorizado.',
   };
 }

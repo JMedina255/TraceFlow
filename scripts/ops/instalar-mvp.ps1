@@ -571,7 +571,7 @@ function Start-MvpServices([hashtable]$Secrets) {
             }
         }
         $health = Invoke-RestMethod "http://127.0.0.1:$BackendPort/api/v1/health" -NoProxy -TimeoutSec 5
-        $feResp = Invoke-WebRequest "http://localhost:$FrontendPort" -UseBasicParsing -TimeoutSec 5
+        $feResp = Invoke-WebRequest "http://localhost:$FrontendPort" -NoProxy -UseBasicParsing -TimeoutSec 5
         if ($health.status -ne 'ok' -or $health.database -ne 'connected' -or $feResp.StatusCode -ne 200) {
             throw 'Verificación post-arranque no confirmó health/frontend operativos.'
         }

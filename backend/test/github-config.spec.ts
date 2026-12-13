@@ -365,4 +365,122 @@ describe('H02-C.2.2: Configuración Git temporal en memoria y sugerencias MIMCP'
       deliverablesRevisionId: null,
     }, userJoanManager)).rejects.toThrow(ConflictException);
   });
+
+  it('H02-C.2.4: soporta desvinculación lógica UNLINKED, re-vinculación v2, historial descendente y resumen de ramas en solo lectura', async () => {
+    await githubRepo.saveOrganizationInstallation({
+      organizationId: 'c0000001-0000-0000-0000-000000000001',
+      installationId: 12345678,
+      accountLogin: 'exodo-org',
+      accountType: 'Organization',
+      targetId: 501,
+      repositorySelection: 'all',
+      permissions: { metadata: 'read', contents: 'write', pull_requests: 'write', issues: 'write' },
+      status: 'ACTIVE',
+    });
+
+    const draftV1 = await service.saveGitConfigDraft('PRJ-001', {
+      installationId: 12345678,
+      repoId: 9004,
+      repoOwner: 'exodo-org',
+      repoName: 'billetera-fintech-repo',
+      strategy: 'GITHUB_FLOW',
+      primaryBranch: 'main',
+      proposedBranches: [
+        { name: 'develop', purpose: 'INTEGRATION', baseBranch: 'main', protected: true, ecsPathPrefix: 'src/' },
+        { name: 'feature/auth-jwt', purpose: 'FEATURE', baseBranch: 'main', protected: false, ecsPathPrefix: 'src/auth/' },
+      ],
+      snapshotId: null,
+      deliverablesRevisionId: null,
+      baseVersion: 0,
+      expectedRevision: null,
+    }, userJoanManager);
+
+    githubClient.setMockRepoBranches(9004, ['main', 'develop']);
+
+    const v1 = await service.confirmAndLinkGitConfig('PRJ-001', {
+      draftRevision: draftV1.draft.id,
+      snapshotId: null,
+      deliverablesRevisionId: null,
+    }, userJoanManager);
+
+    expect(v1.confirmed.version).toBe(1);
+    expect(v1.context.persistence.history).toHaveLength(1);
+    expect(v1.context.persistence.branchSyncSummary).toEqual(
+      expect.objectContaining({
+        readOnly: true,
+        repoFullName: 'exodo-org/billetera-fintech-repo',
+        primaryBranch: 'main',
+        primaryBranchExistsRemote: true,
+        proposedTotal: 2,
+        proposedExistingRemote: 1,
+        proposedPendingCreation: 1,
+      }),
+    );
+
+    // En development + mock, validateIntegrationAccess tampoco acredita github_completed=true
+    const prevEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'development';
+    try {
+      const validated = await service.validateIntegrationAccess('PRJ-001', userJoanManager);
+      expect(validated.validation_status).toBe('VALIDATED');
+      const setupDev = await planningRepo.findSetupByProjectId('b0000001-0000-0000-0000-000000000001');
+      expect(setupDev?.github_completed).toBe(false);
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+    }
+
+    // Desvinculación lógica: conserva revisión v1 en historial pero reporta UNLINKED en revalidación y aviso
+    const unlinked = await service.unlinkRepository('PRJ-001', userJoanManager);
+    expect(unlinked.validation_status).toBe('UNLINKED');
+
+    const ctxAfterUnlink = await service.getConfigContext('PRJ-001', userJoanManager);
+    expect(ctxAfterUnlink.persistence.linkedIntegration).toBeNull();
+    expect(ctxAfterUnlink.persistence.realLinkAccredited).toBe(false);
+    expect(ctxAfterUnlink.persistence.revalidation.status).toBe('OPERATIONAL_BLOCKED');
+    expect(ctxAfterUnlink.persistence.revalidation.checks.unlinkedIntegration).toBe(true);
+    expect(ctxAfterUnlink.readOnlyNotice).toContain('UNLINKED');
+
+    // Tras desvincular, permite guardar borrador sobre otro repositorio (baseVersion=1) y confirmar v2
+    (githubClient as any).mockRepositories.push({
+      id: 99887767,
+      name: 'erp-core-repo',
+      full_name: 'exodo-org/erp-core-repo',
+      owner: { login: 'exodo-org', id: 501, type: 'Organization' },
+      private: false,
+      default_branch: 'main',
+      visibility: 'public',
+      permissions: { pull: true, push: true, admin: true },
+      html_url: 'https://github.com/exodo-org/erp-core-repo',
+      description: 'ERP Core',
+    });
+    githubClient.setMockRepoBranches(99887767, ['main']);
+
+    const draftV2 = await service.saveGitConfigDraft('PRJ-001', {
+      installationId: 12345678,
+      repoId: 99887767,
+      repoOwner: 'exodo-org',
+      repoName: 'erp-core-repo',
+      strategy: 'TRUNK_BASED',
+      primaryBranch: 'main',
+      proposedBranches: [
+        { name: 'release/v1.0', purpose: 'RELEASE', baseBranch: 'main', protected: true, ecsPathPrefix: 'src/' },
+      ],
+      snapshotId: null,
+      deliverablesRevisionId: null,
+      baseVersion: 1,
+      expectedRevision: null,
+    }, userJoanManager);
+
+    const v2 = await service.confirmAndLinkGitConfig('PRJ-001', {
+      draftRevision: draftV2.draft.id,
+      snapshotId: null,
+      deliverablesRevisionId: null,
+    }, userJoanManager);
+
+    expect(v2.confirmed.version).toBe(2);
+    expect(v2.integration?.repo_full_name).toBe('exodo-org/erp-core-repo');
+    expect(v2.context.persistence.history.map((h) => h.version)).toEqual([2, 1]);
+    expect(v2.context.persistence.history[0].repoFullName).toBe('exodo-org/erp-core-repo');
+    expect(v2.context.persistence.history[1].repoFullName).toBe('exodo-org/billetera-fintech-repo');
+  });
 });

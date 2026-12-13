@@ -1,5 +1,10 @@
 import { GITHUB_STATE_META } from '../../types/github';
-import type { GitHubConnectionState, GitHubDiagnosticsData } from '../../types/github';
+import type {
+  GitHubConnectionState,
+  GitHubDiagnosticsData,
+  OrganizationInstallationSummary,
+  WebhookReadinessState,
+} from '../../types/github';
 
 export const GITHUB_STATES_ORDER: GitHubConnectionState[] = [
   'NOT_CONFIGURED',
@@ -149,3 +154,62 @@ export function getGitHubCardHeadline(data: GitHubDiagnosticsData): { title: str
       };
   }
 }
+
+export function getInstallationAccreditationBadge(inst: Pick<
+  OrganizationInstallationSummary,
+  'status' | 'simulatedMode' | 'realInstallationAccredited' | 'remoteSuspended' | 'identityVerified'
+>): { label: string; toneClass: string } {
+  if (inst.remoteSuspended || inst.status === 'SUSPENDED') {
+    return { label: 'Suspendida', toneClass: 'bg-rose-100 text-rose-900 border border-rose-200' };
+  }
+  if (inst.status !== 'ACTIVE') {
+    return { label: inst.status, toneClass: 'bg-slate-100 text-slate-800 border border-slate-200' };
+  }
+  if (inst.simulatedMode) {
+    return {
+      label: 'Simulado (mock — no acredita real)',
+      toneClass: 'bg-amber-100 text-amber-950 border border-amber-200',
+    };
+  }
+  if (inst.realInstallationAccredited && inst.identityVerified) {
+    return {
+      label: 'Acreditada en vivo',
+      toneClass: 'bg-emerald-100 text-emerald-950 border border-emerald-200',
+    };
+  }
+  return {
+    label: 'Sin verificación remota',
+    toneClass: 'bg-orange-100 text-orange-950 border border-orange-200',
+  };
+}
+
+export const WEBHOOK_READINESS_META: Record<
+  WebhookReadinessState,
+  { label: string; badgeClass: string; description: string }
+> = {
+  READY_LIVE: {
+    label: 'Listo para recepción en vivo',
+    badgeClass: 'bg-emerald-100 text-emerald-950 border-emerald-200',
+    description: 'Modo live con secreto HMAC, instalación activa y repositorio VALIDATED.',
+  },
+  BLOCKED_MOCK_MODE: {
+    label: 'Modo simulado (webhooks reales inactivos)',
+    badgeClass: 'bg-amber-100 text-amber-950 border-amber-200',
+    description: 'El entorno ejecuta cliente mock; los eventos no acreditan recepción real desde GitHub.',
+  },
+  MISSING_SECRET: {
+    label: 'Falta GITHUB_WEBHOOK_SECRET',
+    badgeClass: 'bg-rose-100 text-rose-950 border-rose-200',
+    description: 'La firma HMAC-SHA256 no está configurada para validar entregas entrantes.',
+  },
+  NO_ACTIVE_INSTALLATION: {
+    label: 'Sin instalación activa',
+    badgeClass: 'bg-orange-100 text-orange-950 border-orange-200',
+    description: 'La organización aún no tiene una instalación GitHub App activa asociada.',
+  },
+  NO_VALIDATED_REPO: {
+    label: 'Sin repositorio VALIDATED',
+    badgeClass: 'bg-slate-100 text-slate-800 border-slate-300',
+    description: 'Se requiere un repositorio vinculado en estado VALIDATED para correlacionar entregas.',
+  },
+};

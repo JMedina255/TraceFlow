@@ -3,11 +3,13 @@ import test from 'node:test';
 import {
   getGitHubCardHeadline,
   getGitHubCredentialChecklist,
+  getInstallationAccreditationBadge,
   GITHUB_CAPABILITY_LABELS,
   GITHUB_ENV_PLACEHOLDERS,
   GITHUB_MINIMAL_SETUP_GUIDE,
   GITHUB_REQUIRED_PERMISSION_ITEMS,
   GITHUB_STATES_ORDER,
+  WEBHOOK_READINESS_META,
 } from './githubDiagnostics.ts';
 import { GITHUB_STATE_META } from '../../types/github.ts';
 
@@ -104,4 +106,48 @@ test('Checklist de credenciales redacta clave PEM y reporta permisos mínimos y 
   assert.equal(GITHUB_CAPABILITY_LABELS.length, 5);
   assert.equal(GITHUB_MINIMAL_SETUP_GUIDE.length, 4);
   assert.ok(GITHUB_ENV_PLACEHOLDERS.some(item => item.variable === 'GITHUB_APP_PRIVATE_KEY_PATH'));
+});
+
+test('getInstallationAccreditationBadge distingue explícitamente modo mock, acreditación en vivo y suspendida', () => {
+  const mockBadge = getInstallationAccreditationBadge({
+    status: 'ACTIVE',
+    simulatedMode: true,
+    realInstallationAccredited: false,
+    remoteSuspended: false,
+    identityVerified: true,
+  });
+  assert.match(mockBadge.label, /Simulado/i);
+
+  const liveBadge = getInstallationAccreditationBadge({
+    status: 'ACTIVE',
+    simulatedMode: false,
+    realInstallationAccredited: true,
+    remoteSuspended: false,
+    identityVerified: true,
+  });
+  assert.match(liveBadge.label, /Acreditada en vivo/i);
+
+  const suspendedBadge = getInstallationAccreditationBadge({
+    status: 'ACTIVE',
+    simulatedMode: false,
+    realInstallationAccredited: false,
+    remoteSuspended: true,
+    identityVerified: true,
+  });
+  assert.match(suspendedBadge.label, /Suspendida/i);
+});
+
+test('WEBHOOK_READINESS_META cubre todos los estados de diagnóstico webhook de solo lectura', () => {
+  const keys = Object.keys(WEBHOOK_READINESS_META);
+  assert.deepEqual(keys.sort(), [
+    'BLOCKED_MOCK_MODE',
+    'MISSING_SECRET',
+    'NO_ACTIVE_INSTALLATION',
+    'NO_VALIDATED_REPO',
+    'READY_LIVE',
+  ]);
+  for (const state of keys) {
+    assert.ok(WEBHOOK_READINESS_META[state].label.length > 0);
+    assert.ok(WEBHOOK_READINESS_META[state].description.length > 0);
+  }
 });

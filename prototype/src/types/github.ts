@@ -281,7 +281,39 @@ export interface GitHubConfigRevalidation {
     repoChangedOrUnavailable: boolean;
     primaryBranchMissing: boolean;
     ecsReferencesChanged: boolean;
+    unlinkedIntegration?: boolean;
   };
+}
+
+export interface GitHubConfigHistoryEntry {
+  id: string;
+  version: number;
+  baseVersion: number;
+  repoFullName: string;
+  githubRepoId: number;
+  strategy: GitStrategyCode;
+  primaryBranch: string;
+  proposedBranchesCount: number;
+  contentHash: string;
+  githubIntegrationId: string | null;
+  updatedAt: string;
+}
+
+export interface GitHubBranchSyncSummary {
+  readOnly: true;
+  repoFullName: string;
+  primaryBranch: string;
+  primaryBranchExistsRemote: boolean;
+  proposedTotal: number;
+  proposedExistingRemote: number;
+  proposedPendingCreation: number;
+  branches: Array<{
+    name: string;
+    purpose: PersistedProposedBranch['purpose'];
+    baseBranch: string;
+    ecsPathPrefix: string;
+    existsRemote: boolean;
+  }>;
 }
 
 export interface GitHubConfigContextData {
@@ -318,6 +350,8 @@ export interface GitHubConfigContextData {
     realLinkAccredited?: boolean;
     draft: GitHubConfigRevision | null;
     confirmed: GitHubConfigRevision | null;
+    history?: GitHubConfigHistoryEntry[];
+    branchSyncSummary?: GitHubBranchSyncSummary | null;
     linkedIntegration: {
       id: string;
       repoFullName: string;
@@ -331,4 +365,126 @@ export interface GitHubConfigContextData {
     } | null;
     revalidation: GitHubConfigRevalidation;
   };
+}
+
+export interface OrganizationInstallationSummary {
+  id: string;
+  organizationId: string;
+  installationId: number;
+  accountLogin: string;
+  accountType: 'Organization' | 'User';
+  targetId: number | null;
+  status: string;
+  repositorySelection: string;
+  permissions: Record<string, string>;
+  missingReadPermissions: string[];
+  missingLinkPermissions: string[];
+  installedBy: string | null;
+  installedAt: string;
+  updatedAt: string;
+  remoteValidated: boolean;
+  remoteSuspended: boolean;
+  identityVerified: boolean;
+  simulatedMode: boolean;
+  realInstallationAccredited: boolean;
+  error: string | null;
+}
+
+export interface ProjectGitHubInstallationsData {
+  organization: {
+    id: string;
+    code: string;
+    name: string;
+  };
+  canRegister: boolean;
+  mode: 'live' | 'mock';
+  silentFallbackAllowed: false;
+  realInstallationAccreditationPossible: boolean;
+  summary: string;
+  checkedAt: string;
+  items: OrganizationInstallationSummary[];
+}
+
+export interface RegisterGitHubInstallationData {
+  installation: OrganizationInstallationSummary;
+  wasIdempotent: boolean;
+  simulatedMode: boolean;
+  realInstallationAccredited: boolean;
+  mode: 'live' | 'mock';
+}
+
+export type GitHubEventProcessingStatus = 'PENDING' | 'PROCESSING' | 'PROCESSED' | 'FAILED';
+
+export interface ProjectGitHubEventSummaryItem {
+  id: string;
+  deliveryId: string;
+  eventType: string;
+  action: string | null;
+  installationId: number;
+  githubRepoId: number | null;
+  processingStatus: GitHubEventProcessingStatus;
+  correlationStatus: 'NONE' | 'AUTORIZADO' | 'PENDIENTE_DE_CORRELACION' | 'OUT_OF_BAND' | 'RECHAZADO';
+  attempts: number;
+  maxAttempts: number;
+  createdAt: string;
+  lastAttemptAt: string | null;
+  processedAt: string | null;
+  errorMessage: string | null;
+  payloadSummary: {
+    ref: string | null;
+    branch: string | null;
+    beforeSha: string | null;
+    afterSha: string | null;
+    commitCount: number;
+    repositoryFullName: string | null;
+    senderLogin: string | null;
+    headCommitMessage: string | null;
+  };
+  simulatedMode: boolean;
+}
+
+export type WebhookReadinessState =
+  | 'READY_LIVE'
+  | 'BLOCKED_MOCK_MODE'
+  | 'MISSING_SECRET'
+  | 'NO_ACTIVE_INSTALLATION'
+  | 'NO_VALIDATED_REPO';
+
+export interface ProjectGitHubEventsData {
+  project: {
+    id: string;
+    code: string;
+    name: string;
+    organizationId: string | null;
+  };
+  mode: 'live' | 'mock';
+  silentFallbackAllowed: false;
+  checkedAt: string;
+  webhookDiagnostics: {
+    endpointPath: '/api/v1/github/webhook';
+    projectEndpointPath: string;
+    webhookSecretConfigured: boolean;
+    webhookReadinessState: WebhookReadinessState;
+    webhooksOperational: boolean;
+    realWebhookAccredited: boolean;
+    activeInstallationCount: number;
+    linkedRepoFullName: string | null;
+    linkedRepoStatus: string | null;
+    missingRequirements: string[];
+    readOnlyNote: string;
+  };
+  counts: {
+    total: number;
+    pending: number;
+    processing: number;
+    processed: number;
+    failed: number;
+  };
+  pagination: {
+    page: number;
+    pageSize: number;
+    totalItems: number;
+    totalPages: number;
+  };
+  items: ProjectGitHubEventSummaryItem[];
 }

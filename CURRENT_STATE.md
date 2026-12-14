@@ -402,3 +402,25 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - **Servicios:** backend y frontend detenidos, sin procesos temporales de TraceFlow identificados. PostgreSQL 17 conserva su listener en 127.0.0.1:5433. El cierre documental queda local.
 
 **APTO PARA CIERRE DE SESSION-05.** El próximo incremento es H02-C.3.3, pendiente de autorización.
+
+## SESSION-06 — GIT-02 (2026-12-13)
+
+- **CERT · PASS.** Instalación `187993171` acreditada `live` para `ORG-EXODO`, con idempotencia, RBAC 403, DA-06 409, cadena SHA-256 íntegra y filas preexistentes preservadas en 40 tablas.
+- **DEV · Acceso recuperado.** GIT-02-R2 restableció la contraseña de `USR-001` en una sola transacción, revocó una sesión y preservó identidad, perfiles, membresías y proyectos. El acceso manual con la nueva credencial pasó y permitió confirmar `PU-09` en la sesión del mismo `OWNER`. [HANDOFF §§67–68](docs/evidence/mvp-h01/HANDOFF.md).
+- **DEV · PASS.** Instalación `187993171` de `JMedina255` en `ORG-EXODO`, `ACTIVE` y acreditada en modo `live`. La repetición fue idempotente. Una fila y un evento `GITHUB_INSTALLATION_REGISTERED`, con 222 entradas de auditoría SHA-256 íntegras. La UI conserva la acreditación tras recargar. No se vinculó un repositorio. [HANDOFF §68](docs/evidence/mvp-h01/HANDOFF.md).
+
+## SESSION-06 — GIT-03 / GIT-04 parcial / GIT-05-PRE (2026-12-13)
+
+- **GIT-03 · PASS.** El catálogo `live` de `PRJ-001` en API y UI mostró solo el sandbox de la instalación `187993171` (`selected`). Filtros comprobados e instalación suspendida rechazada con 403. DA-06 contrastado con H02-C.2.1.
+- **GIT-04 · Parcial.** Cero ramas, rama base declarada `master` sin publicar y sin commits. GitHub devolvió un colaborador. TraceFlow carece de endpoint e interfaz de colaboradores.
+- **GIT-05-PRE · PASS.** `metadata:read`, `contents:read`, `pull_requests:read` y `push=false`. Preparada la elevación mínima a `contents:write` con aceptación de la instalación y verificación por token nuevo. GIT-05 sigue abierto. DEV conservó 222 entradas de auditoría, la asociación activa y cero vínculos para esa instalación. [HANDOFF §69](docs/evidence/mvp-h01/HANDOFF.md).
+
+## SESSION-06 — GIT-04-R / GIT-05 (2026-12-13)
+
+- **GIT-04-R · PASS de ramas y último commit.** GitHub y la API de TraceFlow devolvieron `master` y `d8a2e143d7dd781ebf46e9bf8a142ff69afd8176` con el mismo SHA, autor, fecha y mensaje. La UI corroboró los datos después de renovar la sesión `PU-09`. Falta la consulta de colaboradores en TraceFlow.
+- **GIT-05 · FAIL para escritura.** El token nuevo mantiene `contents:read`, GitHub reporta `push=false` y el catálogo live clasifica el sandbox como `NO_ACCESS`. `selected` conserva solo ese repositorio. Las huellas de 39 tablas, incluida la auditoría previa a la renovación, permanecen iguales. La cadena SHA-256 sigue íntegra con 224 entradas, incluidas dos de inicio de sesión. [HANDOFF §70](docs/evidence/mvp-h01/HANDOFF.md).
+
+## SESSION-06-R — S06-REC-02 / SEC-03 (2026-12-14)
+
+- **Recuperación · Respaldo PASS.** Respaldo privado actualizado de `traceflow_mvp_dev` verificado por SHA-256, ACL exclusiva y lectura completa. PostgreSQL 17 permanece activo en `5433`; backend y frontend quedan detenidos.
+- **SEC-03 · Preparada, pendiente de autorización.** `traceflow_app` sirve a DEV y DEMO en el mismo PostgreSQL 17. Las copias activas de la credencial están en los `DATABASE_URL` de `backend/.env` y `credenciales.env` en custodia. CERT conserva su rol efímero. El plan valida la credencial nueva en ambas bases y el rechazo `28P01` de la anterior, con recuperación mediante otra credencial nueva si fuera necesario. [HANDOFF §71](docs/evidence/mvp-h01/HANDOFF.md).

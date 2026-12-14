@@ -1,0 +1,125 @@
+# TraceFlow SCM — Hoja de ruta del MVP
+
+**Corte S06-PLAN-01 · 2026-12-13.** Rama `feat/mvp-integral-traceflow`, base `58eea0f`, alineada con su referencia remota local. `master` diverge. Las sesiones indican el orden previsto y pueden ajustarse según la evidencia y las dependencias.
+
+**Próximo hito.** Autorizar y ejecutar `SEC-03` con el respaldo privado de DEV verificado. Backend y frontend permanecen detenidos durante la recuperación. Tras restablecer DEV en modo `live` con autorización, retomar la consulta de colaboradores (`GIT-04-C`). [HANDOFF §§70–71](docs/evidence/mvp-h01/HANDOFF.md).
+
+## Cómo usar esta hoja de ruta
+
+- **PENDIENTE** requiere ejecución o evidencia para el alcance indicado. **EN CURSO** tiene trabajo iniciado. **IMPLEMENTADO** cuenta con una entrega funcional o documental y puede requerir validación adicional. **CERTIFICADO** cumple el criterio de aceptación con evidencia suficiente para el entorno y modo indicados. **BLOQUEADO** depende de una condición o decisión aún sin resolver.
+- La casilla indica que la tarea se cerró. Mantenerla abierta mientras falte trabajo, evidencia o autorización. Al cerrar un incremento, actualizar solo sus tareas, enlazar la evidencia y señalar el próximo hito. Consultar [CURRENT_STATE](CURRENT_STATE.md) para el estado técnico y [HANDOFF](docs/evidence/mvp-h01/HANDOFF.md) para el detalle de recuperación y certificación.
+- El alcance del MVP queda congelado en el [SRS](docs/FD03-EPIS-Informe_SRS.md). Toda ampliación requiere autorización. TraceFlow gestiona la gobernanza y la trazabilidad SCM. GitHub ejecuta las operaciones Git. Para actuar sobre discrepancias de requisitos, registrar primero la decisión del responsable.
+
+## Fase 0 — Recuperación del entorno (SESSION-06)
+
+**Aceptación.** Acreditar la respuesta de la API en `3001`, la carga y navegación funcional de la SPA en `5173` y su operación en DEV con PostgreSQL `5433`. Confirmar el modo del entorno antes de interpretar la evidencia. El control de salud de SESSION-05 correspondió a Demo en `mock`.
+
+- [x] Localizar repositorio. **IMPLEMENTADO**.
+- [x] Diagnosticar estado Git. **IMPLEMENTADO**.
+- [x] Identificar divergencia con master. **IMPLEMENTADO**.
+- [x] Publicar cierre SESSION-05. **IMPLEMENTADO**. Ver [cierre y continuidad](docs/evidence/mvp-h01/HANDOFF.md#61-session-05--cierre-controlado-y-continuidad-2026-12-03).
+- [x] Verificar herramientas, dependencias y custodia privada. **IMPLEMENTADO**.
+- [x] Levantar entorno DEV. **IMPLEMENTADO**, según la base operativa autorizada de SESSION-06.
+- [x] Verificar salud funcional de la aplicación. **CERTIFICADO** en S06-SALUD-R para alcance de solo lectura. Health, conexión efectiva a `traceflow_mvp_dev:5433`, SPA en modo `api` y navegación anónima verificados. [Evidencia manual y directa, HANDOFF §64](docs/evidence/mvp-h01/HANDOFF.md).
+
+## Fase I — Integración GitHub (SESSION-06/07)
+
+**Dependencias y aceptación.** Completar Fase 0 y contar con una GitHub App, instalación y repositorio de prueba autorizados. Para el vínculo formal se requiere `contents:write`, acceso efectivo y una rama publicada. Para cerrar la fase, acreditar el alcance de cada instalación, los permisos efectivos, la entrega y el procesamiento de webhooks reales, la sincronización y la recuperación del vínculo. Toda configuración remota requiere autorización.
+
+- [x] GIT-01: Diagnosticar integración GitHub real. **CERTIFICADO** en solo lectura mediante el cliente existente en modo `live` sin fallback. App, instalación y sandbox identificados. La API permitió leer metadatos y consultar ramas, aunque reportó `pull=false` y `push=false` para el repositorio. Quedan bloqueados el vínculo, la escritura, el webhook y la activación. [HANDOFF §64](docs/evidence/mvp-h01/HANDOFF.md).
+- [x] GIT-02: Certificar instalaciones organizacionales. **CERTIFICADO**. CERT aprobó alta `live`, idempotencia, RBAC y aislamiento. Tras verificar el respaldo privado, `USR-001` (`PU-09`, `OWNER`) acreditó `187993171` en `ORG-EXODO` en DEV. PostgreSQL confirmó una asociación `ACTIVE` y un solo evento de alta tras la repetición. La UI conservó la acreditación al recargar. [HANDOFF §68](docs/evidence/mvp-h01/HANDOFF.md).
+- [x] GIT-03: Validar acceso a repositorios autorizados. **CERTIFICADO**. API y UI en `live` mostraron solo el sandbox para la instalación `187993171` (`selected`). Se verificaron los filtros y el rechazo 403 de la instalación suspendida. El aislamiento de membresía DA-06 se contrastó con las pruebas de H02-C.2.1. [HANDOFF §69](docs/evidence/mvp-h01/HANDOFF.md).
+- [ ] GIT-04: Consultar ramas, commits y colaboradores. **EN CURSO**. `master` y su último commit fueron certificados en la API y la UI de TraceFlow contra GitHub. Falta implementar y verificar la consulta de colaboradores en TraceFlow. La lectura directa en GitHub fue acreditada en §69. [HANDOFF §70](docs/evidence/mvp-h01/HANDOFF.md).
+- [ ] GIT-05: Validar permisos efectivos. **BLOQUEADO**. Un token nuevo de `187993171` aún obtuvo `contents:read` y GitHub devolvió `push=false`. API y UI de TraceFlow confirmaron `NO_ACCESS` para los indicadores de repositorio. `selected` conserva solo el sandbox. Falta aprobar `contents:write` en App e instalación y verificar `WRITE_PUSH`. [HANDOFF §70](docs/evidence/mvp-h01/HANDOFF.md).
+- [ ] GIT-06: Configurar y verificar webhooks reales. **BLOQUEADO** hasta autorizar la configuración y disponer de secreto, endpoint alcanzable y suscripción a los eventos requeridos. En GIT-01 el secreto local estaba ausente, `push` no figuraba en la instalación y la consulta de configuración remota devolvió HTTP 404.
+- [ ] GIT-07: Certificar eventos y sincronización. **BLOQUEADO** por `GIT-06`. Reutilizar el procesamiento y la observabilidad existentes. Acreditar entrega real, idempotencia y trazabilidad de la sincronización.
+- [ ] GIT-08: Validar desvinculación y recuperación. **IMPLEMENTADO**. H02-C.2.4-QA acreditó desvinculación lógica, bloqueo, revinculación e historial en `mock`. Falta verificar el ciclo en vivo.
+
+Evidencia de referencia en [H02-C.1-R a H02-C.2.3-R](CURRENT_STATE.md#h02-c1-r--conexión-real-github-en-solo-lectura-2026-12-01), [H02-C.2.4-QA](docs/evidence/mvp-h02/h02-c2.4) y [H02-C.3.2](docs/evidence/mvp-h02/h02-c3.2).
+
+## Fase II — Activación SCM (SESSION-08 / H02-C.3.3)
+
+**Dependencias y aceptación.** Reutilizar equipo/RACI, metodología, planificación y entregables ya certificados en su alcance (H02-B1.5 y H02-B2.3 a H02-B5.3). Resolver `ACT-01` y acreditar el vínculo de Fase I antes de habilitar la transición. Cierre con `RF-23`, `RN-12`, `RN-13`, `RN-15` y `DG-INIT-09` trazados a pruebas físicas y E2E en `traceflow_cert`. La simulación, desvinculación o pérdida de elegibilidad deben impedir nuevas operaciones SCM. [SRS](docs/FD03-EPIS-Informe_SRS.md) · [SAD §29](docs/SAD_FINAL.md#29-inicialización-de-proyectos-gobernanza-github-y-salvaguardas-scm-init-h01-r).
+
+- [ ] ACT-01: Resolver discrepancia de roles CU-35. **BLOQUEADO** hasta acordar la atribución por transición.
+- [ ] ACT-02: Validar equipo y responsabilidades. **PENDIENTE** en la activación. Reutilizar el equipo confirmado y las reglas RACI y SoD de H02-B4.3.
+- [ ] ACT-03: Validar metodología y entregables. **PENDIENTE** en la activación. Reutilizar snapshots y revisiones vigentes de H02-B2.3, H02-B3.3 y H02-B5.3.
+- [ ] ACT-04: Validar integración GitHub real. **PENDIENTE**. Consumir el resultado acreditado del vínculo de Fase I.
+- [ ] ACT-05: Verificar permisos y dependencias de ramas. **PENDIENTE**. Contrastar permisos efectivos, ramas requeridas y dependencias con la configuración vigente.
+- [ ] ACT-06: Validar webhook según RN-12. **BLOQUEADO** por `GIT-06` y `GIT-07`.
+- [ ] ACT-07: Implementar endpoint de activación. **PENDIENTE**. Validar elegibilidad y autorización en servidor.
+- [ ] ACT-08: Implementar interfaz de activación. **PENDIENTE**. Reflejar elegibilidad e impedimentos devueltos por la API.
+- [ ] ACT-09: Persistir DA-04 y habilitar RFC. **PENDIENTE**. Verificar habilitación solo tras activación válida y bloqueo ante pérdida del vínculo.
+- [ ] ACT-10: Certificar RBAC, aislamiento, auditoría, idempotencia y transacciones. **PENDIENTE**. Cubrir permisos, concurrencia, rollback, cadena SHA-256 y las salvaguardas de Fase II.
+
+## Fase III — Gestión de configuración (SESSION-09/10)
+
+**Dependencias y aceptación.** Reutilizar las referencias a ECS de entregables, la lectura básica y el historial de rutas. Con Fases I y II acreditadas, demostrar que inventario, versiones, líneas base y cambios se pueden rastrear desde el proyecto y la RFC hasta el repositorio, ruta y commit SHA autorizados. [SRS, CU-09/CU-20/CU-26](docs/FD03-EPIS-Informe_SRS.md) · [SAD §§19–21](docs/SAD_FINAL.md#19-gestión-de-configuración-y-bibliotecas-dg-d04).
+
+- [ ] GCS-01: Revisar inventario ECS. **PENDIENTE**. Reutilizar la lectura básica existente.
+- [ ] GCS-02: Vincular ECS con recursos y rutas GitHub. **PENDIENTE**. Reutilizar las referencias de entregables y el historial de rutas.
+- [ ] GCS-03: Identificar versiones mediante commit SHA. **PENDIENTE**.
+- [ ] GCS-04: Consultar ramas relacionadas. **PENDIENTE**. Reutilizar `GIT-04`.
+- [ ] GCS-05: Gestionar responsables y permisos internos. **PENDIENTE**.
+- [ ] GCS-06: Gestionar líneas base. **PENDIENTE**. Reutilizar tablas y guardas de inmutabilidad.
+- [ ] GCS-07: Identificar cambios entre versiones. **PENDIENTE**.
+- [ ] GCS-08: Vincular ECS con RFC. **PENDIENTE**. Verificar el vínculo y el aislamiento en el flujo completo.
+- [ ] GCS-09: Certificar historial y trazabilidad. **PENDIENTE**.
+
+## Fase IV — Control de cambios (SESSION-11)
+
+**Dependencias y aceptación.** Requiere `ACT-09` y el inventario y versiones de Fase III. Reutilizar `CU-04` y las vistas del flujo ya modeladas. Acreditar el expediente desde su radicación hasta su cierre, con decisiones, transiciones, doble llave, ECN cuando corresponda, evidencias GitHub y segregación de funciones conforme al SRS. [SRS, TB-07 y §5](docs/FD03-EPIS-Informe_SRS.md) · [SAD, MOD-04](docs/SAD_FINAL.md).
+
+- [ ] RFC-01: Validar registro de RFC. **IMPLEMENTADO** el registro base `CU-04`. Falta validar el flujo con DA-04 vigente y las brechas de `CU-04` registradas en SRS §6.2.
+- [ ] RFC-02: Evaluación de impacto. **PENDIENTE** en API y persistencia. Existe flujo simulado en interfaz.
+- [ ] RFC-03: Aprobación o rechazo. **PENDIENTE** en API y persistencia. Reutilizar el diseño de doble llave y CCB.
+- [ ] RFC-04: Implementación autorizada. **PENDIENTE**.
+- [ ] RFC-05: Vinculación de commits y evidencias. **PENDIENTE**.
+- [ ] RFC-06: Verificación y cierre. **PENDIENTE**.
+- [ ] RFC-07: Certificar transiciones, RBAC y segregación de funciones. **PENDIENTE**.
+
+## Fase V — Pruebas y auditorías (SESSION-12/13)
+
+**Dependencias y aceptación.** Requiere los flujos de Fases I–IV y la lista de casos obligatorios trazada al SRS. Reutilizar la certificación administrativa, MIMCP y GitHub, y el guion DEMO-01. Cerrar con evidencia por caso y perfil, pruebas negativas de aislamiento y SoD, actas PCA/FCA, regresión y recuperación ensayada con preservación de datos. [HANDOFF](docs/evidence/mvp-h01/HANDOFF.md) · [Guía del MVP](GUIA_MVP_TRACEFLOW.md).
+
+- [ ] QA-01: Validar casos de uso obligatorios. **PENDIENTE**.
+- [ ] QA-02: Pruebas manuales PU-01 a PU-09. **PENDIENTE**. SESSION-05 acreditó acceso de los nueve perfiles en Demo y recorridos focalizados `PU-08`/`PU-09`.
+- [ ] QA-03: Integración, aislamiento y seguridad. **PENDIENTE** para alcance integral. Reutilizar las pruebas por módulo ya acreditadas.
+- [ ] QA-04: Consistencia de interfaces. **PENDIENTE**.
+- [ ] QA-05: Auditorías PCA y FCA. **PENDIENTE**.
+- [ ] QA-06: Corrección de defectos. **PENDIENTE**, según la evidencia de esta fase.
+- [ ] QA-07: Regresión automatizada. **PENDIENTE** para alcance integral.
+- [ ] QA-08: Recuperación y preservación de datos. **PENDIENTE** para la versión candidata. Reutilizar los procedimientos ya ensayados.
+
+## Fase VI — Informes de estado (SESSION-14)
+
+**Dependencias y aceptación.** Requiere datos oficiales de Fases I–IV y controles de Fase V. Reutilizar el dashboard, el historial de eventos GitHub y la bitácora SHA-256. Para `CU-27`/`CU-28`, cotejar cada informe con los registros fuente para el mismo ámbito, estado y periodo, incluyendo exclusión de datos de otros proyectos u organizaciones. [SRS, RF-16 a RF-18](docs/FD03-EPIS-Informe_SRS.md) · [SAD, MOD-07/MOD-09](docs/SAD_FINAL.md).
+
+- [ ] INF-01: Estado de proyectos. **PENDIENTE**.
+- [ ] INF-02: Inventario y versiones de ECS. **PENDIENTE**.
+- [ ] INF-03: Estado de RFC. **PENDIENTE**.
+- [ ] INF-04: Líneas base. **PENDIENTE**.
+- [ ] INF-05: Actividad GitHub. **PENDIENTE** como informe. Ya existe historial filtrado de eventos en H02-C.3.2.
+- [ ] INF-06: Auditoría y trazabilidad. **PENDIENTE** como informe. Ya existe la bitácora inmutable encadenada.
+- [ ] INF-07: Certificar coherencia de los datos reportados. **PENDIENTE**.
+
+## Fase VII — Liberación final (SESSION-15)
+
+**Dependencias y aceptación.** Requiere las fases previas y una versión candidata identificada por commit. Cerrar con pruebas y trazabilidad de esa versión, instalación reproducible, demostración, respaldos verificados y acta aprobada. La reconciliación de `master` y la publicación requieren autorización explícita.
+
+- [ ] REL-01: Certificación integral. **PENDIENTE**.
+- [ ] REL-02: Matriz de trazabilidad. **PENDIENTE** para la versión candidata. Reutilizar la [matriz vigente](docs/MATRIZ_TRAZABILIDAD.md).
+- [ ] REL-03: Alineación SRS/SAD/código. **PENDIENTE**. Incorporar las decisiones documentales aprobadas y contrastar la versión candidata.
+- [ ] REL-04: Manuales de instalación y usuario. **IMPLEMENTADO** el material base en PORT-01/02. Revisarlo para la versión candidata. [Instalación](README_INSTALACION_MVP.md) · [Uso](GUIA_MVP_TRACEFLOW.md).
+- [ ] REL-05: Datos de demostración. **IMPLEMENTADO** el aprovisionamiento reproducible DEMO-01 para nueve perfiles. Falta verificar los datos de la versión candidata.
+- [ ] REL-06: Distribución optimizada. **PENDIENTE** para la entrega final. Reutilizar el instalador reproducible certificado en entorno aislado (PORT-01).
+- [ ] REL-07: Respaldos finales. **PENDIENTE**.
+- [ ] REL-08: Reconciliación controlada de master. **BLOQUEADO** hasta revisar la divergencia y obtener autorización explícita.
+- [ ] REL-09: Etiqueta v1.0.0-mvp. **PENDIENTE**, tras certificación y reconciliación autorizada.
+- [ ] REL-10: Acta de aceptación y cierre. **PENDIENTE**.
+
+## Discrepancias por resolver
+
+- **`ACT-01` · Roles de `CU-35`.** El SRS (TB-10) atribuye el caso a `PU-02`/`PU-04`. La matriz de perfiles (§2.1) atribuye a `PU-09` la activación y suspensión de sus proyectos. El responsable debe aprobar los roles por transición y su SoD antes de habilitar acciones. [SRS](docs/FD03-EPIS-Informe_SRS.md) · [Matriz de perfiles](docs/MATRIZ_PERFILES_PERMISOS.md).
+- **`ACT-09` / `REL-03` · Estado tras la creación.** La narrativa `CU-02` del SRS describe creación en estado activo. El catálogo `CU-35`, `RN-12` y la secuencia del SAD §29 condicionan la activación a validaciones posteriores. Confirmar la narrativa aplicable y mantener las salvaguardas vigentes mientras se concilia. [SRS](docs/FD03-EPIS-Informe_SRS.md) · [SAD](docs/SAD_FINAL.md).
+- **`GIT-05` a `GIT-07` · Alcance de la evidencia GitHub.** H02-C.1-R acreditó permisos efectivos de solo lectura. El SAD registra certificación del backend de webhooks y H02-C.3.2 registra observabilidad E2E en `mock`. Para acreditar `RN-12` faltan permisos operativos y una entrega GitHub real validada. [CURRENT_STATE](CURRENT_STATE.md) · [SAD](docs/SAD_FINAL.md).

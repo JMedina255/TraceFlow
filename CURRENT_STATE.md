@@ -437,3 +437,7 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 ## SESSION-06-R — GIT-05-C (2026-12-14)
 
 - **GIT-05 · PASS, cerrado.** El permiso concedido, la evidencia por referencia y operación, y las reglas de rama se evalúan por separado de los flags de GitHub. Backend, frontend y E2E aislado aprobaron los casos positivos y las denegaciones. La evidencia live de R3 acredita únicamente crear y borrar la referencia temporal. GIT-06 queda pendiente. [HANDOFF §§74–75](docs/evidence/mvp-h01/HANDOFF.md#74-session-06-r--git-05-r3-2026-12-14).
+
+## SESSION-06-R — GIT-LINK-REC (2026-12-14)
+
+- **GIT-LINK · PASS funcional en CERT.** El fast-forward sobre `traceflow-mvp` sigue acreditado hasta el 15/12/2026 a las 07:34:10 (Lima). La revisión v1 del proyecto aislado quedó `VALIDATED` tras confirmar y revalidar en Chromium live y probar la caducidad. DEV, DEMO y `master` se preservaron. El texto «Confirmación simulada» mostrado al vencer evidencia live queda registrado como defecto visual. [HANDOFF §76](docs/evidence/mvp-h01/HANDOFF.md#76-session-06-r--git-link-rec-2026-12-14).

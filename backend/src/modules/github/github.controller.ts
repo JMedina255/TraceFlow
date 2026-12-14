@@ -112,6 +112,30 @@ export class GitHubController {
     };
   }
 
+  @Get('repositories/:owner/:repo/collaborators')
+  async getRepositoryCollaborators(
+    @Param('id') projectId: string,
+    @Param('owner') owner: string,
+    @Param('repo') repo: string,
+    @Query('installationId') installationId: string | undefined,
+    @Query('page') page: string | undefined,
+    @Query('pageSize') pageSize: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const data = await this.githubService.getRepositoryCollaborators(
+      projectId,
+      owner,
+      repo,
+      {
+        installationId: installationId === undefined ? undefined : Number(installationId),
+        page: page === undefined ? undefined : Number(page),
+        pageSize: pageSize === undefined ? undefined : Number(pageSize),
+      },
+      user,
+    );
+    return { message: 'Colaboradores del repositorio consultados en solo lectura', data };
+  }
+
   @Get('repositories/:owner/:repo/last-commit')
   async getRepositoryLastCommit(
     @Param('id') projectId: string,

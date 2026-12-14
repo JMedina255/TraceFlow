@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   ConflictException,
   BadRequestException,
+  BadGatewayException,
 } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service.js';
 import { ProjectsRepository, ProjectEntity } from '../projects/projects.repository.js';
@@ -33,6 +34,7 @@ import {
   evaluateMissingAppPermissions,
   type GitHubBranchesResponse,
   type GitHubCapabilitiesMatrix,
+  type GitHubCollaboratorsResponse,
   type GitHubConnectionState,
   type GitHubDiagnosticsResponse,
   type GitHubDirectoryRepositoryItem,
@@ -921,6 +923,51 @@ export class GitHubService {
       throw new BadRequestException(
         sanitizeGitHubDiagnosticText(err?.message || 'Error al consultar ramas del repositorio GitHub.'),
       );
+    }
+  }
+
+  async getRepositoryCollaborators(
+    projectIdOrCode: string,
+    owner: string,
+    repo: string,
+    query: { installationId?: number; page?: number; pageSize?: number },
+    callerUser: AuthenticatedUser,
+  ): Promise<GitHubCollaboratorsResponse> {
+    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    const { page = 1, pageSize = 20 } = query;
+    if ([query.installationId ?? 1, page, pageSize].some(value => !Number.isSafeInteger(value) || value < 1) || pageSize > 50) {
+      throw new BadRequestException('installationId y page deben ser enteros positivos. pageSize debe estar entre 1 y 50.');
+    }
+
+    const { orgInstallation, installDetails } = await this.resolveVerifiedOrgInstallation(project, query.installationId);
+    if (installDetails.suspended_at) {
+      throw new ForbiddenException('La instalación está suspendida en GitHub.');
+    }
+    const installationId = orgInstallation.installation_id;
+    const requestedRepo = `${owner}/${repo}`.toLowerCase();
+
+    try {
+      const repositories = await this.githubClient.listInstallationRepositories(installationId);
+      const repository = repositories.find(item => item.full_name.toLowerCase() === requestedRepo);
+      if (!repository) {
+        throw new ForbiddenException('El repositorio no está autorizado en el catálogo de la instalación GitHub.');
+      }
+      const { collaborators, hasMore } = await this.githubClient.listCollaborators(
+        repository.owner.login, repository.name, installationId, page, pageSize,
+      );
+      return {
+        projectId: project.id,
+        installationId,
+        repoFullName: repository.full_name,
+        pagination: { page, pageSize, hasMore },
+        collaborators,
+      };
+    } catch (error: unknown) {
+      if (error instanceof ForbiddenException) throw error;
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 403) throw new ForbiddenException('GitHub denegó la consulta de colaboradores.');
+      if (status === 404) throw new NotFoundException('El listado de colaboradores no está disponible en GitHub.');
+      throw new BadGatewayException('No se pudo consultar el listado de colaboradores en GitHub.');
     }
   }
 

@@ -165,3 +165,9 @@ export interface GitHubBranchSummary {
   protected: boolean;
 }
 
+export interface GitHubCollaboratorSummary {
+  login: string;
+  roleName: string | null;
+  permissions: Partial<Record<'pull' | 'triage' | 'push' | 'maintain' | 'admin', boolean>>;
+}
+

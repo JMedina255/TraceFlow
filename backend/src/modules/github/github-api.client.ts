@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import { Injectable, Logger } from '@nestjs/common';
 import type {
   GitHubBranchSummary,
+  GitHubCollaboratorSummary,
   GitHubCommitDetails,
   GitHubInstallationDetails,
   GitHubRepoDetails,
@@ -27,6 +28,13 @@ export interface IGitHubApiClient {
     page?: number,
     perPage?: number,
   ): Promise<{ branches: GitHubBranchSummary[]; hasMore: boolean }>;
+  listCollaborators(
+    owner: string,
+    repo: string,
+    installationId: number,
+    page: number,
+    perPage: number,
+  ): Promise<{ collaborators: GitHubCollaboratorSummary[]; hasMore: boolean }>;
   getRepository(owner: string, repo: string, installationId?: number): Promise<GitHubRepoDetails>;
   getBranch(owner: string, repo: string, branch: string, installationId?: number): Promise<{ name: string; sha: string }>;
   getCommit(owner: string, repo: string, commitSha: string, installationId?: number): Promise<GitHubCommitDetails>;
@@ -372,6 +380,48 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
     return { branches, hasMore: branches.length >= safePerPage };
   }
 
+  async listCollaborators(
+    owner: string,
+    repo: string,
+    installationId: number,
+    page: number,
+    perPage: number,
+  ): Promise<{ collaborators: GitHubCollaboratorSummary[]; hasMore: boolean }> {
+    const { token } = await this.getInstallationAccessToken(installationId);
+    const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/collaborators?per_page=${perPage}&page=${page}`;
+    const response = await fetch(url, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `token ${token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) {
+      throw Object.assign(new Error('GitHub no permitió consultar los colaboradores.'), { status: response.status });
+    }
+
+    const data = await response.json() as Array<{
+      login: string;
+      role_name?: string;
+      permissions?: GitHubCollaboratorSummary['permissions'];
+    }>;
+    if (!Array.isArray(data) || data.some(item => typeof item?.login !== 'string' || !item.login)) {
+      throw new Error('Respuesta inválida de colaboradores GitHub.');
+    }
+    const collaborators = data.map(({ login, role_name, permissions }) => {
+      const available: GitHubCollaboratorSummary['permissions'] = {};
+      for (const key of ['pull', 'triage', 'push', 'maintain', 'admin'] as const) {
+        const value = permissions?.[key];
+        if (typeof value === 'boolean') available[key] = value;
+      }
+      return { login, roleName: typeof role_name === 'string' ? role_name : null, permissions: available };
+    });
+    const hasMore = (response.headers.get('link') ?? '').split(',').some(link => /;\s*rel="next"\s*$/i.test(link));
+    return { collaborators, hasMore };
+  }
+
   async getRepository(owner: string, repo: string, installationId?: number): Promise<GitHubRepoDetails> {
     let authHeader = '';
     if (installationId) {
@@ -711,6 +761,22 @@ export class MockGitHubApiClient implements IGitHubApiClient {
     const start = (safePage - 1) * safeSize;
     const branches = allBranches.slice(start, start + safeSize);
     return { branches, hasMore: start + safeSize < allBranches.length };
+  }
+
+  async listCollaborators(
+    owner: string,
+    repo: string,
+    installationId: number,
+    page: number,
+    perPage: number,
+  ): Promise<{ collaborators: GitHubCollaboratorSummary[]; hasMore: boolean }> {
+    await this.getRepository(owner, repo, installationId);
+    const collaborators: GitHubCollaboratorSummary[] = [
+      { login: 'responsable-scm', roleName: 'admin', permissions: { pull: true, push: true, admin: true } },
+      { login: 'lector-scm', roleName: 'read', permissions: { pull: true, push: false, admin: false } },
+    ];
+    const start = (page - 1) * perPage;
+    return { collaborators: collaborators.slice(start, start + perPage), hasMore: start + perPage < collaborators.length };
   }
 
   async getRepository(owner: string, repo: string, _installationId?: number): Promise<GitHubRepoDetails> {

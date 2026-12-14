@@ -1,3 +1,5 @@
+import type { GitHubCollaboratorSummary } from './github.entity.js';
+
 export type GitHubConnectionState =
   | 'NOT_CONFIGURED'
   | 'MOCK'
@@ -119,6 +121,14 @@ export interface GitHubBranchesResponse {
     hasMore: boolean;
   };
   branches: Array<{ name: string; commitSha: string; protected: boolean }>;
+}
+
+export interface GitHubCollaboratorsResponse {
+  projectId: string;
+  installationId: number;
+  repoFullName: string;
+  pagination: GitHubBranchesResponse['pagination'];
+  collaborators: GitHubCollaboratorSummary[];
 }
 
 export interface GitHubLastCommitResponse {

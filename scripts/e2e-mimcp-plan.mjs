@@ -33,7 +33,7 @@ async function logIn(page, frontend, email, password) {
 async function run() {
   let input = '';
   for await (const chunk of process.stdin) input += chunk;
-  const { origin, projectCodes, email, password, readerEmail } = JSON.parse(input);
+  const { origin, projectCodes, email, password, readerEmail, collaboratorsCheck } = JSON.parse(input);
   const [projectCode, secondaryCode] = projectCodes;
   const teamDirectory = projectCode === 'PRJ-B41-DIRECTORIO';
   const teamRoles = projectCode === 'PRJ-B42-EQUIPO';
@@ -47,7 +47,7 @@ async function run() {
   const githubPersist = projectCode === 'PRJ-C23-DEVSECOPS' || projectCode === 'PRJ-C23R-DEVSECOPS';
   const planning = projectCode === 'PRJ-B33-INTERFAZ';
   const editing = projectCode === 'PRJ-B32-EDITOR';
-  const schedule = !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !deliverablesEditor && !deliverablesConfirm && !githubDiagnostics && !githubDirectory && !githubConfig && !githubPersist && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
+  const schedule = !collaboratorsCheck && !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !deliverablesEditor && !deliverablesConfirm && !githubDiagnostics && !githubDirectory && !githubConfig && !githubPersist && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
   const target = new URL(origin);
   assert.ok(target.protocol === 'http:' && target.hostname === '127.0.0.1' && target.port && target.origin === origin);
   assert.ok(schedule
@@ -71,10 +71,14 @@ async function run() {
   const page = await context.newPage();
   currentPage = page;
   page.setDefaultTimeout(12000);
-  fs.mkdirSync(evidence, { recursive: true });
+  if (!collaboratorsCheck) fs.mkdirSync(evidence, { recursive: true });
 
   stage = 'inicio de sesión';
   await logIn(page, frontend, email, password);
+  if (collaboratorsCheck) {
+    await checkGitHubCollaborators(page, frontend, projectCode, collaboratorsCheck);
+    return;
+  }
   if (teamDirectory) {
     await checkTeamDirectory(page, context, frontend, projectCode);
     return;
@@ -1007,6 +1011,82 @@ async function checkGitHubDirectory(page, frontend, code) {
 
   assert.deepEqual(writes, []);
   console.log('Chromium: H02-C.2.1 directorio, indicadores, filtros, paginación, ramas y último commit verificados sin escrituras.');
+}
+
+async function checkGitHubCollaborators(page, frontend, code, { live, expected }) {
+  const writes = [];
+  page.on('request', req => {
+    if (new URL(req.url()).pathname.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method())) {
+      writes.push(req.method());
+    }
+  });
+  stage = 'github: apertura de colaboradores';
+  await page.goto(frontend + '/projects/' + code);
+  const card = page.getByTestId('github-diagnostics-card');
+  const collaboratorPath = /\/TraceFlow_SCM_Sandbox\/collaborators\?/;
+  let releasePage;
+  const pageGate = new Promise(resolve => { releasePage = resolve; });
+  await page.route(collaboratorPath, async route => {
+    await pageGate;
+    await route.continue();
+  }, { times: 1 });
+  const modal = page.getByRole('dialog', { name: 'Directorio de repositorios GitHub' });
+  const collaborators = modal.getByRole('region', { name: 'Colaboradores' });
+  try {
+    await card.getByRole('button', { name: 'Directorio de repositorios' }).click();
+    await collaborators.getByRole('status').filter({ hasText: 'Cargando colaboradores' }).waitFor();
+  } finally {
+    releasePage();
+  }
+  stage = 'github: contenido de colaboradores';
+  for (const entry of expected) {
+    const row = collaborators.getByRole('listitem').filter({ has: page.getByText(entry.login, { exact: true }) });
+    await row.waitFor();
+    await row.getByText(entry.roleName ? `Rol: ${entry.roleName}` : 'Rol no informado', { exact: true }).waitFor();
+    for (const [permission, granted] of Object.entries(entry.permissions)) {
+      await row.getByText(`${permission}: ${granted ? 'sí' : 'no'}`, { exact: false }).waitFor();
+    }
+  }
+  if (live) {
+    assert.equal(await collaborators.getByRole('listitem').count(), expected.length);
+    assert.deepEqual(writes, []);
+    console.log('Chromium live: usuarios, roles y permisos coinciden con GitHub. Cero escrituras.');
+    return;
+  }
+  assert.equal(await collaborators.getByRole('listitem').count(), 5);
+  await collaborators.getByRole('listitem').first().getByText('Rol: read', { exact: true }).waitFor();
+  await collaborators.getByRole('listitem').first().getByText('pull: sí · push: no', { exact: true }).waitFor();
+  const next = collaborators.getByRole('button', { name: 'Página siguiente de colaboradores' });
+  const previous = collaborators.getByRole('button', { name: 'Página anterior de colaboradores' });
+  if (process.env.TRACEFLOW_CERT_GIT04_CAPTURE === 'true') {
+    await collaborators.screenshot({
+      path: path.join(root, 'docs/evidence/mvp-h02/h02-c2.1/03-colaboradores.png'), animations: 'disabled',
+    });
+  }
+  await next.click();
+  await collaborators.getByText('colaborador-6', { exact: true }).waitFor();
+  assert.equal(await collaborators.getByRole('listitem').count(), 1);
+  assert.equal(await next.isDisabled(), true);
+  await previous.click();
+  await collaborators.getByText('colaborador-1', { exact: true }).waitFor();
+
+  await page.route(collaboratorPath, route => route.fulfill({
+    json: { data: { pagination: { page: 2, pageSize: 5, hasMore: false }, collaborators: [] } },
+  }), { times: 1 });
+  await next.click();
+  await collaborators.getByText('No hay colaboradores en esta página.', { exact: true }).waitFor();
+  await previous.click();
+  await collaborators.getByText('colaborador-1', { exact: true }).waitFor();
+
+  await page.route(collaboratorPath, route => route.fulfill({
+    status: 403, json: { message: 'GitHub denegó la consulta de colaboradores.' },
+  }), { times: 1 });
+  await next.click();
+  await collaborators.getByRole('alert').filter({ hasText: 'GitHub denegó la consulta de colaboradores.' }).waitFor();
+  await previous.click();
+  await collaborators.getByText('colaborador-1', { exact: true }).waitFor();
+  assert.deepEqual(writes, []);
+  console.log('Chromium aislado: colaboradores verificados con paginación, carga, vacío y acceso denegado. Cero escrituras.');
 }
 
 async function checkGitHubConfig(page, frontend, code, noMetCode) {

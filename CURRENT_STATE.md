@@ -429,3 +429,7 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 
 - **Rotación · PASS.** Solo cambió la credencial de `traceflow_app` en PostgreSQL 17 local `5433`. Se actualizaron los `DATABASE_URL` de `backend/.env` y la custodia privada. DEV y DEMO aceptaron la credencial nueva y rechazaron la anterior con `28P01`. Se conservaron las huellas de las 40 tablas de cada base, los privilegios del rol y las cadenas SHA-256 de 224 y 35 entradas, respectivamente.
 - **DEV · Operativo.** ECO-02 restableció backend `3001` y frontend `5173` en loopback, con GitHub `live` sin fallback. Health pasó, frontend HTTP 200 en modo API y se verificó la sesión PostgreSQL efectiva del backend en `traceflow_mvp_dev:5433`, con cero conexiones ajenas de `traceflow_app`. [HANDOFF §72](docs/evidence/mvp-h01/HANDOFF.md).
+
+## SESSION-06-R — GIT-04-C (2026-12-14)
+
+- **GIT-04 · PASS, cerrado.** El directorio expone colaboradores paginados en solo lectura. Pruebas focalizadas de backend y frontend, E2E aislado y contraste live de la API y la UI con el sandbox aprobados. DEV quedó fuera del entorno de prueba. `GIT-05` sigue bloqueado por la ampliación de Contents. [HANDOFF §73](docs/evidence/mvp-h01/HANDOFF.md#73-session-06-r--git-04-c-2026-12-14).

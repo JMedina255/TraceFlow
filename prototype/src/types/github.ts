@@ -190,6 +190,18 @@ export interface GitHubBranchesData {
   branches: Array<{ name: string; commitSha: string; protected: boolean }>;
 }
 
+export interface GitHubCollaboratorsData {
+  projectId: string;
+  installationId: number;
+  repoFullName: string;
+  pagination: GitHubBranchesData['pagination'];
+  collaborators: Array<{
+    login: string;
+    roleName: string | null;
+    permissions: Partial<Record<'pull' | 'triage' | 'push' | 'maintain' | 'admin', boolean>>;
+  }>;
+}
+
 export interface GitHubLastCommitData {
   projectId: string;
   installationId: number;

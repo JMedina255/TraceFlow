@@ -242,6 +242,7 @@ export function validateTempGitConfig(input: {
   canConfigure: boolean;
   canReadCatalog: boolean;
   canLinkApp?: boolean;
+  canWriteSelectedBranch: boolean;
   selectedRepo: GitHubDirectoryRepositoryItem | null;
   existingBranches: string[];
   ecsReferences: GitHubConfigContextEcsReference[];
@@ -366,9 +367,9 @@ export function validateTempGitConfig(input: {
     structuralErrors.push('El repositorio ya está vinculado a otro proyecto en TraceFlow.');
     operationalBlocking.push('El repositorio ya pertenece operativamente a otro proyecto.');
   }
-  if (input.selectedRepo && !input.selectedRepo.permissions.push) {
+  if (input.selectedRepo && !input.canWriteSelectedBranch) {
     operationalBlocking.push(
-      'El repositorio seleccionado está en solo lectura (push=false): puedes guardar borrador, pero la confirmación operativa requiere push.',
+      'La confirmación operativa requiere escritura acreditada en la rama seleccionada.',
     );
   }
   if (input.canLinkApp === false) {
@@ -521,6 +522,13 @@ export function getActiveLinkBannerMeta(persistence: GitHubConfigContextData['pe
         kind: 'DEGRADED',
         label: `Vínculo degradado (${linked.validationStatus})`,
         detail: linked.validationErrorMessage || `Requiere verificar acceso sobre ${linked.repoFullName}.`,
+      };
+    }
+    if (!isMock && !linked.hasAccreditedWrite) {
+      return {
+        kind: 'DEGRADED',
+        label: 'Escritura pendiente de acreditación',
+        detail: `Verifica el acceso vigente sobre ${linked.defaultBranch} en ${linked.repoFullName}.`,
       };
     }
     return isMock

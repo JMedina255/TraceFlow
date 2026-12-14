@@ -1,4 +1,5 @@
 import type { GitHubCollaboratorSummary } from './github.entity.js';
+import type { RepositoryCapabilities } from './github-capabilities.js';
 
 export type GitHubConnectionState =
   | 'NOT_CONFIGURED'
@@ -29,6 +30,7 @@ export interface GitHubInstallationDiagnostic {
   repositorySelection: string;
   reachable: boolean;
   identityVerified: boolean;
+  accountIdVerified?: boolean;
   permissions: Record<string, string>;
   missingPermissions: string[];
   error: string | null;
@@ -48,7 +50,7 @@ export interface GitHubCapabilitiesMatrix {
   projectActivation: GitHubCapabilityStatus;
 }
 
-export type GitHubRepoEffectiveAccess = 'READ_ONLY' | 'WRITE_PUSH' | 'NO_ACCESS';
+export type GitHubRepoEffectiveAccess = 'READ_ONLY' | 'WRITE_PUSH' | 'NO_ACCESS' | 'SIMULATED';
 export type GitHubDirectoryLinkStatus = 'UNLINKED' | 'LINKED_CURRENT' | 'LINKED_OTHER';
 
 export interface GitHubDirectoryRepositoryItem {
@@ -69,6 +71,7 @@ export interface GitHubDirectoryRepositoryItem {
     admin: boolean;
   };
   effectiveAccess: GitHubRepoEffectiveAccess;
+  capabilities: RepositoryCapabilities;
   linkStatus: GitHubDirectoryLinkStatus;
   linkedProjectCode: string | null;
   canLinkWithCurrentPermissions: boolean;
@@ -302,6 +305,7 @@ export interface GitHubDiagnosticsResponse {
     visibility: string | null;
     validationStatus: string | null;
     hasPushPermission: boolean;
+    capabilities: RepositoryCapabilities | null;
     lastValidatedAt: string | null;
     validationErrorMessage: string | null;
   };
@@ -347,7 +351,8 @@ export function evaluateMissingAppPermissions(
   const perms = granted ?? {};
   const missing: string[] = [];
   for (const [scope, minLevel] of Object.entries(required)) {
-    const actualRank = PERMISSION_RANK[(perms[scope] ?? '').toLowerCase()] ?? 0;
+    const value = perms[scope];
+    const actualRank = typeof value === 'string' ? PERMISSION_RANK[value.toLowerCase()] ?? 0 : 0;
     const neededRank = PERMISSION_RANK[minLevel] ?? 1;
     if (actualRank < neededRank) {
       missing.push(`${scope}:${minLevel}`);

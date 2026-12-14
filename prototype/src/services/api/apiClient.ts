@@ -19,6 +19,7 @@ import type {
 } from '../../types/deliverablesDirectory';
 import type {
   GitHubBranchesData,
+  GitHubRepositoryCapabilities,
   GitHubCollaboratorsData,
   GitHubConfigContextData,
   GitHubDiagnosticsData,
@@ -340,6 +341,16 @@ export const projectsApi = {
     const qs = params.toString();
     return request<{ data: GitHubDirectoryData }>(
       `/projects/${encodeURIComponent(id)}/github/directory${qs ? `?${qs}` : ''}`,
+      { signal },
+    );
+  },
+
+  getGitHubRepoCapabilities: (
+    id: string, owner: string, repo: string, installationId: number, branch: string, signal?: AbortSignal,
+  ) => {
+    const query = new URLSearchParams({ installationId: String(installationId), branch });
+    return request<{ data: GitHubRepositoryCapabilities }>(
+      `/projects/${encodeURIComponent(id)}/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/capabilities?${query}`,
       { signal },
     );
   },

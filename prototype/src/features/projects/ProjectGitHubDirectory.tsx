@@ -21,6 +21,7 @@ import type {
 } from '../../types/github';
 import {
   ACCESS_META,
+  BRANCH_WRITE_LABEL,
   getDirectoryEmptyState,
   LINK_STATUS_META,
   resolveSelectedRepository,
@@ -633,19 +634,31 @@ export function ProjectGitHubDirectory({ projectId }: ProjectGitHubDirectoryProp
                     <dd className="font-mono font-semibold text-gray-900">{selectedRepo.defaultBranch}</dd>
                   </div>
                   <div className="rounded-lg border border-gray-100 bg-gray-50 p-2">
-                    <dt className="text-[11px] text-gray-500">Permisos</dt>
+                    <dt className="text-[11px] text-gray-500">Flags de GitHub</dt>
                     <dd className="font-semibold text-gray-900">
                       pull: {selectedRepo.permissions.pull ? 'sí' : 'no'} · push: {selectedRepo.permissions.push ? 'sí' : 'no'}
                     </dd>
                   </div>
                 </dl>
 
+                {selectedRepo.capabilities && (
+                  <div className="rounded-lg border border-gray-100 bg-gray-50 p-2 text-xs">
+                    <p>Contents: escritura {selectedRepo.capabilities.writeGranted ? 'concedida' : 'sin concesión verificada'}</p>
+                    <p className="font-semibold">{BRANCH_WRITE_LABEL[selectedRepo.capabilities.writeStatus]}</p>
+                    {selectedRepo.capabilities.verifiedOperations.map(({ operation, ref }) => (
+                      <p key={`${operation}:${ref}`} className="break-words text-gray-600">
+                        {{ CREATE_REF: 'Creación', DELETE_REF: 'Eliminación', UPDATE_REF: 'Actualización' }[operation]} acreditada · {ref}
+                      </p>
+                    ))}
+                  </div>
+                )}
+
                 <div className="rounded-lg border border-gray-200 bg-gray-50 p-2.5 text-xs">
                   <strong>Estado de vinculación:</strong> {LINK_STATUS_META[selectedRepo.linkStatus].label}
                   {selectedRepo.linkedProjectCode ? ` (${selectedRepo.linkedProjectCode})` : ''}
                   {!selectedRepo.canLinkWithCurrentPermissions && selectedRepo.linkStatus === 'UNLINKED' && (
                     <span className="block mt-1 text-[11px] text-amber-800">
-                      Vinculación deshabilitada en H02-C.2.1 (solo lectura / requiere permiso push en C2.2).
+                      Vinculación operativa deshabilitada para la rama predeterminada.
                     </span>
                   )}
                 </div>

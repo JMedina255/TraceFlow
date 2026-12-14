@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 
 export type GitStrategyCode = 'GIT_FLOW' | 'GITHUB_FLOW' | 'TRUNK_BASED' | 'SPEC_BRANCH';
+const BRANCH_WRITE_REQUIRED = 'La escritura en la rama seleccionada requiere acreditación vigente.';
 
 export type ProposedBranchPurpose =
   | 'INTEGRATION'
@@ -199,6 +200,7 @@ export interface GitHubConfigContextResponse {
       installationId: number;
       validationStatus: string;
       hasPushPermission: boolean;
+      hasAccreditedWrite: boolean;
       lastValidatedAt: string | null;
       validationErrorMessage: string | null;
     } | null;
@@ -451,7 +453,7 @@ export function evaluateGitConfigDimensions(input: {
     blockingReasons.push('El repositorio ya se encuentra vinculado activamente a otro proyecto en TraceFlow.');
   }
   if (input.hasSelectedRepo && !input.canPushToSelectedRepo) {
-    blockingReasons.push('El repositorio está en solo lectura (push=false): requiere permisos de escritura antes de confirmar operativamente.');
+    blockingReasons.push(BRANCH_WRITE_REQUIRED);
   }
   if (!input.canLinkWithAppPermissions) {
     blockingReasons.push('La GitHub App / instalación carece del permiso efectivo contents:write para vinculación operativa.');
@@ -545,7 +547,7 @@ export function validateTempGitConfig(input: {
       ...(hasSnapshotMetadata ? dimensions.methodological.warnings : []),
       ...dimensions.operational.warnings,
       ...(input.hasSelectedRepo && !input.canPushToSelectedRepo
-        ? dimensions.operational.blockingReasons.filter((r) => r.includes('push=false') || r.includes('solo lectura'))
+        ? [BRANCH_WRITE_REQUIRED]
         : []),
       ...(input.hasSelectedRepo && input.existingBranches.length === 0
         ? dimensions.operational.blockingReasons.filter((r) => r.includes('Repositorio vacío'))
@@ -586,6 +588,7 @@ export function validateAndNormalizeGitConfig(params: {
   ecsReferences: GitHubConfigContextEcsReference[];
   canReadCatalog: boolean;
   canLinkWithAppPermissions: boolean;
+  canWriteSelectedBranch: boolean;
 }): {
   config: PersistedGitHubConfig;
   hash: string;
@@ -608,7 +611,7 @@ export function validateAndNormalizeGitConfig(params: {
     canConfigure: true,
     canReadCatalog: params.canReadCatalog,
     canLinkWithAppPermissions: params.canLinkWithAppPermissions,
-    canPushToSelectedRepo: params.repoPermissions.push,
+    canPushToSelectedRepo: params.canWriteSelectedBranch,
     hasSelectedRepo: true,
     repoLinkedToOther: params.repoLinkedToOther,
     primaryBranch: cleanPrimary,
@@ -633,7 +636,7 @@ export function validateAndNormalizeGitConfig(params: {
 
   if (params.mode === 'CONFIRM' && !dimensions.operational.canConfirmOperational) {
     const reason = dimensions.operational.blockingReasons[0] || 'La configuración Git no cumple condiciones operativas de vinculación.';
-    if (!params.repoPermissions.push || !params.canLinkWithAppPermissions) {
+    if (!params.canWriteSelectedBranch || !params.canLinkWithAppPermissions) {
       throw new ForbiddenException(reason);
     }
     throw new BadRequestException(reason);
@@ -676,13 +679,12 @@ export function evaluateGitConfigRevalidation(params: {
   currentDeliverablesVersion: number | null;
   ecsReferences: GitHubConfigContextEcsReference[];
   remoteRepoReachable: boolean;
-  remoteHasPush: boolean;
+  remoteCanWrite: boolean;
   remoteHasPrimaryBranch: boolean;
   appCanLink: boolean;
   linkedIntegration: {
     github_repo_id: number;
     validation_status: string;
-    permissions: { push?: boolean };
   } | null;
 }): GitHubConfigRevalidation {
   const target = params.confirmed ?? params.draft;
@@ -731,12 +733,9 @@ export function evaluateGitConfigRevalidation(params: {
     );
   }
 
-  const permissionsRevoked =
-    !params.appCanLink ||
-    !params.remoteHasPush ||
-    Boolean(params.linkedIntegration && !params.linkedIntegration.permissions?.push);
+  const permissionsRevoked = !params.appCanLink || !params.remoteCanWrite;
   if (permissionsRevoked && params.confirmed) {
-    reasons.push('Permisos insuficientes o revocados: se requiere push=true y contents:write vigente.');
+    reasons.push('La rama requiere contents:write vigente y evidencia de escritura válida.');
   }
 
   const repoMismatch = Boolean(

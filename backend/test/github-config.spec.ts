@@ -145,7 +145,7 @@ describe('H02-C.2.2: Configuración Git temporal en memoria y sugerencias MIMCP'
     );
     expect(invalid.warnings).toEqual(
       expect.arrayContaining([
-        expect.stringContaining('solo lectura'),
+        expect.stringContaining('escritura en la rama seleccionada'),
         expect.stringContaining('Repositorio vacío'),
         expect.stringContaining('Trunk-Based'),
         expect.stringContaining('v1 -> v2'),

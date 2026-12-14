@@ -433,3 +433,7 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 ## SESSION-06-R — GIT-04-C (2026-12-14)
 
 - **GIT-04 · PASS, cerrado.** El directorio expone colaboradores paginados en solo lectura. Pruebas focalizadas de backend y frontend, E2E aislado y contraste live de la API y la UI con el sandbox aprobados. DEV quedó fuera del entorno de prueba. `GIT-05` sigue bloqueado por la ampliación de Contents. [HANDOFF §73](docs/evidence/mvp-h01/HANDOFF.md#73-session-06-r--git-04-c-2026-12-14).
+
+## SESSION-06-R — GIT-05-C (2026-12-14)
+
+- **GIT-05 · PASS, cerrado.** El permiso concedido, la evidencia por referencia y operación, y las reglas de rama se evalúan por separado de los flags de GitHub. Backend, frontend y E2E aislado aprobaron los casos positivos y las denegaciones. La evidencia live de R3 acredita únicamente crear y borrar la referencia temporal. GIT-06 queda pendiente. [HANDOFF §§74–75](docs/evidence/mvp-h01/HANDOFF.md#74-session-06-r--git-05-r3-2026-12-14).

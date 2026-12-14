@@ -82,6 +82,7 @@ test('validateTempGitConfig diferencia ramas existentes, vacías, duplicadas, pe
     draft,
     canConfigure: true,
     canReadCatalog: true,
+    canWriteSelectedBranch: false,
     selectedRepo: mockRepo,
     existingBranches: [],
     ecsReferences: mockContext.ecsReferences,
@@ -92,9 +93,20 @@ test('validateTempGitConfig diferencia ramas existentes, vacías, duplicadas, pe
   assert.equal(result.valid, false);
   assert.ok(result.errors.some(e => e.includes('duplica la rama principal')));
   assert.ok(result.errors.some(e => e.includes('Ruta ECS inválida')));
-  assert.ok(result.warnings.some(w => w.includes('solo lectura')));
+  assert.ok(result.warnings.some(w => w.includes('escritura acreditada')));
   assert.ok(result.warnings.some(w => w.includes('Repositorio vacío')));
   assert.ok(result.warnings.some(w => w.includes('v1 -> v2')));
+});
+
+test('validateTempGitConfig usa la capacidad de la rama aunque el flag push sea falso', () => {
+  const draft = createInitialTempGitConfig(mockContext, 187993171, mockRepo);
+  draft.proposedBranches = [];
+  const input = {
+    draft, canConfigure: true, canReadCatalog: true, canLinkApp: true, selectedRepo: mockRepo,
+    existingBranches: ['master'], ecsReferences: [], currentSnapshotId: null, currentSnapshotVersion: null,
+  };
+  assert.equal(validateTempGitConfig({ ...input, canWriteSelectedBranch: true }).dimensions.operational.canConfirmOperational, true);
+  assert.equal(validateTempGitConfig({ ...input, canWriteSelectedBranch: false }).dimensions.operational.canConfirmOperational, false);
 });
 
 test('buildGitStructurePreview distingue ramas existentes de propuestas nuevas', () => {
@@ -144,6 +156,7 @@ test('rebaseTempGitConfigPrimary elimina referencias residuales main/master y di
     canConfigure: true,
     canReadCatalog: true,
     canLinkApp: false,
+    canWriteSelectedBranch: false,
     selectedRepo: mockRepo,
     existingBranches: ['master'],
     ecsReferences: mockContext.ecsReferences,

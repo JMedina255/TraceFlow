@@ -23,6 +23,7 @@ import type {
   GitHubBranchesData,
   GitHubConfigContextData,
   GitHubDirectoryData,
+  GitHubRepositoryCapabilities,
   GitStrategyCode,
 } from '../../types/github';
 import {
@@ -38,6 +39,7 @@ import {
   validateTempGitConfig,
 } from './githubConfig';
 import type { ProposedBranchPurpose, TempGitConfigDraft } from './githubConfig';
+import { ACCESS_META, BRANCH_WRITE_LABEL } from './githubDirectory';
 
 interface ProjectGitHubConfigProps {
   projectId: string;
@@ -133,13 +135,37 @@ export function ProjectGitHubConfig({
   const repoInstId = selectedRepo?.installationId;
   const isMockMode = (readyContext?.persistence?.clientMode ?? readyDirectory?.mode) === 'mock';
   const canReadCatalog = Boolean(readyDirectory?.capabilities.readCatalog.enabled);
-  const selectedInstallDiag = readyDirectory?.installations.find(
-    i => i.installationId === (draft?.installationId ?? readyDirectory.selectedInstallationId),
-  );
-  const hasInstallWritePerms = Boolean(selectedInstallDiag && selectedInstallDiag.missingLinkPermissions.length === 0);
-  const canLinkApp = isMockMode
-    ? hasInstallWritePerms
-    : Boolean(readyDirectory?.capabilities.linkRepository.enabled && hasInstallWritePerms);
+  const primaryBranch = draft?.primaryBranch.trim() ?? '';
+  const scopeKey = JSON.stringify([projectId, repoInstId, repoOwner, repoName, primaryBranch, reloadTick]);
+  const [branchAccess, setBranchAccess] = useState<{ key: string; data: GitHubRepositoryCapabilities | null } | null>(null);
+  const branchCapabilities = branchAccess?.key === scopeKey ? branchAccess.data : null;
+  const canLinkApp = Boolean(branchCapabilities?.writeGranted || branchCapabilities?.simulatedLink);
+  const canWriteSelectedBranch = Boolean(branchCapabilities?.canLink || branchCapabilities?.simulatedLink);
+
+  useEffect(() => {
+    if (!canReadCatalog || !repoInstId || !repoOwner || !repoName || !primaryBranch) return;
+    const controller = new AbortController();
+    let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+    void projectsApi
+      .getGitHubRepoCapabilities(projectId, repoOwner, repoName, repoInstId, primaryBranch, controller.signal)
+      .then(({ data }) => {
+        if (controller.signal.aborted) return;
+        setBranchAccess({ key: scopeKey, data });
+        const evidence = data.verifiedOperations.find(item => item.operation === 'UPDATE_REF' &&
+          item.ref === `refs/heads/${data.branch}`);
+        if (evidence) {
+          expiryTimer = setTimeout(() => setBranchAccess({ key: scopeKey, data: null }),
+            Math.max(0, Date.parse(evidence.expiresAt) - Date.now()));
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setBranchAccess({ key: scopeKey, data: null });
+      });
+    return () => {
+      controller.abort();
+      clearTimeout(expiryTimer);
+    };
+  }, [projectId, canReadCatalog, repoInstId, repoOwner, repoName, primaryBranch, scopeKey]);
 
   // 2. Consultar ramas existentes del repositorio seleccionado en solo lectura
   useEffect(() => {
@@ -210,6 +236,7 @@ export function ProjectGitHubConfig({
       canConfigure: readyContext.canConfigure,
       canReadCatalog: readyDirectory.capabilities.readCatalog.enabled,
       canLinkApp,
+      canWriteSelectedBranch,
       selectedRepo,
       existingBranches,
       ecsReferences: readyContext.ecsReferences,
@@ -219,7 +246,7 @@ export function ProjectGitHubConfig({
       currentSnapshotVersion: readyContext.methodology.snapshotVersion,
       currentDeliverablesRevisionId: readyContext.deliverables?.revisionId ?? null,
     });
-  }, [draft, readyContext, readyDirectory, canLinkApp, selectedRepo, existingBranches]);
+  }, [draft, readyContext, readyDirectory, canLinkApp, canWriteSelectedBranch, selectedRepo, existingBranches]);
 
   const preview = useMemo(() => {
     if (!draft || !readyContext) return null;
@@ -731,7 +758,7 @@ export function ProjectGitHubConfig({
                   ) : (
                     readyDirectory.items.map(item => (
                       <option key={item.id} value={item.id}>
-                        {item.fullName} ({item.permissions.push ? 'push' : 'solo lectura'})
+                        {item.fullName} ({ACCESS_META[item.effectiveAccess].label})
                       </option>
                     ))
                   )}
@@ -780,6 +807,9 @@ export function ProjectGitHubConfig({
                   ))}
                 </datalist>
               </label>
+              {branchCapabilities && (
+                <p className="text-xs text-gray-600">{BRANCH_WRITE_LABEL[branchCapabilities.writeStatus]}</p>
+              )}
             </div>
 
             <p className="rounded-lg border border-gray-100 bg-gray-50 p-2.5 text-[11px] text-gray-700">

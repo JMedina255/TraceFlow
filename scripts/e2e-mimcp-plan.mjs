@@ -33,7 +33,8 @@ async function logIn(page, frontend, email, password) {
 async function run() {
   let input = '';
   for await (const chunk of process.stdin) input += chunk;
-  const { origin, projectCodes, email, password, readerEmail, collaboratorsCheck } = JSON.parse(input);
+  const { origin, projectCodes, email, password, readerEmail, collaboratorsCheck, capabilitiesCheck } = JSON.parse(input);
+  const focusedGitHubCheck = collaboratorsCheck || capabilitiesCheck;
   const [projectCode, secondaryCode] = projectCodes;
   const teamDirectory = projectCode === 'PRJ-B41-DIRECTORIO';
   const teamRoles = projectCode === 'PRJ-B42-EQUIPO';
@@ -47,7 +48,7 @@ async function run() {
   const githubPersist = projectCode === 'PRJ-C23-DEVSECOPS' || projectCode === 'PRJ-C23R-DEVSECOPS';
   const planning = projectCode === 'PRJ-B33-INTERFAZ';
   const editing = projectCode === 'PRJ-B32-EDITOR';
-  const schedule = !collaboratorsCheck && !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !deliverablesEditor && !deliverablesConfirm && !githubDiagnostics && !githubDirectory && !githubConfig && !githubPersist && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
+  const schedule = !focusedGitHubCheck && !teamDirectory && !teamRoles && !teamConfirm && !deliverablesDir && !deliverablesEditor && !deliverablesConfirm && !githubDiagnostics && !githubDirectory && !githubConfig && !githubPersist && !planning && !editing && projectCode !== 'PRJ-B23-INTERFAZ';
   const target = new URL(origin);
   assert.ok(target.protocol === 'http:' && target.hostname === '127.0.0.1' && target.port && target.origin === origin);
   assert.ok(schedule
@@ -71,12 +72,16 @@ async function run() {
   const page = await context.newPage();
   currentPage = page;
   page.setDefaultTimeout(12000);
-  if (!collaboratorsCheck) fs.mkdirSync(evidence, { recursive: true });
+  if (!focusedGitHubCheck) fs.mkdirSync(evidence, { recursive: true });
 
   stage = 'inicio de sesión';
   await logIn(page, frontend, email, password);
   if (collaboratorsCheck) {
     await checkGitHubCollaborators(page, frontend, projectCode, collaboratorsCheck);
+    return;
+  }
+  if (capabilitiesCheck) {
+    await checkGitHubCapabilities(page, frontend, projectCode, capabilitiesCheck.fullName);
     return;
   }
   if (teamDirectory) {
@@ -1011,6 +1016,33 @@ async function checkGitHubDirectory(page, frontend, code) {
 
   assert.deepEqual(writes, []);
   console.log('Chromium: H02-C.2.1 directorio, indicadores, filtros, paginación, ramas y último commit verificados sin escrituras.');
+}
+
+async function checkGitHubCapabilities(page, frontend, code, fullName) {
+  stage = 'github: distinguir flags y escritura acreditada';
+  const writes = [];
+  page.on('request', req => {
+    if (new URL(req.url()).pathname.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method())) {
+      writes.push(req.method());
+    }
+  });
+  await page.goto(frontend + '/projects/' + code);
+  const card = page.getByTestId('github-diagnostics-card');
+  await card.getByRole('button', { name: 'Directorio de repositorios' }).click();
+  const modal = page.getByRole('dialog', { name: 'Directorio de repositorios GitHub' });
+  const row = modal.getByRole('row').filter({ hasText: fullName });
+  await row.getByText('Escritura acreditada', { exact: true }).waitFor();
+  const detail = modal.getByRole('complementary', { name: 'Detalle del repositorio' });
+  await detail.getByText('pull: no · push: no', { exact: true }).waitFor();
+  await detail.getByText('Contents: escritura concedida', { exact: true }).waitFor();
+  await detail.getByText('Escritura acreditada en esta rama', { exact: true }).waitFor();
+  const filtered = page.waitForResponse(res => res.url().includes('/github/directory') &&
+    new URL(res.url()).searchParams.get('permission') === 'PUSH');
+  await modal.getByLabel('Permisos').selectOption('PUSH');
+  assert.equal((await filtered).status(), 200);
+  await row.getByText('Escritura acreditada', { exact: true }).waitFor();
+  assert.deepEqual(writes, []);
+  console.log('Chromium: flags originales, permiso concedido, escritura acreditada y filtro comprobados.');
 }
 
 async function checkGitHubCollaborators(page, frontend, code, { live, expected }) {

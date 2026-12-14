@@ -112,6 +112,21 @@ export class GitHubController {
     };
   }
 
+  @Get('repositories/:owner/:repo/capabilities')
+  async getRepositoryCapabilities(
+    @Param('id') projectId: string,
+    @Param('owner') owner: string,
+    @Param('repo') repo: string,
+    @Query('installationId') installationId: string | undefined,
+    @Query('branch') branch: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const data = await this.githubService.getRepositoryCapabilities(projectId, owner, repo, {
+      installationId: installationId === undefined ? undefined : Number(installationId), branch,
+    }, user);
+    return { message: 'Capacidades de la rama verificadas en solo lectura', data };
+  }
+
   @Get('repositories/:owner/:repo/collaborators')
   async getRepositoryCollaborators(
     @Param('id') projectId: string,

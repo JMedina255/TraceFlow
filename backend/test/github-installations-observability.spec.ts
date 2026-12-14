@@ -366,6 +366,7 @@ describe('TraceFlow SCM — H02-C.3.2: Instalaciones organizacionales y observab
       listCollaborators: githubClient.listCollaborators.bind(githubClient),
       getRepository: githubClient.getRepository.bind(githubClient),
       getBranch: githubClient.getBranch.bind(githubClient),
+      getBranchRules: githubClient.getBranchRules.bind(githubClient),
       getCommit: githubClient.getCommit.bind(githubClient),
       validateRepoDraft: githubClient.validateRepoDraft.bind(githubClient),
     };

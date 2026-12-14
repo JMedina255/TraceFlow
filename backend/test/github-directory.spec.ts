@@ -139,12 +139,13 @@ describe('H02-C.2.1: Directorio de repositorios reales en solo lectura', () => {
       filteredRepositories: 6,
       linkedCurrentCount: 1,
       linkedOtherCount: 1,
-      pushReadyCount: 5,
+      pushReadyCount: 0,
       readOnlyCount: 1,
     });
     expect(page1.pagination).toMatchObject({ page: 1, pageSize: 2, totalItems: 6, totalPages: 3 });
     expect(page1.items).toHaveLength(2);
     expect(page1.items[0].linkStatus).toBe('LINKED_CURRENT');
+    expect(page1.items[0]).toMatchObject({ effectiveAccess: 'SIMULATED', canLinkWithCurrentPermissions: false });
     expect(page1.items[0].linkedProjectCode).toBe('PRJ-001');
 
     const page2 = await service.getRepositoriesDirectory('PRJ-001', { page: 2, pageSize: 2 }, userJoanManager);

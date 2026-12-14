@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import { hash } from '@node-rs/argon2';
@@ -36,7 +36,7 @@ afterEach(async () => {
   }
 });
 
-async function start(live: boolean) {
+async function start(live: boolean, fixture = { id: installationId, login: owner, targetId: 127976668, contents: 'read' }) {
   vi.stubEnv('DATABASE_MODE', 'mock');
   vi.stubEnv('GITHUB_CLIENT_MODE', live ? 'live' : 'mock');
   vi.stubEnv('ALLOW_MOCK_GITHUB', live ? 'false' : 'true');
@@ -51,8 +51,8 @@ async function start(live: boolean) {
   expect(gitHub.isMock).toBe(!live);
   const installations = server.get(GitHubRepository);
   const install = await installations.saveOrganizationInstallation({
-    organizationId, installationId, accountLogin: owner, accountType: 'User', targetId: 127976668,
-    permissions: { metadata: 'read', contents: 'read', pull_requests: 'read' }, repositorySelection: 'selected',
+    organizationId, installationId: fixture.id, accountLogin: fixture.login, accountType: 'User', targetId: fixture.targetId,
+    permissions: { metadata: 'read', contents: fixture.contents, pull_requests: 'read' }, repositorySelection: 'selected',
   });
   await installations.saveOrganizationInstallation({
     organizationId, installationId: suspendedId, accountLogin: 'exodo-org', accountType: 'Organization', status: 'SUSPENDED',
@@ -90,7 +90,10 @@ async function start(live: boolean) {
   return { server, api, login, gitHub, install, installations, manager, admin, foreign, password, functionalState };
 }
 
-async function checkInChromium(server: INestApplication, email: string, password: string, live: boolean, expected: GitHubCollaboratorSummary[]) {
+async function checkInChromium(server: INestApplication, email: string, password: string, check:
+  | { collaboratorsCheck: { live: boolean; expected: GitHubCollaboratorSummary[] } }
+  | { capabilitiesCheck: { fullName: string } },
+) {
   const origin = await server.getUrl();
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
     !/^(?:PG|DATABASE|TEST_DB|GITHUB_|ALLOW_MOCK_GITHUB|NODE_OPTIONS)/.test(key)));
@@ -101,7 +104,7 @@ async function checkInChromium(server: INestApplication, email: string, password
     browser.stdin.on('error', fail);
     browser.once('error', fail);
     browser.once('close', code => code === 0 ? done() : fail(new Error('Falló la verificación de colaboradores en Chromium.')));
-    browser.stdin.end(JSON.stringify({ origin, projectCodes: [projectCode], email, password, collaboratorsCheck: { live, expected } }));
+    browser.stdin.end(JSON.stringify({ origin, projectCodes: [projectCode], email, password, ...check }));
   });
 }
 
@@ -148,7 +151,7 @@ it.skipIf(!runBrowser)('GIT-04-C autentica, aísla, pagina y renderiza colaborad
   expect(query).not.toHaveBeenCalled();
   expect(await ctx.installations.findActiveInstallationsByOrg(organizationId)).toContainEqual(ctx.install);
 
-  await checkInChromium(ctx.server, ctx.manager.email, ctx.password, false, users.slice(0, 5));
+  await checkInChromium(ctx.server, ctx.manager.email, ctx.password, { collaboratorsCheck: { live: false, expected: users.slice(0, 5) } });
   expect(await ctx.functionalState()).toEqual(before);
 }, 90_000);
 
@@ -186,7 +189,168 @@ it.skipIf(process.env.TRACEFLOW_CERT_GIT04_LIVE !== 'true')('GIT-04-C contrasta 
   expect(response.body.data).toMatchObject({ installationId, repoFullName: fullName, collaborators: expected });
   expect(response.body.data.collaborators).toEqual(expected);
   await ctx.api.get(path.replace(repo, 'fuera-del-catalogo')).query({ installationId }).set('Cookie', cookie).expect(403);
-  await checkInChromium(ctx.server, ctx.manager.email, ctx.password, true, expected);
+  await checkInChromium(ctx.server, ctx.manager.email, ctx.password, { collaboratorsCheck: { live: true, expected } });
   expect(await ctx.functionalState()).toEqual(before);
   expect(requests.filter(([method]) => method !== 'GET')).toEqual([['POST', `/app/installations/${installationId}/access_tokens`]]);
+}, 90_000);
+
+it.skipIf(process.env.TRACEFLOW_CERT_GIT05 !== 'true')('GIT-05-C separa grant, evidencia, protección y flags por rama con API y Chromium', async () => {
+  const fixture = { id: 4317, login: 'owner-cert', targetId: 4429, contents: 'write' };
+  const testRepo = 'engineering';
+  const qualified = `${fixture.login}/${testRepo}`;
+  const repoId = 8007;
+  const permissions = { pull: false, push: false, admin: false };
+  const repoRecord = {
+    id: repoId, name: testRepo, full_name: qualified, owner: { login: fixture.login, id: fixture.targetId, type: 'User' },
+    private: false, default_branch: 'main', visibility: 'public', permissions,
+  };
+  const privateKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey;
+  vi.stubEnv('GITHUB_APP_ID', '1234');
+  vi.stubEnv('GITHUB_APP_PRIVATE_KEY', privateKey.export({ type: 'pkcs8', format: 'pem' }).toString());
+  const now = Date.now();
+  const proof = { installationId: fixture.id, repositoryId: repoId, ref: 'refs/heads/main', operation: 'UPDATE_REF',
+    verifiedAt: new Date(now - 60_000).toISOString(), expiresAt: new Date(now + 60 * 60_000).toISOString() };
+  const temporary = { ...proof, ref: 'refs/heads/other', operation: 'CREATE_REF' };
+  const setEvidence = (...records: typeof proof[]) => vi.stubEnv('GITHUB_REF_OPERATION_EVIDENCE', JSON.stringify(records));
+  setEvidence(proof, temporary);
+  let tokenHasWrite = true;
+  let installationHasWrite = true;
+  let expireOnIssue = false;
+  let suspended = false;
+  let wrongIdentity = false;
+  let branchProtected = false;
+  let branchRule: 'none' | 'restricted' | 'error' = 'none';
+  let catalogError = false;
+  let groupToken = 0;
+  const remoteMutations: string[] = [];
+  const metadataRequests: string[] = [];
+  const grants = (write: boolean) => ({ metadata: 'read', contents: write ? 'write' : 'read' });
+  const ghPath = `/repos/${qualified}`;
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const upstream = new URL(url);
+    const endpoint = upstream.pathname;
+    const method = init?.method ?? 'GET';
+    if (upstream.origin !== 'https://api.github.com') return new Response(null, { status: 500 });
+    if (method === 'POST' && endpoint === `/app/installations/${fixture.id}/access_tokens`) {
+      groupToken++;
+      return Response.json({
+        token: `cert-session-${groupToken}`,
+        expires_at: new Date(Date.now() + (expireOnIssue ? -1 : 4000)).toISOString(),
+        permissions: grants(tokenHasWrite),
+      }, { status: 201 });
+    }
+    if (method !== 'GET') {
+      remoteMutations.push(method);
+      return new Response(null, { status: 500 });
+    }
+    if (endpoint === '/app') return Response.json({ id: 1234, slug: 'cert-app', permissions: grants(true) });
+    if (endpoint === `/app/installations/${fixture.id}`) return Response.json({
+      id: fixture.id, account: { login: fixture.login, id: wrongIdentity ? 4430 : fixture.targetId, type: 'User' },
+      repository_selection: 'selected', suspended_at: suspended ? new Date().toISOString() : null,
+      permissions: grants(installationHasWrite),
+    });
+    if (endpoint === '/installation/repositories') {
+      return catalogError ? new Response(null, { status: 503 }) : Response.json({ repositories: [repoRecord] });
+    }
+    if (endpoint.startsWith('/repos/') && !endpoint.startsWith(ghPath + '/')) metadataRequests.push(endpoint);
+    if (endpoint === ghPath) return Response.json(repoRecord);
+    if (endpoint === ghPath + '/branches') return Response.json([{ name: 'main', protected: branchProtected, commit: { sha: 'b'.repeat(40) } }]);
+    if (endpoint === ghPath + '/branches/main') return Response.json({ name: 'main', protected: branchProtected, commit: { sha: 'b'.repeat(40) } });
+    if (endpoint.startsWith(ghPath + '/rules/branches/')) {
+      if (branchRule === 'error') return new Response(null, { status: 502 });
+      return Response.json(branchRule === 'restricted' ? [{ type: 'update' }] : []);
+    }
+    return new Response(null, { status: 404 });
+  });
+
+  const ctx = await start(true, fixture);
+  const [cookie, adminCookie, foreignCookie] = await Promise.all([
+    ctx.login(ctx.manager.email), ctx.login(ctx.admin.email), ctx.login(ctx.foreign.email),
+  ]);
+  const github = `/api/v1/projects/${projectCode}/github`;
+  const capability = (branch = 'main', projectCookie = cookie, name = testRepo) =>
+    ctx.api.get(`${github}/repositories/${fixture.login}/${name}/capabilities`)
+      .query({ installationId: fixture.id, branch }).set('Cookie', projectCookie);
+  const readDirectory = () => ctx.api.get(`${github}/directory`).query({ installationId: fixture.id }).set('Cookie', cookie);
+  const directory = await readDirectory().expect(200);
+  expect(directory.body.data.items).toMatchObject([{
+    permissions, effectiveAccess: 'WRITE_PUSH', canLinkWithCurrentPermissions: true,
+    capabilities: { read: true, writeGranted: true, canLink: true, writeStatus: 'VERIFIED' },
+  }]);
+  const beforeBrowser = await ctx.functionalState();
+  await checkInChromium(ctx.server, ctx.manager.email, ctx.password, { capabilitiesCheck: { fullName: qualified } });
+  expect(await ctx.functionalState()).toEqual(beforeBrowser);
+
+  await capability('main', adminCookie).expect(403);
+  await capability('main', foreignCookie).expect(403);
+  await capability('main', cookie, 'outside').expect(403);
+  expect(metadataRequests).not.toContain(`/repos/${fixture.login}/outside`);
+  const other = await capability('other').expect(200);
+  expect(other.body.data).toMatchObject({ writeGranted: true, canLink: false, writeStatus: 'NOT_VERIFIED' });
+  expect(other.body.data.verifiedOperations).toContainEqual(expect.objectContaining({ ref: temporary.ref, operation: 'CREATE_REF' }));
+  wrongIdentity = true;
+  await capability().expect(403);
+  wrongIdentity = false;
+  suspended = true;
+  await capability().expect(403);
+  expect((await readDirectory().expect(200)).body.data.items).toEqual([]);
+  suspended = false;
+
+  installationHasWrite = false;
+  expect((await capability().expect(200)).body.data).toMatchObject({ writeGranted: false, canLink: false, writeStatus: 'NOT_GRANTED' });
+  installationHasWrite = true;
+  tokenHasWrite = false;
+  expect((await capability().expect(200)).body.data).toMatchObject({ writeGranted: false, canLink: false, writeStatus: 'NOT_GRANTED' });
+  tokenHasWrite = true;
+  expireOnIssue = true;
+  await capability().expect(502);
+  expireOnIssue = false;
+  setEvidence({ ...proof, repositoryId: repoId + 1 }, { ...proof, installationId: fixture.id + 1 }, temporary);
+  expect((await capability().expect(200)).body.data).toMatchObject({ canLink: false, writeStatus: 'NOT_VERIFIED' });
+  setEvidence({ ...proof, verifiedAt: new Date(now - 120_000).toISOString(), expiresAt: new Date(now - 60_000).toISOString() }, temporary);
+  expect((await capability().expect(200)).body.data).toMatchObject({ writeGranted: true, canLink: false, writeStatus: 'NOT_VERIFIED' });
+  setEvidence(proof, temporary);
+  branchProtected = true;
+  expect((await capability().expect(200)).body.data.writeStatus).toBe('RESTRICTED');
+  branchProtected = false;
+  branchRule = 'restricted';
+  expect((await capability().expect(200)).body.data.writeStatus).toBe('RESTRICTED');
+  branchRule = 'error';
+  expect((await capability().expect(200)).body.data.writeStatus).toBe('UNAVAILABLE');
+  catalogError = true;
+  await capability().expect(502);
+  catalogError = false;
+  branchRule = 'none';
+
+  const draft = await ctx.api.patch(`${github}/config/draft`).set('Cookie', cookie).send({
+    installationId: fixture.id, repoId, repoOwner: fixture.login, repoName: testRepo, primaryBranch: 'main',
+    strategy: 'GITHUB_FLOW', proposedBranches: [], snapshotId: null, deliverablesRevisionId: null, baseVersion: 0, expectedRevision: null,
+  }).expect(200);
+  const confirmation = { draftRevision: draft.body.data.draft.id, snapshotId: null, deliverablesRevisionId: null };
+  setEvidence(temporary);
+  await ctx.api.put(`${github}/config/confirm`).set('Cookie', cookie).send(confirmation).expect(403);
+  await ctx.api.post(`${github}/link`).set('Cookie', cookie).send({
+    installationId: fixture.id, repoOwner: fixture.login, repoName: testRepo, defaultBranch: 'main',
+  }).expect(403);
+  setEvidence(proof, temporary);
+  const linked = await ctx.api.post(`${github}/link`).set('Cookie', cookie).send({
+    installationId: fixture.id, repoOwner: fixture.login, repoName: testRepo, defaultBranch: 'main',
+  }).expect(201);
+  expect(linked.body.data).toMatchObject({ permissions, validation_status: 'VALIDATED' });
+  const confirmed = await ctx.api.put(`${github}/config/confirm`).set('Cookie', cookie).send(confirmation).expect(200);
+  expect(confirmed.body.data.integration).toMatchObject({ permissions, validation_status: 'VALIDATED' });
+  expect((await ctx.api.get(`${github}/diagnostics`).set('Cookie', cookie).expect(200)).body.data.repository)
+    .toMatchObject({ hasPushPermission: false, capabilities: { canLink: true, writeStatus: 'VERIFIED' } });
+  setEvidence(temporary);
+  await ctx.api.put(`${github}/config/confirm`).set('Cookie', cookie).send(confirmation).expect(403);
+  const revalidation = await ctx.api.post(`${github}/config/revalidate`).set('Cookie', cookie).expect(200);
+  expect(revalidation.body.data.context.persistence.revalidation.checks.permissionsRevoked).toBe(true);
+  const access = await ctx.api.post(`${github}/validate`).set('Cookie', cookie).expect(201);
+  expect(access.body.data.validation_status).toBe('PERMISSION_DENIED');
+  expect((await ctx.api.get(github).set('Cookie', cookie).expect(200)).body.data.configured).toBe(false);
+  setEvidence(proof, temporary);
+  expect((await ctx.api.post(`${github}/validate`).set('Cookie', cookie).expect(201)).body.data)
+    .toMatchObject({ permissions, validation_status: 'VALIDATED' });
+  expect((await ctx.api.get(github).set('Cookie', cookie).expect(200)).body.data.configured).toBe(true);
+  expect(remoteMutations).toEqual([]);
 }, 90_000);

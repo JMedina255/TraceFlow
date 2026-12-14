@@ -13,7 +13,8 @@ import { OrganizationsRepository } from '../organizations/organizations.reposito
 import { ProjectPlanningRepository } from '../projects/project-planning.repository.js';
 import { AuditService } from '../audit/audit.service.js';
 import { GitHubRepository } from './github.repository.js';
-import { IGitHubApiClient } from './github-api.client.js';
+import { IGitHubApiClient, type InstallationToken } from './github-api.client.js';
+import { evaluateRepositoryCapabilities, type RepositoryCapabilities } from './github-capabilities.js';
 import type { AuthenticatedUser } from '../../common/types/index.js';
 import type { LinkRepoDto } from './dtos/link-repo.dto.js';
 import type { CreateRepoDraftDto } from './dtos/create-repo-draft.dto.js';
@@ -60,6 +61,7 @@ import {
   type GitHubConfigRevalidation,
   type GitHubConfigRevision,
   resolveSuggestedGitStrategy,
+  validateGitBranchName,
   validateAndNormalizeGitConfig,
 } from './github-config-context.js';
 import type pg from 'pg';
@@ -196,9 +198,11 @@ export class GitHubService {
   }> {
     const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
     const integration = await this.githubRepo.findByProjectId(project.id);
+    const configured = integration?.validation_status === 'VALIDATED';
 
     return {
-      configured: !!integration && integration.validation_status === 'VALIDATED',
+      configured: configured && (this.githubClient.isMock ||
+        Boolean((await this.getLinkedRepositoryCapabilities(project, integration))?.canLink)),
       integration: integration || null,
     };
   }
@@ -255,25 +259,27 @@ export class GitHubService {
       if (isMockMode || probe.state === 'AUTHENTICATED') {
         try {
           const remote = await this.githubClient.getInstallation(orgInst.installation_id);
-          const loginMatches = remote.account.login.toLowerCase() === orgInst.account_login.toLowerCase();
+          const loginMatches = remote.id === orgInst.installation_id &&
+            remote.account.login.toLowerCase() === orgInst.account_login.toLowerCase();
           const targetMatches = !orgInst.target_id
-            || !remote.account.id
             || Number(orgInst.target_id) === Number(remote.account.id);
           const identityVerified = loginMatches && targetMatches;
-          const granted = (remote.permissions && Object.keys(remote.permissions).length > 0)
-            ? remote.permissions
-            : (orgInst.permissions ?? {});
+          const accountIdVerified = identityVerified && Boolean(orgInst.target_id);
+          const granted = remote.permissions ?? {};
+          const suspended = Boolean(remote.suspended_at);
           installations.push({
             installationId: orgInst.installation_id,
             accountLogin: orgInst.account_login,
             accountType: orgInst.account_type,
-            status: orgInst.status,
+            status: suspended ? 'SUSPENDED' : orgInst.status,
             repositorySelection: remote.repository_selection || orgInst.repository_selection || 'selected',
-            reachable: true,
+            reachable: !suspended,
             identityVerified,
+            accountIdVerified,
             permissions: granted,
             missingPermissions: evaluateMissingAppPermissions(granted, READ_GITHUB_APP_PERMISSIONS),
-            error: identityVerified ? null : 'La cuenta remota de la instalación no coincide con la registrada en la organización.',
+            error: suspended ? 'La instalación está suspendida en GitHub.'
+              : identityVerified ? null : 'La cuenta remota de la instalación no coincide con la registrada en la organización.',
           });
         } catch (err: any) {
           const status = err?.status;
@@ -316,8 +322,9 @@ export class GitHubService {
     }
 
     const activeRepo = integration && integration.validation_status !== 'UNLINKED' ? integration : null;
+    const repoCapabilities = activeRepo ? await this.getLinkedRepositoryCapabilities(project, activeRepo) : null;
     const repoPermissionDenied = Boolean(
-      activeRepo && (activeRepo.validation_status === 'PERMISSION_DENIED' || !activeRepo.permissions?.push),
+      activeRepo && !isMockMode && !repoCapabilities?.canLink,
     );
     const hasProbePermissions = Boolean(!isMockMode && probe.ok && probe.app?.permissions && Object.keys(probe.app.permissions).length > 0);
     const appMissingReadPermissions = hasProbePermissions
@@ -353,9 +360,7 @@ export class GitHubService {
         if (!linkMissing.includes(perm)) linkMissing.push(perm);
       }
     }
-    if (repoPermissionDenied && !linkMissing.includes('push en repositorio')) {
-      linkMissing.push('push en repositorio');
-    }
+    if (!repoCapabilities?.canLink) linkMissing.push('escritura acreditada en la rama principal del repositorio');
 
     const canLink =
       !isMockMode &&
@@ -363,7 +368,7 @@ export class GitHubService {
       hasHealthyInstallation &&
       appMissingLinkPermissions.length === 0 &&
       writableInstallations.length > 0 &&
-      !repoPermissionDenied;
+      Boolean(repoCapabilities?.canLink);
     const writeMissing = isMockMode
       ? ['GITHUB_CLIENT_MODE=live', ...linkMissing]
       : [...new Set([...(canLink ? [] : linkMissing), ...(appMissingLinkPermissions.length > 0 ? appMissingLinkPermissions : [])])];
@@ -374,11 +379,11 @@ export class GitHubService {
     if (isMockMode) webhookMissing.push('GITHUB_CLIENT_MODE=live');
     if (!webhookSecretConfigured) webhookMissing.push('GITHUB_WEBHOOK_SECRET');
     if (!hasHealthyInstallation) webhookMissing.push('instalación organizacional activa');
-    const repoActivated = !isMockMode && Boolean(activeRepo && activeRepo.validation_status === 'VALIDATED' && activeRepo.permissions?.push);
+    const repoActivated = !isMockMode && Boolean(activeRepo?.validation_status === 'VALIDATED' && repoCapabilities?.canLink);
     const activationMissing: string[] = [];
     if (isMockMode) activationMissing.push('GITHUB_CLIENT_MODE=live (modo mock no acredita vinculación real ni habilita activación)');
-    if (!activeRepo || activeRepo.validation_status !== 'VALIDATED' || !activeRepo.permissions?.push) {
-      activationMissing.push('vinculación VALIDATED con permiso push (github_completed)');
+    if (!repoActivated) {
+      activationMissing.push('vinculación VALIDATED con escritura acreditada (github_completed)');
     }
 
     const capabilities: GitHubCapabilitiesMatrix = {
@@ -397,8 +402,8 @@ export class GitHubService {
         reason: isMockMode
           ? 'Modo simulado activo (mock): permite validar flujos locales, pero no acredita vinculación real con GitHub.'
           : canLink
-            ? 'Permite vincular y revalidar repositorios existentes verificando permiso push (contents:write).'
-            : 'Bloqueado hasta contar con instalación organizacional activa y permiso push / contents:write.',
+            ? 'Permite vincular y revalidar con escritura acreditada en la rama registrada.'
+            : 'Requiere un token vigente y escritura acreditada en la rama registrada.',
       },
       writeOperations: {
         enabled: canLink,
@@ -406,8 +411,8 @@ export class GitHubService {
         reason: isMockMode
           ? 'Modo simulado activo (mock): no ejecuta escrituras reales sobre repositorios en GitHub.'
           : canLink
-            ? 'Escritura SCM habilitada sobre contenidos/ramas (nota: mutaciones remotas de PRs/Issues no implementadas).'
-            : 'Operaciones de escritura bloqueadas: requieren contents:write (push) e instalación verificada.',
+            ? 'Actualización de referencia acreditada en la rama registrada.'
+            : 'La escritura exige permiso del token, evidencia vigente y verificación de reglas por rama.',
       },
       webhooks: {
         enabled: !isMockMode && webhookSecretConfigured && hasHealthyInstallation,
@@ -425,7 +430,7 @@ export class GitHubService {
           ? 'El modo mock no acredita una vinculación real ni permite activación del proyecto.'
           : repoActivated
             ? 'Integración SCM acreditada para requisito github_completed en activación integral.'
-            : 'La consulta en solo lectura no habilita activación integral; exige vinculación VALIDATED con push.',
+            : 'La activación requiere una vinculación VALIDATED y escritura acreditada.',
       },
     };
 
@@ -473,7 +478,7 @@ export class GitHubService {
     } else if (hasHealthyInstallation) {
       state = 'INSTALLATION_AVAILABLE';
       const pendingOps: string[] = [];
-      if (!capabilities.linkRepository.enabled) pendingOps.push('vinculación/escritura (contents:write / push)');
+      if (!capabilities.linkRepository.enabled) pendingOps.push('vinculación/escritura acreditada');
       if (!capabilities.webhooks.enabled) pendingOps.push('webhooks (GITHUB_WEBHOOK_SECRET)');
       if (!capabilities.projectActivation.enabled) pendingOps.push('activación integral (github_completed)');
       summary = activeRepo
@@ -482,7 +487,7 @@ export class GitHubService {
           ? `Conexión e instalación válidas para consulta en solo lectura; capacidades operativas pendientes: ${pendingOps.join(', ')}.`
           : 'GitHub App autenticada e instalación verificada disponible para la organización del proyecto.';
       if (!capabilities.linkRepository.enabled) {
-        remediationSteps.push('Consulta en solo lectura lista. Para vincular repositorios existentes (linkExistingRepository) se requiere Contents: Read & write (push).');
+        remediationSteps.push('Consulta el directorio para verificar la escritura en la rama principal del repositorio.');
       }
       if (!webhookSecretConfigured) {
         remediationSteps.push('Configura GITHUB_WEBHOOK_SECRET antes de recibir webhooks firmados de GitHub.');
@@ -547,6 +552,7 @@ export class GitHubService {
         visibility: activeRepo?.visibility ?? null,
         validationStatus: activeRepo?.validation_status ?? null,
         hasPushPermission: Boolean(activeRepo?.permissions?.push),
+        capabilities: repoCapabilities,
         lastValidatedAt: activeRepo?.last_validated_at ?? null,
         validationErrorMessage: sanitizeGitHubDiagnosticText(activeRepo?.validation_error_message),
       },
@@ -562,74 +568,9 @@ export class GitHubService {
     const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
     await this.assertAdminOrManager(project, callerUser);
 
-    let targetInstallationId: number;
-    let orgInstallation: OrganizationGitHubInstallationEntity | null = null;
-
-    if (installationId !== undefined) {
-      if (!installationId || installationId <= 0 || isNaN(installationId)) {
-        throw new BadRequestException('El installationId debe ser un número entero positivo válido.');
-      }
-
-      // H04A-R02: Validar que el installationId pertenezca a la organización del proyecto
-      orgInstallation = await this.githubRepo.findInstallationByOrgAndId(
-        project.organization_id!,
-        installationId
-      );
-      if (!orgInstallation || orgInstallation.status !== 'ACTIVE') {
-        throw new ForbiddenException(
-          `Acceso denegado: La instalación GitHub ${installationId} no está autorizada para la organización del proyecto.`
-        );
-      }
-      targetInstallationId = installationId;
-    } else {
-      // Buscar primera instalación activa de la organización
-      const activeInstallations = await this.githubRepo.findActiveInstallationsByOrg(
-        project.organization_id!
-      );
-      if (activeInstallations.length === 0) {
-        throw new ForbiddenException(
-          `La organización '${project.organization_id}' no posee ninguna instalación de GitHub App activa registrada.`
-        );
-      }
-      orgInstallation = activeInstallations[0];
-      targetInstallationId = orgInstallation.installation_id;
-    }
-
-    // SEC-04: Revalidar instalación con GitHub API antes de listar repositorios
-    let installDetails: GitHubInstallationDetails;
-    try {
-      installDetails = await this.githubClient.getInstallation(targetInstallationId);
-    } catch (err: any) {
-      if (err.code === 'INSTALLATION_NOT_FOUND' || err.status === 404) {
-        throw new NotFoundException(
-          `La instalación GitHub ID ${targetInstallationId} ya no se encuentra activa o no existe en GitHub.`
-        );
-      }
-      throw new BadRequestException(
-        `Error al revalidar instalación en GitHub: ${err.message || 'Fallo de acceso'}`
-      );
-    }
-
-    if (
-      installDetails.account.login.toLowerCase() !== orgInstallation.account_login.toLowerCase()
-    ) {
-      throw new ForbiddenException(
-        `Inconsistencia de cuenta GitHub: La instalación remota pertenece a '${installDetails.account.login}', pero está registrada como '${orgInstallation.account_login}'.`
-      );
-    }
-
-    // SEC-04: Validar identidad estable de cuenta GitHub cuando esté disponible
-    if (
-      orgInstallation.target_id &&
-      installDetails.account.id &&
-      Number(orgInstallation.target_id) !== Number(installDetails.account.id)
-    ) {
-      throw new ForbiddenException(
-        `Inconsistencia crítica de identidad: El ID numérico de cuenta GitHub (${installDetails.account.id}) no coincide con el registrado (${orgInstallation.target_id}).`
-      );
-    }
-
-    return this.githubClient.listInstallationRepositories(targetInstallationId);
+    const { orgInstallation } = await this.resolveVerifiedOrgInstallation(project, installationId);
+    const token = await this.getVerifiedInstallationToken(orgInstallation.installation_id);
+    return this.githubClient.listInstallationRepositories(orgInstallation.installation_id, token?.token);
   }
 
   private async resolveVerifiedOrgInstallation(
@@ -649,7 +590,10 @@ export class GitHubService {
       );
     }
 
-    const orgInstallation = installationId
+    if (installationId !== undefined && (!Number.isSafeInteger(installationId) || installationId < 1)) {
+      throw new BadRequestException('El installationId debe ser un entero positivo.');
+    }
+    const orgInstallation = installationId !== undefined
       ? activeInstallations.find((inst) => inst.installation_id === installationId)
       : activeInstallations[0];
 
@@ -673,14 +617,17 @@ export class GitHubService {
       );
     }
 
-    if (installDetails.account.login.toLowerCase() !== orgInstallation.account_login.toLowerCase()) {
+    if (installDetails.suspended_at) {
+      throw new ForbiddenException('La instalación está suspendida en GitHub.');
+    }
+    if (installDetails.id !== orgInstallation.installation_id ||
+        installDetails.account.login.toLowerCase() !== orgInstallation.account_login.toLowerCase()) {
       throw new ForbiddenException(
         `Inconsistencia de cuenta GitHub: '${installDetails.account.login}' no coincide con '${orgInstallation.account_login}'.`,
       );
     }
     if (
       orgInstallation.target_id &&
-      installDetails.account.id &&
       Number(orgInstallation.target_id) !== Number(installDetails.account.id)
     ) {
       throw new ForbiddenException(
@@ -688,9 +635,7 @@ export class GitHubService {
       );
     }
 
-    const permissions = (installDetails.permissions && Object.keys(installDetails.permissions).length > 0)
-      ? installDetails.permissions
-      : (orgInstallation.permissions ?? {});
+    const permissions = installDetails.permissions ?? {};
     const missingRead = evaluateMissingAppPermissions(permissions, READ_GITHUB_APP_PERMISSIONS);
     if (missingRead.length > 0) {
       throw new ForbiddenException(
@@ -699,6 +644,98 @@ export class GitHubService {
     }
 
     return { orgInstallation, installDetails, permissions };
+  }
+
+  private async getVerifiedInstallationToken(installationId: number): Promise<InstallationToken | undefined> {
+    if (this.githubClient.isMock) return undefined;
+    const token = await this.githubClient.getInstallationAccessToken(installationId).catch(() => {
+      throw new BadGatewayException('No se pudo verificar el token vigente de la instalación GitHub.');
+    });
+    if (!(Date.parse(token.expiresAt) > Date.now()) ||
+        evaluateMissingAppPermissions(token.permissions, READ_GITHUB_APP_PERMISSIONS).length > 0) {
+      throw new ForbiddenException('El token vigente de la instalación carece de permisos de lectura.');
+    }
+    return token;
+  }
+
+  private async getScopedRepository(
+    project: ProjectEntity,
+    installationId: number | undefined,
+    owner: string,
+    repo: string,
+    expectedRepoId?: number | null,
+  ) {
+    const { orgInstallation, permissions } = await this.resolveVerifiedOrgInstallation(project, installationId);
+    const id = orgInstallation.installation_id;
+    const token = await this.getVerifiedInstallationToken(id);
+    const catalog = await this.githubClient.listInstallationRepositories(id, token?.token).catch(() => {
+      throw new BadGatewayException('No se pudo verificar el catálogo autorizado en GitHub.');
+    });
+    const requested = `${owner}/${repo}`.toLowerCase();
+    const authorized = catalog.find(item => item.full_name.toLowerCase() === requested);
+    if (!authorized) {
+      throw new ForbiddenException('El repositorio no está autorizado en el catálogo de la instalación GitHub.');
+    }
+    if (expectedRepoId != null && Number(authorized.id) !== Number(expectedRepoId)) {
+      throw new NotFoundException('El repositorio remoto no coincide con el identificador numérico registrado.');
+    }
+    const repository = await this.githubClient.getRepository(authorized.owner.login, authorized.name, id, token?.token).catch((error: unknown) => {
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 404) throw new NotFoundException('El repositorio autorizado ya no es accesible en GitHub.');
+      if (status === 403) throw new ForbiddenException('GitHub denegó los metadatos del repositorio autorizado.');
+      throw new BadGatewayException('No se pudieron verificar los metadatos del repositorio en GitHub.');
+    });
+    if (repository.id !== authorized.id || repository.full_name.toLowerCase() !== requested) {
+      throw new ForbiddenException('Los metadatos del repositorio difieren del catálogo autorizado.');
+    }
+    return { orgInstallation, permissions, token, repository };
+  }
+
+  private evaluateScopedRepository(
+    scoped: {
+      orgInstallation: OrganizationGitHubInstallationEntity;
+      permissions: Record<string, string>;
+      token?: InstallationToken;
+      repository: GitHubRepoDetails;
+    },
+    branch: string,
+  ) {
+    return evaluateRepositoryCapabilities({
+      client: this.githubClient,
+      installationId: scoped.orgInstallation.installation_id,
+      installationPermissions: scoped.permissions,
+      accountIdVerified: Boolean(scoped.orgInstallation.target_id),
+      token: scoped.token,
+      repository: scoped.repository,
+      branch,
+    });
+  }
+
+  private async getLinkedRepositoryCapabilities(project: ProjectEntity, integration: GitHubIntegrationEntity) {
+    if (this.githubClient.isMock) return null;
+    try {
+      const scoped = await this.getScopedRepository(
+        project, integration.installation_id, integration.repo_owner, integration.repo_name, integration.github_repo_id,
+      );
+      return await this.evaluateScopedRepository(scoped, integration.default_branch);
+    } catch {
+      // Status queries remain available, with accreditation denied on upstream failures.
+      return null;
+    }
+  }
+
+  async getRepositoryCapabilities(
+    projectIdOrCode: string,
+    owner: string,
+    repo: string,
+    query: { installationId?: number; branch?: string },
+    callerUser: AuthenticatedUser,
+  ): Promise<RepositoryCapabilities> {
+    const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
+    const scoped = await this.getScopedRepository(project, query.installationId, owner, repo);
+    const branch = query.branch ?? scoped.repository.default_branch;
+    if (typeof branch !== 'string' || validateGitBranchName(branch)) throw new BadRequestException('Nombre de rama inválido.');
+    return this.evaluateScopedRepository(scoped, branch);
   }
 
   async getRepositoriesDirectory(
@@ -738,6 +775,7 @@ export class GitHubService {
       ?? null;
 
     let rawRepos: GitHubRepoDetails[] = [];
+    let token: InstallationToken | undefined;
     const remediationSteps = [...diagnostics.remediationSteps];
     let effectiveSummary = diagnostics.summary;
     let effectiveState = diagnostics.state;
@@ -767,30 +805,34 @@ export class GitHubService {
 
     if (selected && selectedCanRead) {
       try {
-        rawRepos = await this.githubClient.listInstallationRepositories(selected.installationId);
+        token = await this.getVerifiedInstallationToken(selected.installationId);
+        rawRepos = await this.githubClient.listInstallationRepositories(selected.installationId, token?.token);
       } catch (err: any) {
         effectiveSummary = sanitizeGitHubDiagnosticText(
           err?.message || 'Error al consultar repositorios autorizados de la instalación GitHub.',
         );
         remediationSteps.unshift(effectiveSummary);
         rawRepos = [];
+        effectiveCapabilities.readCatalog = { enabled: false, missingRequirements: ['token y catálogo vigentes'], reason: effectiveSummary };
       }
     }
 
     const activeLinks = await this.githubRepo.findActiveIntegrationsByRepoIds(rawRepos.map((r) => r.id));
     const linkByRepoId = new Map(activeLinks.map((link) => [link.github_repo_id, link]));
-    const selectedAllowsWrite = Boolean(selected && selected.missingLinkPermissions.length === 0);
-
-    const allItems: GitHubDirectoryRepositoryItem[] = rawRepos.map((repo) => {
+    const allItems: GitHubDirectoryRepositoryItem[] = await Promise.all(rawRepos.map(async (repo) => {
       const link = linkByRepoId.get(repo.id);
       const linkStatus = !link
         ? 'UNLINKED'
         : link.project_id === diagnostics.project.id
           ? 'LINKED_CURRENT'
           : 'LINKED_OTHER';
-      const canPush = Boolean(repo.permissions?.push) && selectedAllowsWrite;
-      const canPull = Boolean(repo.permissions?.pull ?? true);
-      const effectiveAccess = canPush ? 'WRITE_PUSH' : canPull ? 'READ_ONLY' : 'NO_ACCESS';
+      const capabilities = await evaluateRepositoryCapabilities({
+        client: this.githubClient, installationId: selected!.installationId,
+        installationPermissions: selected!.permissions, accountIdVerified: selected!.accountIdVerified === true,
+        token, repository: repo, branch: repo.default_branch,
+      });
+      const effectiveAccess = capabilities.canLink ? 'WRITE_PUSH' : capabilities.simulatedLink ? 'SIMULATED'
+        : capabilities.read ? 'READ_ONLY' : 'NO_ACCESS';
       return {
         id: repo.id,
         installationId: selected!.installationId,
@@ -803,17 +845,28 @@ export class GitHubService {
         defaultBranch: repo.default_branch,
         htmlUrl: repo.html_url,
         description: sanitizeGitHubDiagnosticText(repo.description ?? null) || null,
-        permissions: {
-          pull: canPull,
-          push: Boolean(repo.permissions?.push),
-          admin: Boolean(repo.permissions?.admin),
-        },
+        permissions: repo.permissions,
+        capabilities,
         effectiveAccess,
         linkStatus,
         linkedProjectCode: linkStatus === 'LINKED_CURRENT' ? diagnostics.project.code : null,
-        canLinkWithCurrentPermissions: canPush && diagnostics.canConfigure && linkStatus !== 'LINKED_OTHER',
+        canLinkWithCurrentPermissions: capabilities.canLink && diagnostics.canConfigure && linkStatus !== 'LINKED_OTHER',
       };
-    });
+    }));
+    const canLink = allItems.some(item => item.canLinkWithCurrentPermissions);
+    const canWrite = allItems.some(item => item.capabilities.canLink);
+    effectiveCapabilities.linkRepository = {
+      enabled: canLink,
+      reason: canLink ? 'Vinculación disponible para una rama con escritura acreditada.'
+        : 'La vinculación requiere una rama con escritura acreditada y permiso de configuración.',
+      missingRequirements: canLink ? [] : ['escritura acreditada y autorización de configuración'],
+    };
+    effectiveCapabilities.writeOperations = {
+      enabled: canWrite,
+      reason: canWrite ? 'Escritura acreditada en una rama principal verificada del catálogo.'
+        : 'Consulta las capacidades por operación y rama de cada repositorio.',
+      missingRequirements: canWrite ? [] : ['escritura acreditada en la rama principal'],
+    };
 
     const q = (query.q || '').trim().toLowerCase();
     const visibilityFilter = (query.visibility || 'ALL').trim().toLowerCase();
@@ -939,19 +992,9 @@ export class GitHubService {
       throw new BadRequestException('installationId y page deben ser enteros positivos. pageSize debe estar entre 1 y 50.');
     }
 
-    const { orgInstallation, installDetails } = await this.resolveVerifiedOrgInstallation(project, query.installationId);
-    if (installDetails.suspended_at) {
-      throw new ForbiddenException('La instalación está suspendida en GitHub.');
-    }
-    const installationId = orgInstallation.installation_id;
-    const requestedRepo = `${owner}/${repo}`.toLowerCase();
-
     try {
-      const repositories = await this.githubClient.listInstallationRepositories(installationId);
-      const repository = repositories.find(item => item.full_name.toLowerCase() === requestedRepo);
-      if (!repository) {
-        throw new ForbiddenException('El repositorio no está autorizado en el catálogo de la instalación GitHub.');
-      }
+      const { orgInstallation, repository } = await this.getScopedRepository(project, query.installationId, owner, repo);
+      const installationId = orgInstallation.installation_id;
       const { collaborators, hasMore } = await this.githubClient.listCollaborators(
         repository.owner.login, repository.name, installationId, page, pageSize,
       );
@@ -963,7 +1006,7 @@ export class GitHubService {
         collaborators,
       };
     } catch (error: unknown) {
-      if (error instanceof ForbiddenException) throw error;
+      if (error instanceof ForbiddenException || error instanceof NotFoundException || error instanceof BadRequestException) throw error;
       const status = (error as { status?: number } | null)?.status;
       if (status === 403) throw new ForbiddenException('GitHub denegó la consulta de colaboradores.');
       if (status === 404) throw new NotFoundException('El listado de colaboradores no está disponible en GitHub.');
@@ -1079,7 +1122,7 @@ export class GitHubService {
     target: GitHubConfigRevision | null,
   ): Promise<{
     remoteRepoReachable: boolean;
-    remoteHasPush: boolean;
+    remoteCanWrite: boolean;
     remoteHasPrimaryBranch: boolean;
     existingBranches: string[];
     appCanLink: boolean;
@@ -1089,7 +1132,7 @@ export class GitHubService {
     if (!target) {
       return {
         remoteRepoReachable: false,
-        remoteHasPush: false,
+        remoteCanWrite: false,
         remoteHasPrimaryBranch: false,
         existingBranches: [],
         appCanLink: false,
@@ -1099,26 +1142,13 @@ export class GitHubService {
     }
 
     try {
-      const { permissions } = await this.resolveVerifiedOrgInstallation(project, target.installationId);
-      const missingLink = evaluateMissingAppPermissions(permissions, LINK_GITHUB_APP_PERMISSIONS);
-      const appCanLink = missingLink.length === 0;
-      const repoDetails = await this.githubClient.getRepository(
-        target.config.repoOwner,
-        target.config.repoName,
-        target.installationId,
+      const scoped = await this.getScopedRepository(
+        project, target.installationId, target.config.repoOwner, target.config.repoName, target.githubRepoId,
       );
-      if (Number(repoDetails.id) !== Number(target.githubRepoId)) {
-        return {
-          remoteRepoReachable: false,
-          remoteHasPush: false,
-          remoteHasPrimaryBranch: false,
-          existingBranches: [],
-          appCanLink,
-          validationFailureReason: 'El repositorio remoto no coincide con el identificador numérico configurado.',
-          validationStatusOnFailure: 'REPO_NOT_FOUND',
-        };
-      }
-      const remoteHasPush = Boolean(repoDetails.permissions?.push);
+      const repoDetails = scoped.repository;
+      const capabilities = await this.evaluateScopedRepository(scoped, target.config.primaryBranch);
+      const appCanLink = capabilities.writeGranted || capabilities.simulatedLink;
+      const remoteCanWrite = capabilities.canLink || capabilities.simulatedLink;
       let existingBranches: string[] = [];
       try {
         const listed = await this.githubClient.listBranches(
@@ -1150,16 +1180,14 @@ export class GitHubService {
         }
       }
 
-      if (!appCanLink || !remoteHasPush) {
+      if (!appCanLink || !remoteCanWrite) {
         return {
           remoteRepoReachable: true,
-          remoteHasPush,
+          remoteCanWrite,
           remoteHasPrimaryBranch,
           existingBranches,
           appCanLink,
-          validationFailureReason: !remoteHasPush
-            ? 'Permisos insuficientes: el repositorio está en solo lectura (push=false).'
-            : `Faltan permisos en GitHub App: ${missingLink.join(', ')}.`,
+          validationFailureReason: 'El token o la rama registrada carecen de autorización de escritura acreditada.',
           validationStatusOnFailure: 'PERMISSION_DENIED',
         };
       }
@@ -1167,7 +1195,7 @@ export class GitHubService {
       if (!remoteHasPrimaryBranch) {
         return {
           remoteRepoReachable: true,
-          remoteHasPush,
+          remoteCanWrite,
           remoteHasPrimaryBranch: false,
           existingBranches,
           appCanLink,
@@ -1178,7 +1206,7 @@ export class GitHubService {
 
       return {
         remoteRepoReachable: true,
-        remoteHasPush,
+        remoteCanWrite,
         remoteHasPrimaryBranch,
         existingBranches,
         appCanLink,
@@ -1189,12 +1217,13 @@ export class GitHubService {
       const notFound = err instanceof NotFoundException || err?.code === 'REPO_NOT_FOUND' || err?.status === 404;
       return {
         remoteRepoReachable: false,
-        remoteHasPush: false,
+        remoteCanWrite: false,
         remoteHasPrimaryBranch: false,
         existingBranches: [],
         appCanLink: false,
         validationFailureReason: sanitizeGitHubDiagnosticText(err?.message || 'Error al verificar repositorio GitHub.'),
-        validationStatusOnFailure: notFound ? 'REPO_NOT_FOUND' : 'INVALID_CREDENTIALS',
+        validationStatusOnFailure: notFound ? 'REPO_NOT_FOUND'
+          : err instanceof ForbiddenException ? 'PERMISSION_DENIED' : 'INVALID_CREDENTIALS',
       };
     }
   }
@@ -1226,7 +1255,7 @@ export class GitHubService {
       currentDeliverablesVersion: deliverables.version,
       ecsReferences,
       remoteRepoReachable: remote.remoteRepoReachable,
-      remoteHasPush: remote.remoteHasPush,
+      remoteCanWrite: remote.remoteCanWrite,
       remoteHasPrimaryBranch: remote.remoteHasPrimaryBranch,
       appCanLink: remote.appCanLink,
       linkedIntegration,
@@ -1240,7 +1269,7 @@ export class GitHubService {
         revisions.confirmed &&
         isActiveLinked &&
         linkedIntegration?.validation_status === 'VALIDATED' &&
-        linkedIntegration.permissions?.push &&
+        remote.remoteCanWrite &&
         !revalidation.required,
     );
     const branchSyncSummary = buildBranchSyncSummary({
@@ -1300,6 +1329,7 @@ export class GitHubService {
               installationId: Number(linkedIntegration.installation_id),
               validationStatus: linkedIntegration.validation_status,
               hasPushPermission: Boolean(linkedIntegration.permissions?.push),
+              hasAccreditedWrite: remote.remoteCanWrite && !isMockMode,
               lastValidatedAt: linkedIntegration.last_validated_at ?? null,
               validationErrorMessage: sanitizeGitHubDiagnosticText(linkedIntegration.validation_error_message),
             }
@@ -1329,33 +1359,14 @@ export class GitHubService {
     orgInstallation: OrganizationGitHubInstallationEntity;
     installPermissions: Record<string, string>;
     canLinkWithAppPermissions: boolean;
+    canWriteSelectedBranch: boolean;
     repoDetails: GitHubRepoDetails;
     existingBranches: string[];
     primaryBranchExistsRemote: boolean;
   }> {
-    const { orgInstallation, permissions } = await this.resolveVerifiedOrgInstallation(project, installationId);
-    const missingLink = evaluateMissingAppPermissions(permissions, LINK_GITHUB_APP_PERMISSIONS);
-    const canLinkWithAppPermissions = missingLink.length === 0;
-
-    let repoDetails: GitHubRepoDetails;
-    try {
-      repoDetails = await this.githubClient.getRepository(repoOwner, repoName, installationId);
-    } catch (err: any) {
-      if (err?.code === 'REPO_NOT_FOUND' || err?.status === 404) {
-        throw new NotFoundException(
-          `El repositorio '${repoOwner}/${repoName}' no existe en GitHub o no está autorizado en la instalación ${installationId}.`,
-        );
-      }
-      throw new BadRequestException(
-        sanitizeGitHubDiagnosticText(err?.message || 'Error al consultar repositorio en GitHub.'),
-      );
-    }
-
-    if (expectedRepoId !== null && Number(repoDetails.id) !== Number(expectedRepoId)) {
-      throw new BadRequestException(
-        `Inconsistencia de repositorio: el ID remoto (${repoDetails.id}) no coincide con el seleccionado (${expectedRepoId}).`,
-      );
-    }
+    const scoped = await this.getScopedRepository(project, installationId, repoOwner, repoName, expectedRepoId);
+    const { orgInstallation, permissions, repository: repoDetails } = scoped;
+    const capabilities = await this.evaluateScopedRepository(scoped, primaryBranch.trim());
 
     let existingBranches: string[] = [];
     try {
@@ -1389,7 +1400,8 @@ export class GitHubService {
     return {
       orgInstallation,
       installPermissions: permissions,
-      canLinkWithAppPermissions,
+      canLinkWithAppPermissions: capabilities.writeGranted || capabilities.simulatedLink,
+      canWriteSelectedBranch: capabilities.canLink || capabilities.simulatedLink,
       repoDetails,
       existingBranches,
       primaryBranchExistsRemote,
@@ -1485,6 +1497,7 @@ export class GitHubService {
         ecsReferences,
         canReadCatalog: true,
         canLinkWithAppPermissions: remote.canLinkWithAppPermissions,
+        canWriteSelectedBranch: remote.canWriteSelectedBranch,
       });
 
       if (
@@ -1577,6 +1590,9 @@ export class GitHubService {
         this.assembleConfigContext(project, true),
         this.githubRepo.findByProjectId(project.id),
       ]);
+      if (!isMockMode && context.persistence.revalidation.checks.permissionsRevoked) {
+        throw new ForbiddenException('La confirmación previa carece de autorización de escritura vigente.');
+      }
       return {
         context,
         confirmed: preRevisions.confirmed,
@@ -1621,6 +1637,9 @@ export class GitHubService {
 
       if (revisions.confirmed?.id === dto.draftRevision) {
         const context = await this.assembleConfigContext(project, true, client);
+        if (!isMockMode && context.persistence.revalidation.checks.permissionsRevoked) {
+          throw new ForbiddenException('La confirmación previa carece de autorización de escritura vigente.');
+        }
         return {
           context,
           confirmed: revisions.confirmed,
@@ -1699,6 +1718,7 @@ export class GitHubService {
         ecsReferences,
         canReadCatalog: true,
         canLinkWithAppPermissions: remote.canLinkWithAppPermissions,
+        canWriteSelectedBranch: remote.canWriteSelectedBranch,
       });
 
       if (hash !== draft.contentHash) {
@@ -1730,7 +1750,7 @@ export class GitHubService {
         client,
       );
 
-      const accreditSetupActivation = !isMockMode || process.env.NODE_ENV === 'test';
+      const accreditSetupActivation = !isMockMode;
       await this.planningRepo.saveSetup(
         project.id,
         {
@@ -1846,7 +1866,7 @@ export class GitHubService {
         currentDeliverablesVersion: deliverables.version,
         ecsReferences,
         remoteRepoReachable: remote.remoteRepoReachable,
-        remoteHasPush: remote.remoteHasPush,
+        remoteCanWrite: remote.remoteCanWrite,
         remoteHasPrimaryBranch: remote.remoteHasPrimaryBranch,
         appCanLink: remote.appCanLink,
         linkedIntegration,
@@ -1862,7 +1882,7 @@ export class GitHubService {
         );
       }
 
-      const accreditSetupActivation = !this.githubClient.isMock || process.env.NODE_ENV === 'test';
+      const accreditSetupActivation = !this.githubClient.isMock;
       const setupCompleted = Boolean(
         accreditSetupActivation &&
           revisions.confirmed &&
@@ -1951,45 +1971,8 @@ export class GitHubService {
       );
     }
 
-    // 3. Consultar y verificar la instalación y el repositorio directamente en GitHub
-    let repoDetails: GitHubRepoDetails;
-    try {
-      const installDetails = await this.githubClient.getInstallation(dto.installationId);
-      if (
-        installDetails.account.login.toLowerCase() !== orgInstallation.account_login.toLowerCase()
-      ) {
-        throw new ForbiddenException(
-          `La cuenta GitHub de la instalación (${installDetails.account.login}) no coincide con la registrada (${orgInstallation.account_login}).`
-        );
-      }
-
-      // SEC-04: Comprobar identidad numérica estable de cuenta
-      if (
-        orgInstallation.target_id &&
-        installDetails.account.id &&
-        Number(orgInstallation.target_id) !== Number(installDetails.account.id)
-      ) {
-        throw new ForbiddenException(
-          `Inconsistencia crítica de identidad: El ID numérico de cuenta GitHub (${installDetails.account.id}) no coincide con el registrado (${orgInstallation.target_id}).`
-        );
-      }
-
-      repoDetails = await this.githubClient.getRepository(
-        dto.repoOwner,
-        dto.repoName,
-        dto.installationId
-      );
-    } catch (err: any) {
-      if (err instanceof ForbiddenException) throw err;
-      if (err.code === 'REPO_NOT_FOUND' || err.status === 404) {
-        throw new NotFoundException(
-          `El repositorio '${dto.repoOwner}/${dto.repoName}' no existe en GitHub o la instalación no tiene acceso a él.`
-        );
-      }
-      throw new BadRequestException(
-        `Error al validar repositorio en GitHub: ${err.message || 'Fallo de comunicación con la API de GitHub'}`
-      );
-    }
+    const scoped = await this.getScopedRepository(project, dto.installationId, dto.repoOwner, dto.repoName);
+    const repoDetails = scoped.repository;
 
     // H04A-R03: Comprobar unicidad canónica por github_repo_id inmutable
     const existingActiveById = await this.githubRepo.findActiveByRepoId(repoDetails.id);
@@ -1999,21 +1982,19 @@ export class GitHubService {
       );
     }
 
-    // 4. Validar permisos técnicos mínimos efectivos: push es estrictamente obligatorio para SCM
-    if (!repoDetails.permissions.push) {
-      throw new BadRequestException(
-        `Permisos insuficientes: La instalación de GitHub App no posee permisos de escritura (push) sobre '${repoDetails.full_name}'. TraceFlow SCM requiere permisos de push para gobernar ramas y artefactos.`
-      );
+    const branchToValidate = dto.defaultBranch || repoDetails.default_branch || 'main';
+    const capability = await this.evaluateScopedRepository(scoped, branchToValidate);
+    if (!capability.canLink && !capability.simulatedLink) {
+      throw new ForbiddenException('La rama seleccionada carece de escritura acreditada para la vinculación.');
     }
 
-    // H04A-R04: Validar existencia de la rama por referencia Git real
-    const branchToValidate = dto.defaultBranch || repoDetails.default_branch || 'main';
     try {
       const branchDetails = await this.githubClient.getBranch(
         repoDetails.owner.login,
         repoDetails.name,
         branchToValidate,
-        dto.installationId
+        dto.installationId,
+        scoped.token?.token,
       );
       if (!branchDetails) {
         throw new BadRequestException(
@@ -2050,7 +2031,7 @@ export class GitHubService {
       await this.planningRepo.saveSetup(
         project.id,
         {
-          github_completed: true,
+          github_completed: !this.githubClient.isMock,
           last_saved_by: callerUser.id,
         },
         client
@@ -2113,17 +2094,14 @@ export class GitHubService {
     let errorMessage: string | null = null;
 
     try {
-      const repoDetails = await this.githubClient.getRepository(
-        integration.repo_owner,
-        integration.repo_name,
-        integration.installation_id
+      const scoped = await this.getScopedRepository(
+        project, integration.installation_id, integration.repo_owner, integration.repo_name, integration.github_repo_id,
       );
-
-      if (!repoDetails.permissions.push) {
+      const capability = await this.evaluateScopedRepository(scoped, integration.default_branch);
+      if (!capability.canLink && !capability.simulatedLink) {
         isFailure = true;
         newStatus = 'PERMISSION_DENIED';
-        errorMessage =
-          'Permisos revocados: La instalación ya no posee permisos de push sobre el repositorio.';
+        errorMessage = 'La rama registrada carece de escritura acreditada.';
       } else {
         // H04A-R04: Validar rama existente
         try {
@@ -2131,7 +2109,8 @@ export class GitHubService {
             integration.repo_owner,
             integration.repo_name,
             integration.default_branch,
-            integration.installation_id
+            integration.installation_id,
+            scoped.token?.token,
           );
           if (!branchDetails) {
             isFailure = true;
@@ -2146,8 +2125,9 @@ export class GitHubService {
       }
     } catch (err: any) {
       isFailure = true;
-      newStatus = err.code === 'REPO_NOT_FOUND' || err.status === 404 ? 'REPO_NOT_FOUND' : 'INVALID_CREDENTIALS';
-      errorMessage = err.message || 'Fallo de acceso a la API de GitHub';
+      newStatus = err instanceof NotFoundException || err?.code === 'REPO_NOT_FOUND' || err?.status === 404
+        ? 'REPO_NOT_FOUND' : err instanceof ForbiddenException ? 'PERMISSION_DENIED' : 'INVALID_CREDENTIALS';
+      errorMessage = sanitizeGitHubDiagnosticText(err?.message || 'Fallo de acceso a la API de GitHub');
     }
 
     // H04A-R04: Sincronización atómica en transacción
@@ -2191,8 +2171,8 @@ export class GitHubService {
           client
         );
       } else {
-        // En modo mock fuera de pruebas, no acreditar github_completed=true (H02-C.2.3-R / C.2.4)
-        const accreditSetupActivation = !this.githubClient.isMock || process.env.NODE_ENV === 'test';
+        // Solo una instalación real puede acreditar el paso GitHub.
+        const accreditSetupActivation = !this.githubClient.isMock;
         await this.planningRepo.saveSetup(
           project.id,
           {

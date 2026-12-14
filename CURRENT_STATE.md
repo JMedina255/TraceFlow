@@ -424,3 +424,8 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 
 - **Recuperación · Respaldo PASS.** Respaldo privado actualizado de `traceflow_mvp_dev` verificado por SHA-256, ACL exclusiva y lectura completa. PostgreSQL 17 permanece activo en `5433`; backend y frontend quedan detenidos.
 - **SEC-03 · Preparada, pendiente de autorización.** `traceflow_app` sirve a DEV y DEMO en el mismo PostgreSQL 17. Las copias activas de la credencial están en los `DATABASE_URL` de `backend/.env` y `credenciales.env` en custodia. CERT conserva su rol efímero. El plan valida la credencial nueva en ambas bases y el rechazo `28P01` de la anterior, con recuperación mediante otra credencial nueva si fuera necesario. [HANDOFF §71](docs/evidence/mvp-h01/HANDOFF.md).
+
+## SESSION-06-R — SEC-03 (2026-12-14)
+
+- **Rotación · PASS.** Solo cambió la credencial de `traceflow_app` en PostgreSQL 17 local `5433`. Se actualizaron los `DATABASE_URL` de `backend/.env` y la custodia privada. DEV y DEMO aceptaron la credencial nueva y rechazaron la anterior con `28P01`. Se conservaron las huellas de las 40 tablas de cada base, los privilegios del rol y las cadenas SHA-256 de 224 y 35 entradas, respectivamente.
+- **DEV · Operativo.** ECO-02 restableció backend `3001` y frontend `5173` en loopback, con GitHub `live` sin fallback. Health pasó, frontend HTTP 200 en modo API y se verificó la sesión PostgreSQL efectiva del backend en `traceflow_mvp_dev:5433`, con cero conexiones ajenas de `traceflow_app`. [HANDOFF §72](docs/evidence/mvp-h01/HANDOFF.md).

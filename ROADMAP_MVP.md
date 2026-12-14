@@ -2,7 +2,7 @@
 
 **Corte S06-PLAN-01 · 2026-12-13.** Rama `feat/mvp-integral-traceflow`, base `58eea0f`, alineada con su referencia remota local. `master` diverge. Las sesiones indican el orden previsto y pueden ajustarse según la evidencia y las dependencias.
 
-**Próximo hito.** Autorizar y ejecutar `SEC-03` con el respaldo privado de DEV verificado. Backend y frontend permanecen detenidos durante la recuperación. Tras restablecer DEV en modo `live` con autorización, retomar la consulta de colaboradores (`GIT-04-C`). [HANDOFF §§70–71](docs/evidence/mvp-h01/HANDOFF.md).
+**Próximo hito.** Retomar `GIT-04-C` cuando se autorice. `SEC-03` pasó y DEV está operativo en modo `live` sin fallback. Continúa pendiente la consulta de colaboradores de solo lectura. [HANDOFF §§70–72](docs/evidence/mvp-h01/HANDOFF.md).
 
 ## Cómo usar esta hoja de ruta
 

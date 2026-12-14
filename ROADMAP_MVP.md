@@ -2,7 +2,7 @@
 
 **Corte S06-PLAN-01 · 2026-12-13.** Rama `feat/mvp-integral-traceflow`, base `58eea0f`, alineada con su referencia remota local. `master` diverge. Las sesiones indican el orden previsto y pueden ajustarse según la evidencia y las dependencias.
 
-**Próximo hito.** La vinculación manual en DEV queda preparada para autorización y elección del proyecto por el responsable. `GIT-06` sigue pendiente. [HANDOFF §76](docs/evidence/mvp-h01/HANDOFF.md#76-session-06-r--git-link-rec-2026-12-14).
+**Próximo hito.** DEV live está operativo con escritura local. El responsable debe elegir el proyecto de `ORG-EXODO` antes de confirmar la vinculación. `GIT-06` sigue pendiente. [HANDOFF §77](docs/evidence/mvp-h01/HANDOFF.md#77-session-06-r--git-link-dev-2026-12-14).
 
 ## Cómo usar esta hoja de ruta
 
@@ -32,6 +32,7 @@
 - [x] GIT-04: Consultar ramas, commits y colaboradores. **CERTIFICADO** en solo lectura. Ramas y último commit acreditados en §70. La consulta paginada de colaboradores pasó en API y Chromium, con RBAC, DA-06, SEC-04 y catálogo de instalación. La API y la UI coincidieron con GitHub en el sandbox real. [HANDOFF §73](docs/evidence/mvp-h01/HANDOFF.md#73-session-06-r--git-04-c-2026-12-14).
 - [x] GIT-05: Validar permisos efectivos. **CERTIFICADO**. R3 acreditó la creación y eliminación de una referencia temporal del sandbox. GIT-05-C corrigió y certificó el criterio de TraceFlow en aislamiento. La escritura requiere permiso del token, evidencia vigente para la operación y referencia exactas y comprobación de reglas de rama. Los flags de GitHub se conservan como metadatos. [HANDOFF §§74–75](docs/evidence/mvp-h01/HANDOFF.md#74-session-06-r--git-05-r3-2026-12-14).
 - [x] GIT-LINK: Certificar vinculación y revalidación live. **CERTIFICADO en CERT** para `traceflow-mvp` del sandbox autorizado. Se acreditaron el fast-forward, la revisión y el vínculo únicos, RBAC y DA-06, y la degradación y recuperación ante caducidad. El proyecto aislado quedó en `BORRADOR`. El vínculo manual en DEV queda pendiente de autorización. [HANDOFF §76](docs/evidence/mvp-h01/HANDOFF.md#76-session-06-r--git-link-rec-2026-12-14).
+- [ ] GIT-LINK-DEV: Vinculación manual en DEV. **PREPARADO**. Etiqueta de acreditación corregida, DEV live con escritura local y evidencia vigente de `traceflow-mvp`. La confirmación espera la selección del responsable. [HANDOFF §77](docs/evidence/mvp-h01/HANDOFF.md#77-session-06-r--git-link-dev-2026-12-14).
 - [ ] GIT-06: Configurar y verificar webhooks reales. **BLOQUEADO** hasta autorizar la configuración y disponer de secreto, endpoint alcanzable y suscripción a los eventos requeridos. En GIT-01 el secreto local estaba ausente, `push` no figuraba en la instalación y la consulta de configuración remota devolvió HTTP 404.
 - [ ] GIT-07: Certificar eventos y sincronización. **BLOQUEADO** por `GIT-06`. Reutilizar el procesamiento y la observabilidad existentes. Acreditar entrega real, idempotencia y trazabilidad de la sincronización.
 - [ ] GIT-08: Validar desvinculación y recuperación. **IMPLEMENTADO**. H02-C.2.4-QA acreditó desvinculación lógica, bloqueo, revinculación e historial en `mock`. Falta verificar el ciclo en vivo.

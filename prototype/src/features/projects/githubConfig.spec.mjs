@@ -5,6 +5,7 @@ import {
   createInitialTempGitConfig,
   DEFAULT_GIT_STRATEGIES,
   getActiveLinkBannerMeta,
+  getConfirmedGitConfigMeta,
   hasTempGitConfigChanges,
   rebaseTempGitConfigPrimary,
   summarizeBranchSync,
@@ -180,6 +181,23 @@ test('rebaseTempGitConfigPrimary elimina referencias residuales main/master y di
   const extNode = previewNoAncestry.nodes.find(n => n.name === 'rama-existente-externa');
   assert.equal(extNode?.kind, 'EXISTING_REMOTE');
   assert.equal(extNode?.baseBranch, undefined);
+});
+
+test('la revisión confirmada distingue mock, live acreditado, live degradado y desvinculado', () => {
+  const base = { confirmed: { version: 1 }, linkedIntegration: { validationStatus: 'VALIDATED' } };
+  const mock = getConfirmedGitConfigMeta({ ...base, clientMode: 'mock', realLinkAccredited: false });
+  const accredited = getConfirmedGitConfigMeta({ ...base, clientMode: 'live', realLinkAccredited: true });
+  const expired = getConfirmedGitConfigMeta({ ...base, clientMode: 'live', realLinkAccredited: false,
+    revalidation: { checks: { permissionsRevoked: true } } });
+
+  assert.equal(mock.label, 'Confirmación simulada v1');
+  assert.equal(accredited.label, 'Vinculación real v1');
+  assert.equal(expired.label, 'Vinculación live degradada v1');
+  assert.equal(expired.detail, 'vínculo live sin acreditación vigente');
+  assert.equal(new Set([mock.badgeClass, accredited.badgeClass, expired.badgeClass]).size, 3);
+  assert.equal(getConfirmedGitConfigMeta({ ...base, clientMode: 'live', linkedIntegration: null }).label,
+    'Revisión desvinculada v1');
+  assert.equal(getConfirmedGitConfigMeta(undefined), null);
 });
 
 test('summarizeBranchSync y getActiveLinkBannerMeta reportan brecha de ramas y estado UNLINKED (H02-C.2.4)', () => {

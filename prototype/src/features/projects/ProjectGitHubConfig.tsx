@@ -32,6 +32,7 @@ import {
   createInitialTempGitConfig,
   DEFAULT_GIT_STRATEGIES,
   getActiveLinkBannerMeta,
+  getConfirmedGitConfigMeta,
   hasTempGitConfigChanges,
   PURPOSE_LABELS,
   rebaseTempGitConfigPrimary,
@@ -525,7 +526,7 @@ export function ProjectGitHubConfig({
       validation.dimensions.operational.canConfirmOperational &&
       actionBusy === null,
   );
-  const realLinkAccredited = Boolean(persistence?.realLinkAccredited && !isMockMode);
+  const confirmedMeta = getConfirmedGitConfigMeta(persistence);
   const linkBanner = getActiveLinkBannerMeta(persistence);
   const branchSync =
     !dirty && persistence?.branchSyncSummary
@@ -544,17 +545,9 @@ export function ProjectGitHubConfig({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            {confirmedRev && (
-              <span
-                className={`rounded-full border px-2.5 py-0.5 font-semibold ${
-                  realLinkAccredited
-                    ? 'border-emerald-300 bg-emerald-100 text-emerald-950'
-                    : 'border-amber-300 bg-amber-100 text-amber-950'
-                }`}
-              >
-                {realLinkAccredited
-                  ? `Vinculación real v${confirmedRev.version}`
-                  : `Confirmación simulada v${confirmedRev.version}`}
+            {confirmedMeta && (
+              <span className={`rounded-full border px-2.5 py-0.5 font-semibold ${confirmedMeta.badgeClass}`}>
+                {confirmedMeta.label}
               </span>
             )}
             {savedDraft && (
@@ -577,9 +570,9 @@ export function ProjectGitHubConfig({
               {dirty ? 'Cambios sin guardar' : 'Sin cambios pendientes'}
             </span>
           </div>
-          {confirmedRev && (
+          {confirmedRev && confirmedMeta && (
             <p className="text-[11px] font-medium text-gray-800">
-              Base confirmada v{confirmedRev.version}: <strong className="font-mono">{confirmedRev.repoFullName}</strong> ({confirmedRev.config.strategy} · {realLinkAccredited ? 'acreditada en GitHub live' : 'simulación local, no acredita vinculación real'})
+              Base confirmada v{confirmedRev.version}: <strong className="font-mono">{confirmedRev.repoFullName}</strong> ({confirmedRev.config.strategy} · {confirmedMeta.detail})
             </p>
           )}
           {draftTargetsOtherRepo && confirmedRev && (

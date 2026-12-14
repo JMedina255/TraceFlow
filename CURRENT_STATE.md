@@ -445,4 +445,5 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 ## SESSION-06-R — GIT-LINK-DEV (2026-12-14)
 
 - **Corrección visual · PASS.** La cabecera y el resumen distinguen simulación, vínculo live acreditado, vínculo live degradado y revisión desvinculada. Siete pruebas focalizadas y build de frontend aprobados.
-- **DEV · Preparado.** API y SPA locales operativas, GitHub en modo live y escritura disponible para `traceflow_app` en `traceflow_mvp_dev:5433`. Evidencia de `traceflow-mvp` vigente hasta el 15/12/2026 a las 07:34:10 (Lima). DEV conserva cero vínculos para el sandbox. Falta seleccionar el proyecto de `ORG-EXODO` y confirmar manualmente con `PU-09`. [HANDOFF §77](docs/evidence/mvp-h01/HANDOFF.md#77-session-06-r--git-link-dev-2026-12-14).
+- **DEV · PASS, cerrado.** `USR-001` (`PU-09`) vinculó y revalidó desde la UI `PRJ-H02A-OI44A` de `ORG-EXODO` con `TraceFlow_SCM_Sandbox` en `traceflow-mvp`. PostgreSQL confirmó un vínculo `VALIDATED`, una revisión confirmada v1 y el proyecto en `BORRADOR`. El borrador coincide con v1 y la cadena SHA-256 de 241 eventos está íntegra. [HANDOFF §78](docs/evidence/mvp-h01/HANDOFF.md#78-session-06-r--git-link-dev-final-2026-12-14).
+- **QA visual.** La UI conserva el texto «Permiso push». Seguimiento registrado en [HANDOFF §78](docs/evidence/mvp-h01/HANDOFF.md#78-session-06-r--git-link-dev-final-2026-12-14).

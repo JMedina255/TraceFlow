@@ -461,4 +461,9 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 ## SESSION-07 — GIT-07 (2026-12-15)
 
 - **CERT sintético · PASS.** El procesador valida pares RFC/ECN, rechaza referencias ambiguas o incompatibles, conserva el resultado de mayor gravedad en un push mixto y correlaciona pull requests. Pasaron 10 pruebas focalizadas en memoria y 4 pruebas físicas, incluida la correspondencia de PostgreSQL, API autenticada y Chromium. [HANDOFF §82](docs/evidence/mvp-h01/HANDOFF.md#82-session-07--git-07-2026-12-15).
-- **Live · Pendiente de autorización.** R4 aporta recepción, reentrega y detección fuera de banda en vivo. Falta observar un push autorizado con transición ECS y un pull request correlacionado en el sandbox con un proyecto CERT aislado. [HANDOFF §82](docs/evidence/mvp-h01/HANDOFF.md#82-session-07--git-07-2026-12-15).
+- **Alcance de la evidencia live.** R4 aporta recepción, reentrega y detección fuera de banda en vivo. Quedaron programados un push autorizado con transición ECS y un pull request correlacionado en el sandbox con un proyecto CERT aislado. [HANDOFF §82](docs/evidence/mvp-h01/HANDOFF.md#82-session-07--git-07-2026-12-15).
+
+## SESSION-07 — GIT-07-LIVE (2026-12-15)
+
+- **Preparación y retiro · PASS.** Respaldo actualizado de CERT verificado. El token de la App confirmó alcance exclusivo al sandbox y el avance se acreditó en una referencia temporal. El receptor de ensayo se conectó a CERT. Se retiraron las referencias, el rol y los secretos temporales. GitHub confirmó la App desactivada con las suscripciones vacías y los permisos originales. [HANDOFF §83](docs/evidence/mvp-h01/HANDOFF.md#83-session-07--git-07-live-2026-12-15).
+- **Certificación live · PENDIENTE.** Las dos primeras URL de Quick Tunnel quedaron inaccesibles, con NXDOMAIN confirmado en la segunda ventana. La tercera apertura devolvió HTTP 429. El push del cambio ECS y el pull request quedaron sin ejecutar. Se verificó la preservación de DEV, DEMO y los registros previos de CERT. [HANDOFF §83](docs/evidence/mvp-h01/HANDOFF.md#83-session-07--git-07-live-2026-12-15).

@@ -25,6 +25,9 @@ export async function resetAndMigrateRealPostgres(
   appPool: pg.Pool;
   appliedMigrations: string[];
 }> {
+  if (process.env.ALLOW_DESTRUCTIVE_DATABASE_RESET !== 'true') {
+    throw new Error('El perfil CERT activo prohíbe reinicializar la base.');
+  }
   const target = options.targetMigration ?? 'MVP-H01';
   const runtime = requireCertRuntime();
   const adminConfig = certAdminConfig();

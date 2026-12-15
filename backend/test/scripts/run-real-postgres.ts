@@ -29,6 +29,7 @@ const modes = new Map([
   ['--mimcp', mimcpSuites],
   ['--h03-only', [h03Suite]],
   ['--git06-only', ['test/real-postgres-git06-webhook.spec.ts']],
+  ['--git07-only', ['test/real-postgres-git07-correlation.spec.ts']],
   ['--b23-only', [httpSuite, '--testNamePattern', 'H02-B2[.]3']],
   ['--b31-only', [httpSuite, '--testNamePattern', 'H02-B3[.]1']],
   ['--b32-only', [httpSuite, '--testNamePattern', 'H02-B3[.]2']],
@@ -110,9 +111,15 @@ async function main(): Promise<number> {
   const mode = args[0] ?? '';
   const recovery = mode.startsWith('--cleanup-role=') ? mode.slice('--cleanup-role='.length) : '';
   const suites = modes.get(mode);
-  if (args.length > 1 || (!suites && !isCertRole(recovery))) {
-    throw new Error('Uso: npm run test:real-postgres -- [--http-only|--mimcp|--h03-only|--git06-only|--b23-only|--b31-only|--b32-only|--b33-only|--b41-only|--b42-only|--b43-only|--b51-only|--b52-only|--b53-only|--c1-only|--c21-only|--c22-only|--c23-only|--c23r-only|--cleanup-role=<rol exacto>]');
+  const nonDestructive = mode === '--git07-only';
+  if (nonDestructive && args.length === 2 && args[1] === '--plan') {
+    console.log(JSON.stringify({ selector: mode, suites, resetAllowed: false }));
+    return 0;
   }
+  if (args.length > 1 || (!suites && !isCertRole(recovery))) {
+    throw new Error('Uso: npm run test:real-postgres -- [--http-only|--mimcp|--h03-only|--git06-only|--git07-only|--b23-only|--b31-only|--b32-only|--b33-only|--b41-only|--b42-only|--b43-only|--b51-only|--b52-only|--b53-only|--c1-only|--c21-only|--c22-only|--c23-only|--c23r-only|--cleanup-role=<rol exacto>]');
+  }
+  if (nonDestructive) console.log(JSON.stringify({ selector: mode, suites, resetAllowed: false }));
   const url = requireCertTarget(process.env);
   const admin = new pg.Client(certAdminConfig());
   try {
@@ -151,7 +158,8 @@ async function main(): Promise<number> {
         TEST_DB_APP_USER: role,
         TEST_DB_APP_PASSWORD: password,
         RUN_REAL_POSTGRES_CERT: 'true',
-        ALLOW_DESTRUCTIVE_DATABASE_RESET: 'true',
+        ALLOW_DESTRUCTIVE_DATABASE_RESET: String(!nonDestructive),
+        TRACEFLOW_CERT_NONDESTRUCTIVE: String(nonDestructive),
         ALLOW_REMOTE_TEST_DML: 'false',
         TRACEFLOW_CERT_LOCK_PID: String(lock.pid),
       });

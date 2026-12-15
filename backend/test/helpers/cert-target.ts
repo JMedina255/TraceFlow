@@ -34,8 +34,10 @@ export function requireCertRuntime(env: NodeJS.ProcessEnv = process.env) {
   const appUser = env.TEST_DB_APP_USER ?? '';
   const appPassword = env.TEST_DB_APP_PASSWORD ?? '';
   const lockPid = Number(env.TRACEFLOW_CERT_LOCK_PID);
+  const validResetMode = env.ALLOW_DESTRUCTIVE_DATABASE_RESET === 'true' ||
+    (env.TRACEFLOW_CERT_NONDESTRUCTIVE === 'true' && env.ALLOW_DESTRUCTIVE_DATABASE_RESET === 'false');
   if (
-    env.RUN_REAL_POSTGRES_CERT !== 'true' || env.ALLOW_DESTRUCTIVE_DATABASE_RESET !== 'true' ||
+    env.RUN_REAL_POSTGRES_CERT !== 'true' || !validResetMode ||
     !isCertRole(appUser) || !/^[a-f0-9]{64}$/.test(appPassword) ||
     url.username !== appUser || url.password !== appPassword || env.DATABASE_URL !== url.href ||
     !Number.isSafeInteger(lockPid) || lockPid <= 0

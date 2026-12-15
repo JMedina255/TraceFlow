@@ -1385,9 +1385,17 @@ export class GitHubRepository {
     reason: string;
     status: GitHubEventCorrelationStatus;
   }> {
-    const rfcMatch = commitMessage.match(/\b(RFC-\d{4}-\d{4}|RFC-\d+)\b/i);
-    const ecnMatch = commitMessage.match(/\b(ECN-\d{4}-\d{4}|ECN-\d+)\b/i);
-    const code = (rfcMatch?.[1] || ecnMatch?.[1] || '').toUpperCase();
+    const references = [...new Set(commitMessage.toUpperCase().match(
+      /\b(?:RFC|ECN)-(?:\d{4}-\d{4}|\d+)(?![\w-])/g,
+    ) ?? [])];
+    const rfcs = references.filter((reference) => reference.startsWith('RFC-'));
+    const ecns = references.filter((reference) => reference.startsWith('ECN-'));
+    if (rfcs.length > 1 || ecns.length > 1) {
+      return { authorized: false, reason: 'El cambio cita expedientes SCM ambiguos.', status: 'RECHAZADO' };
+    }
+    const [rfcCode] = rfcs;
+    const [ecnCode] = ecns;
+    const code = rfcCode ?? ecnCode;
 
     if (!code) {
       return {
@@ -1409,6 +1417,7 @@ export class GitHubRepository {
           r.target_ecs_id,
           co.id AS change_order_id,
           co.code AS change_order_code,
+          co.ecs_id AS change_order_ecs_id,
           co.status AS change_order_status,
           co.assigned_developer_id,
           ci.id AS config_item_id,
@@ -1418,15 +1427,17 @@ export class GitHubRepository {
           sl.status AS sync_lock_status
         FROM traceflow.change_request r
         JOIN traceflow.project p ON p.id = r.project_id
-        LEFT JOIN traceflow.change_order co ON co.rfc_id = r.id AND co.status IN ('EMITIDA', 'EN_EJECUCION')
-        LEFT JOIN traceflow.config_item ci ON ci.id = r.target_ecs_id
-        LEFT JOIN traceflow.sync_lock sl ON sl.change_order_id = co.id AND sl.status = 'ACTIVE'
-        WHERE (UPPER(r.code) = $1 OR UPPER(co.code) = $1)
-        LIMIT 1;
+        LEFT JOIN traceflow.change_order co ON co.rfc_id = r.id
+          AND (co.status IN ('EMITIDA', 'EN_EJECUCION') OR UPPER(co.code) = $2)
+        LEFT JOIN traceflow.config_item ci ON ci.id = r.target_ecs_id AND ci.project_id = r.project_id
+        LEFT JOIN traceflow.sync_lock sl ON sl.change_order_id = co.id
+          AND sl.ecs_id = co.ecs_id AND sl.status = 'ACTIVE'
+        WHERE (UPPER(r.code) = $1 OR UPPER(co.code) = $2);
       `;
+      const params = [rfcCode ?? null, ecnCode ?? null];
       const res = client
-        ? await client.query(sql, [code])
-        : await this.db.query(sql, [code]);
+        ? await client.query(sql, params)
+        : await this.db.query(sql, params);
 
       if (res.rows.length === 0) {
         return {
@@ -1436,7 +1447,14 @@ export class GitHubRepository {
         };
       }
 
-      const row = res.rows[0];
+      const candidates = res.rows.filter((row) =>
+        (!rfcCode || row.rfc_code.toUpperCase() === rfcCode) &&
+        (!ecnCode || row.change_order_code?.toUpperCase() === ecnCode),
+      );
+      if (candidates.length !== 1) {
+        return { authorized: false, reason: 'La RFC y la ECN citadas no identifican una orden unívoca.', status: 'RECHAZADO' };
+      }
+      const row = candidates[0];
 
       // Comprobar pertenencia al proyecto
       if (row.rfc_project_id !== projectId && row.project_code !== projectId) {
@@ -1462,7 +1480,7 @@ export class GitHubRepository {
       }
 
       // Comprobar existencia de Orden de Cambio activa
-      if (!row.change_order_id) {
+      if (!row.change_order_id || !['EMITIDA', 'EN_EJECUCION'].includes(row.change_order_status)) {
         return {
           authorized: false,
           rfcId: row.rfc_id,
@@ -1470,6 +1488,10 @@ export class GitHubRepository {
           reason: `La RFC '${row.rfc_code}' no dispone de una Orden de Cambio (ECN) válida en ejecución para habilitar cambios en el repositorio.`,
           status: 'PENDIENTE_DE_CORRELACION',
         };
+      }
+
+      if (!row.config_item_id || row.change_order_ecs_id !== row.config_item_id) {
+        return { authorized: false, reason: 'El ECS de la ECN difiere del expediente RFC.', status: 'RECHAZADO' };
       }
 
       // H04B-C: Comprobar bloqueo sync_lock activo coherente con la ECN y el ECS
@@ -1564,19 +1586,13 @@ export class GitHubRepository {
     }
 
     // Modo Mock
-    let matchedRfc = this.mockRfcs.find(
-      (r) =>
-        (r.code?.toUpperCase() === code || r.id === code) &&
-        (r.project_id === projectId || (projectId === 'b0000001-0000-0000-0000-000000000001' && r.project_id === 'PRJ-001'))
+    const explicitOrder = ecnCode && this.mockChangeOrders.find((c) => c.code?.toUpperCase() === ecnCode);
+    const matchedRfc = this.mockRfcs.find((r) => rfcCode
+      ? r.code?.toUpperCase() === rfcCode
+      : r.id === explicitOrder?.rfc_id,
     );
-    let matchedCo = this.mockChangeOrders.find((c) => c.code?.toUpperCase() === code || c.rfc_id === matchedRfc?.id);
 
-    if (!matchedRfc && !matchedCo) {
-      matchedRfc = this.mockRfcs.find((r) => r.code?.toUpperCase() === code || r.id === code);
-      matchedCo = this.mockChangeOrders.find((c) => c.code?.toUpperCase() === code || c.rfc_id === matchedRfc?.id);
-    }
-
-    if (!matchedRfc && !matchedCo) {
+    if (!matchedRfc && !explicitOrder) {
       return {
         authorized: false,
         reason: `El expediente SCM '${code}' no existe en la persistencia del sistema.`,
@@ -1584,14 +1600,11 @@ export class GitHubRepository {
       };
     }
 
-    if (!matchedRfc) {
-      matchedRfc = this.mockRfcs.find((r) => r.id === matchedCo?.rfc_id);
-    }
-    if (!matchedRfc) {
+    if (!matchedRfc || (ecnCode && (!explicitOrder || explicitOrder.rfc_id !== matchedRfc.id))) {
       return {
         authorized: false,
-        reason: `No se encontró RFC vinculada a la orden '${code}'.`,
-        status: 'OUT_OF_BAND',
+        reason: 'La RFC y la ECN citadas no identifican una orden unívoca.',
+        status: 'RECHAZADO',
       };
     }
 
@@ -1620,7 +1633,12 @@ export class GitHubRepository {
       };
     }
 
-    matchedCo = matchedCo || this.mockChangeOrders.find((c) => c.rfc_id === matchedRfc.id && ['EMITIDA', 'EN_EJECUCION'].includes(c.status));
+    const activeOrders = this.mockChangeOrders.filter((c) => c.rfc_id === matchedRfc.id &&
+      ['EMITIDA', 'EN_EJECUCION'].includes(c.status) && (!ecnCode || c === explicitOrder));
+    if (activeOrders.length > 1) {
+      return { authorized: false, reason: 'La RFC tiene más de una ECN activa.', status: 'RECHAZADO' };
+    }
+    const [matchedCo] = activeOrders;
     if (!matchedCo) {
       return {
         authorized: false,
@@ -1632,7 +1650,11 @@ export class GitHubRepository {
     }
 
     // H04B-C: Comprobar bloqueo sync_lock activo coherente con la ECN y el ECS
-    const activeLock = this.mockSyncLocks.find((l) => l.change_order_id === matchedCo.id && l.status === 'ACTIVE');
+    if (matchedCo.ecs_id !== matchedRfc.target_ecs_id) {
+      return { authorized: false, reason: 'El ECS de la ECN difiere del expediente RFC.', status: 'RECHAZADO' };
+    }
+    const activeLock = this.mockSyncLocks.find((l) => l.change_order_id === matchedCo.id &&
+      l.ecs_id === matchedCo.ecs_id && l.status === 'ACTIVE');
     if (!activeLock) {
       return {
         authorized: false,

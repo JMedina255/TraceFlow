@@ -18,6 +18,18 @@ import type {
   PersistedGitHubConfig,
 } from './github-config-context.js';
 
+interface GitHubEventInput {
+  deliveryId: string;
+  eventType: string;
+  action?: string | null;
+  installationId: number;
+  githubRepoId?: number | null;
+  projectId?: string | null;
+  payload: any;
+  status?: GitHubEventProcessingStatus;
+  correlationStatus?: GitHubEventCorrelationStatus;
+}
+
 @Injectable()
 export class GitHubRepository {
   private mockIntegrations: GitHubIntegrationEntity[] = [];
@@ -339,6 +351,38 @@ export class GitHubRepository {
     );
   }
 
+  async findWebhookProject(
+    repoId: number,
+    installationId: number,
+    targetProjectId?: string | null,
+    client?: pg.PoolClient | null,
+  ): Promise<string | null> {
+    if (this.db.getDatabaseMode() === 'postgres') {
+      const sql = `
+        SELECT p.id FROM traceflow.github_integration i
+        JOIN traceflow.project p ON p.id = i.project_id
+        JOIN traceflow.organization_github_installation a
+          ON a.organization_id = p.organization_id AND a.installation_id = i.installation_id
+        WHERE i.github_repo_id = $1 AND i.installation_id = $2
+          AND i.validation_status = 'VALIDATED' AND a.status = 'ACTIVE'
+          AND ($3::text IS NULL OR p.id::text = $3 OR p.code = $3)
+        LIMIT 1;
+      `;
+      const params = [repoId, installationId, targetProjectId ?? null];
+      const result = client ? await client.query(sql, params) : await this.db.query(sql, params);
+      return result.rows[0]?.id ?? null;
+    }
+
+    const integration = this.mockIntegrations.find((item) =>
+      item.github_repo_id === repoId && item.installation_id === installationId &&
+      item.validation_status === 'VALIDATED' && (!targetProjectId || targetProjectId === item.project_id),
+    );
+    const active = this.mockInstallations.some((item) =>
+      item.installation_id === installationId && item.status === 'ACTIVE',
+    );
+    return active ? integration?.project_id ?? null : null;
+  }
+
   async findActiveIntegrationsByRepoIds(
     repoIds: number[],
     client?: pg.PoolClient | null
@@ -604,20 +648,21 @@ export class GitHubRepository {
   // ==========================================================================
   // H04B / H04B-R — GESTIÓN DE EVENTOS DE WEBHOOKS (traceflow.github_event)
   // ==========================================================================
-  async saveEvent(
-    data: {
-      deliveryId: string;
-      eventType: string;
-      action?: string | null;
-      installationId: number;
-      githubRepoId?: number | null;
-      projectId?: string | null;
-      payload: any;
-      status?: GitHubEventProcessingStatus;
-      correlationStatus?: GitHubEventCorrelationStatus;
-    },
-    client?: pg.PoolClient | null
-  ): Promise<GitHubEventEntity> {
+  async saveEvent(data: GitHubEventInput, client?: pg.PoolClient | null): Promise<GitHubEventEntity> {
+    const event = await this.writeEvent(data, client, false);
+    if (!event) throw new Error('No se pudo guardar el evento GitHub.');
+    return event;
+  }
+
+  async insertWebhookEvent(data: GitHubEventInput, client: pg.PoolClient | null): Promise<GitHubEventEntity | null> {
+    return this.writeEvent(data, client, true);
+  }
+
+  private async writeEvent(
+    data: GitHubEventInput,
+    client: pg.PoolClient | null | undefined,
+    ignoreDuplicate: boolean,
+  ): Promise<GitHubEventEntity | null> {
     const status = data.status || 'PENDING';
     const correlationStatus = data.correlationStatus || 'NONE';
     if (this.db.getDatabaseMode() === 'postgres') {
@@ -627,8 +672,7 @@ export class GitHubRepository {
         ) VALUES (
           $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9
         )
-        ON CONFLICT (delivery_id) DO UPDATE SET
-          last_attempt_at = NOW()
+        ON CONFLICT (delivery_id) ${ignoreDuplicate ? 'DO NOTHING' : 'DO UPDATE SET last_attempt_at = NOW()'}
         RETURNING *;
       `;
       const params = [
@@ -645,11 +689,12 @@ export class GitHubRepository {
       const res = client
         ? await client.query(sql, params)
         : await this.db.query<GitHubEventEntity>(sql, params);
-      return this.mapEventRow(res.rows[0]);
+      return res.rows[0] ? this.mapEventRow(res.rows[0]) : null;
     }
 
     const existing = this.mockEvents.find((e) => e.delivery_id === data.deliveryId);
     if (existing) {
+      if (ignoreDuplicate) return null;
       existing.last_attempt_at = new Date().toISOString();
       return existing;
     }
@@ -1752,6 +1797,7 @@ export class GitHubRepository {
 
   async updateIntegrationStatusByRepoId(
     repoId: number,
+    installationId: number,
     status: GitHubValidationStatus,
     errorMessage?: string | null,
     client?: pg.PoolClient | null
@@ -1762,16 +1808,18 @@ export class GitHubRepository {
         SET validation_status = $2,
             validation_error_message = $3,
             updated_at = NOW()
-        WHERE github_repo_id = $1
+        WHERE github_repo_id = $1 AND installation_id = $4 AND validation_status <> 'UNLINKED'
         RETURNING project_id;
       `;
       const res = client
-        ? await client.query(sql, [repoId, status, errorMessage || null])
-        : await this.db.query(sql, [repoId, status, errorMessage || null]);
+        ? await client.query(sql, [repoId, status, errorMessage || null, installationId])
+        : await this.db.query(sql, [repoId, status, errorMessage || null, installationId]);
       return res.rows[0]?.project_id || null;
     }
 
-    const item = this.mockIntegrations.find((i) => i.github_repo_id === repoId);
+    const item = this.mockIntegrations.find((i) =>
+      i.github_repo_id === repoId && i.installation_id === installationId && i.validation_status !== 'UNLINKED',
+    );
     if (!item) return null;
     item.validation_status = status;
     item.validation_error_message = errorMessage || null;

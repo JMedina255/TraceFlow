@@ -215,8 +215,11 @@ export class GitHubEventProcessorService implements OnModuleInit, OnModuleDestro
   private async validateEventInstallationAuthorization(
     event: GitHubEventEntity
   ): Promise<{ authorized: boolean; reason?: string }> {
-    if (!event.github_repo_id) {
+    if (!event.github_repo_id && event.event_type !== 'push' && event.event_type !== 'pull_request') {
       return { authorized: true };
+    }
+    if (!event.github_repo_id || !event.installation_id) {
+      return { authorized: false, reason: 'El evento requiere identidad de repositorio e instalación.' };
     }
 
     // 1. Resolver integración por github_repo_id
@@ -253,7 +256,7 @@ export class GitHubEventProcessorService implements OnModuleInit, OnModuleDestro
     }
 
     // 3. Comparar installation_id del evento con el de la integración
-    if (event.installation_id && event.installation_id !== integration.installation_id) {
+    if (event.installation_id !== integration.installation_id) {
       await this.auditService.logEvent({
         eventCode: 'GITHUB_EVENT_INSTALLATION_MISMATCH',
         actorRole: 'GITHUB_WEBHOOK',
@@ -300,7 +303,12 @@ export class GitHubEventProcessorService implements OnModuleInit, OnModuleDestro
       };
     }
 
-    return { authorized: true };
+    const projectId = await this.githubRepo.findWebhookProject(
+      event.github_repo_id, event.installation_id, event.project_id,
+    );
+    return projectId
+      ? { authorized: true }
+      : { authorized: false, reason: 'El repositorio y la instalación no están autorizados para este proyecto.' };
   }
 
   /**
@@ -384,6 +392,7 @@ export class GitHubEventProcessorService implements OnModuleInit, OnModuleDestro
         const repoId = Number(repo.id);
         const affectedProjectId = await this.githubRepo.updateIntegrationStatusByRepoId(
           repoId,
+          installationId,
           'PERMISSION_DENIED',
           'Acceso al repositorio revocado en la configuración de la GitHub App.'
         );

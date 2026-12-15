@@ -447,3 +447,13 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - **Corrección visual · PASS.** La cabecera y el resumen distinguen simulación, vínculo live acreditado, vínculo live degradado y revisión desvinculada. Siete pruebas focalizadas y build de frontend aprobados.
 - **DEV · PASS, cerrado.** `USR-001` (`PU-09`) vinculó y revalidó desde la UI `PRJ-H02A-OI44A` de `ORG-EXODO` con `TraceFlow_SCM_Sandbox` en `traceflow-mvp`. PostgreSQL confirmó un vínculo `VALIDATED`, una revisión confirmada v1 y el proyecto en `BORRADOR`. El borrador coincide con v1 y la cadena SHA-256 de 241 eventos está íntegra. [HANDOFF §78](docs/evidence/mvp-h01/HANDOFF.md#78-session-06-r--git-link-dev-final-2026-12-14).
 - **QA visual.** La UI conserva el texto «Permiso push». Seguimiento registrado en [HANDOFF §78](docs/evidence/mvp-h01/HANDOFF.md#78-session-06-r--git-link-dev-final-2026-12-14).
+
+## SESSION-06-R — GIT-06 (2026-12-15)
+
+- **GIT-06-PRE · Completo.** Se revisaron RN-12, el receptor y H02-C.3.2. La consulta con JWT de la App devolvió 404 y el titular confirmó que el webhook estaba desactivado, con URL y secreto vacíos. [HANDOFF §79](docs/evidence/mvp-h01/HANDOFF.md#79-session-07--git-06-pre).
+- **GIT-06 · Seguridad previa aprobada.** La recepción valida el alcance antes de insertar y confirma la entrega y su auditoría juntas. Pasaron 36 pruebas en memoria y 3 pruebas HTTP con PostgreSQL 17 en `traceflow_cert`. El proxy temporal limita el acceso público al POST del webhook. [HANDOFF §80](docs/evidence/mvp-h01/HANDOFF.md#80-session-06-r--git-06-2026-12-15).
+
+## SESSION-07 — GIT-06-R (2026-12-15)
+
+- **R4, observabilidad y restauración · PASS.** Entrega y reentrega reales HTTP 202 con un único procesamiento y recepción auditada en DEV. La sesión `PU-09` verificó por API y Chromium el evento histórico `PROCESSED` / `OUT_OF_BAND` y el estado operativo actual `MISSING_SECRET`. GitHub confirmó por JWT el webhook desactivado, las suscripciones retiradas y la instalación vigente con los mismos permisos. [HANDOFF §81](docs/evidence/mvp-h01/HANDOFF.md#81-session-07--git-06-r-2026-12-15).
+- **Rotación y escritura Git.** Una prueba local con claves sintéticas comprobó el 401 tras sustituir la clave. El cierre de GIT-06 queda pendiente de aceptar la ausencia de una prueba directa con el secreto operativo retirado. `UPDATE_REF` caducó a las 07:34:10 de Lima. El vínculo v1 permanece `VALIDATED` y el proyecto en `BORRADOR`. [HANDOFF §81](docs/evidence/mvp-h01/HANDOFF.md#81-session-07--git-06-r-2026-12-15).

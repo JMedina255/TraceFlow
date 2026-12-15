@@ -4,13 +4,14 @@ import {
   Inject,
   Logger,
   UnauthorizedException,
+  ForbiddenException,
   BadRequestException,
   InternalServerErrorException,
   forwardRef,
 } from '@nestjs/common';
 import { GitHubRepository } from '../github.repository.js';
 import { AuditService } from '../../audit/audit.service.js';
-import type { GitHubEventEntity } from '../github.entity.js';
+import { DatabaseService } from '../../../database/database.service.js';
 import { GitHubEventProcessorService } from './github-event-processor.service.js';
 
 export interface WebhookHandlingResult {
@@ -29,7 +30,8 @@ export class GitHubWebhookService {
     @Inject(GitHubRepository) private readonly githubRepo: GitHubRepository,
     @Inject(AuditService) private readonly auditService: AuditService,
     @Inject(forwardRef(() => GitHubEventProcessorService))
-    private readonly eventProcessor: GitHubEventProcessorService
+    private readonly eventProcessor: GitHubEventProcessorService,
+    @Inject(DatabaseService) private readonly db: DatabaseService,
   ) {}
 
   /**
@@ -138,7 +140,7 @@ export class GitHubWebhookService {
     }
 
     // H04B-R06: Validar formato del identificador de entrega
-    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(deliveryId.trim())) {
+    if (!/^[a-zA-Z0-9_-]{1,100}$/.test(deliveryId)) {
       throw new BadRequestException('Formato de cabecera X-GitHub-Delivery inválido.');
     }
 
@@ -155,58 +157,50 @@ export class GitHubWebhookService {
       );
     }
 
-    // 2. Control de idempotencia estricta por delivery_id
-    const existingEvent = await this.githubRepo.findEventByDeliveryId(deliveryId);
-    if (existingEvent) {
-      this.logger.log(`Evento duplicado recibido (deliveryId: ${deliveryId}), respondiendo idempotente.`);
-      return {
-        received: true,
-        duplicate: true,
-        deliveryId,
-        eventId: existingEvent.id,
-        status: existingEvent.processing_status,
-      };
-    }
-
-    // 3. Extracción de metadatos del evento
     const action = parsedPayload?.action || null;
-    const installationId = parsedPayload?.installation?.id
-      ? Number(parsedPayload.installation.id)
-      : 0;
-    const githubRepoId = parsedPayload?.repository?.id
-      ? Number(parsedPayload.repository.id)
-      : null;
-
-    // 4. Mapeo a proyecto de TraceFlow si existe integración activa o contexto de ruta
-    let projectId: string | null = targetProjectId || null;
-    if (githubRepoId) {
-      const integration = await this.githubRepo.findActiveByRepoId(githubRepoId);
-      if (integration) {
-        projectId = integration.project_id;
-      }
+    const installationId = Number(parsedPayload?.installation?.id ?? 0);
+    const githubRepoId = parsedPayload?.repository?.id == null ? null : Number(parsedPayload.repository.id);
+    const isRepositoryEvent = Boolean(targetProjectId || parsedPayload?.repository) ||
+      eventType === 'push' || eventType === 'pull_request';
+    if (isRepositoryEvent && (!githubRepoId || !Number.isSafeInteger(githubRepoId) || githubRepoId < 1 ||
+      !Number.isSafeInteger(installationId) || installationId < 1)) {
+      throw new ForbiddenException('El webhook de repositorio requiere repositorio e instalación válidos.');
     }
 
-    // 5. Persistencia del evento en buffer con estado PENDING
-    const savedEvent = await this.githubRepo.saveEvent({
-      deliveryId,
-      eventType,
-      action,
-      installationId,
-      githubRepoId,
-      projectId,
-      payload: parsedPayload,
-      status: 'PENDING',
-    });
+    const result = await this.db.transaction(async (client) => {
+      const projectId = isRepositoryEvent && githubRepoId
+        ? await this.githubRepo.findWebhookProject(githubRepoId, installationId, targetProjectId, client)
+        : null;
+      if (isRepositoryEvent && !projectId) {
+        throw new ForbiddenException('El repositorio no está autorizado para esta instalación y proyecto.');
+      }
+      const inserted = await this.githubRepo.insertWebhookEvent({
+        deliveryId,
+        eventType,
+        action,
+        installationId,
+        githubRepoId,
+        projectId,
+        payload: parsedPayload,
+      }, client);
+      const event = inserted ?? await this.githubRepo.findEventByDeliveryId(deliveryId, client);
+      if (!event) throw new InternalServerErrorException('No se pudo recuperar la entrega persistida.');
+      if (!inserted) {
+        if (event.project_id !== projectId || event.github_repo_id !== githubRepoId ||
+          event.installation_id !== installationId || event.event_type !== eventType) {
+          throw new ForbiddenException('La entrega existente pertenece a otro contexto.');
+        }
+        return { event, duplicate: true };
+      }
 
-    // 6. Registro de auditoría criptográfica
-    try {
+      // El evento y su auditoría se confirman juntos. Solo la inserción ganadora audita.
       await this.auditService.logEvent({
         eventCode: 'GITHUB_WEBHOOK_RECEIVED',
         actorRole: 'GITHUB_WEBHOOK',
         actorUserId: null,
         operation: 'RECEIVE_WEBHOOK',
         entityName: 'github_event',
-        entityId: savedEvent.id,
+        entityId: event.id,
         projectId: projectId || undefined,
         resultStatus: 'SUCCESS',
         payloadDiff: {
@@ -217,25 +211,22 @@ export class GitHubWebhookService {
           projectId,
           installationId,
         },
-      });
-    } catch (auditErr) {
-      this.logger.warn(`Error no fatal registrando auditoría de webhook: ${auditErr}`);
-    }
+      }, client);
+      return { event, duplicate: false };
+    });
 
-    // 7. H04B-R04: Disparar el trabajador recuperable para procesar eventos pendientes
-    // sin bloquear la respuesta HTTP 202
-    this.eventProcessor
-      .triggerWorker()
-      .catch((err) => {
+    if (!result.duplicate) {
+      this.eventProcessor.triggerWorker().catch((err) => {
         this.logger.error(`Error no fatal disparando trabajador de eventos: ${err.message}`);
       });
+    }
 
     return {
       received: true,
-      duplicate: false,
+      duplicate: result.duplicate,
       deliveryId,
-      eventId: savedEvent.id,
-      status: 'PENDING',
+      eventId: result.event.id,
+      status: result.event.processing_status,
     };
   }
 }

@@ -93,7 +93,7 @@ describe('TraceFlow SCM — Certificación Oficial PostgreSQL Real (INIT-H04B / 
     githubRepo = new GitHubRepository(dbService);
     githubClient = new MockGitHubApiClient();
     eventProcessor = new GitHubEventProcessorService(githubRepo, auditService, githubClient);
-    webhookService = new GitHubWebhookService(githubRepo, auditService, eventProcessor);
+    webhookService = new GitHubWebhookService(githubRepo, auditService, eventProcessor, dbService);
 
     // Obtener un proyecto existente de las migraciones
     const existingProjects = await projectsRepo.findAll();

@@ -28,6 +28,7 @@ const modes = new Map([
   ['--http-only', [httpSuite]],
   ['--mimcp', mimcpSuites],
   ['--h03-only', [h03Suite]],
+  ['--git06-only', ['test/real-postgres-git06-webhook.spec.ts']],
   ['--b23-only', [httpSuite, '--testNamePattern', 'H02-B2[.]3']],
   ['--b31-only', [httpSuite, '--testNamePattern', 'H02-B3[.]1']],
   ['--b32-only', [httpSuite, '--testNamePattern', 'H02-B3[.]2']],
@@ -110,7 +111,7 @@ async function main(): Promise<number> {
   const recovery = mode.startsWith('--cleanup-role=') ? mode.slice('--cleanup-role='.length) : '';
   const suites = modes.get(mode);
   if (args.length > 1 || (!suites && !isCertRole(recovery))) {
-    throw new Error('Uso: npm run test:real-postgres -- [--http-only|--mimcp|--h03-only|--b23-only|--b31-only|--b32-only|--b33-only|--b41-only|--b42-only|--b43-only|--b51-only|--b52-only|--b53-only|--c1-only|--c21-only|--c22-only|--c23-only|--c23r-only|--cleanup-role=<rol exacto>]');
+    throw new Error('Uso: npm run test:real-postgres -- [--http-only|--mimcp|--h03-only|--git06-only|--b23-only|--b31-only|--b32-only|--b33-only|--b41-only|--b42-only|--b43-only|--b51-only|--b52-only|--b53-only|--c1-only|--c21-only|--c22-only|--c23-only|--c23r-only|--cleanup-role=<rol exacto>]');
   }
   const url = requireCertTarget(process.env);
   const admin = new pg.Client(certAdminConfig());

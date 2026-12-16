@@ -219,6 +219,15 @@ export function ProjectGitHubEvents({ projectId }: ProjectGitHubEventsProps) {
           </div>
         )}
 
+        <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-3 text-xs text-indigo-950 space-y-1">
+          <p className="font-bold">Criterio RN-12: qué entregas procesadas constituyen evidencia elegible</p>
+          <p className="text-indigo-900 leading-relaxed">
+            Una entrega en estado <strong>PROCESSED</strong> acredita RN-12 únicamente si es un evento real (no simulado) de tipo{' '}
+            <code className="rounded bg-white px-1">push</code> o <code className="rounded bg-white px-1">pull_request</code> sobre el repositorio autorizado con correlación{' '}
+            <strong>AUTORIZADO</strong>, <strong>OUT_OF_BAND</strong> o <strong>PENDIENTE_DE_CORRELACION</strong>. Los eventos <code className="rounded bg-white px-1">ping</code>, fallidos, de otro repositorio/instalación o procesados con correlación <strong>NONE</strong> (por ejemplo creación de rama sin commits) permanecen registrados para auditoría, pero no acreditan RN-12.
+          </p>
+        </div>
+
         <p className="text-[11px] text-gray-500">{data.webhookDiagnostics.readOnlyNote}</p>
       </section>
 
@@ -281,6 +290,11 @@ export function ProjectGitHubEvents({ projectId }: ProjectGitHubEventsProps) {
           <div className="space-y-2.5">
             {data.items.map((evt) => {
               const badge = EVENT_STATUS_BADGES[evt.processingStatus];
+              const qualifiesRn12 =
+                evt.processingStatus === 'PROCESSED' &&
+                ['push', 'pull_request'].includes(evt.eventType.toLowerCase()) &&
+                ['AUTORIZADO', 'OUT_OF_BAND', 'PENDIENTE_DE_CORRELACION'].includes(evt.correlationStatus) &&
+                !evt.simulatedMode;
               return (
                 <article
                   key={evt.id}
@@ -296,6 +310,15 @@ export function ProjectGitHubEvents({ projectId }: ProjectGitHubEventsProps) {
                       </span>
                       <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-mono text-slate-700">
                         Correlación: {evt.correlationStatus}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                          qualifiesRn12
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                            : 'border-gray-200 bg-white text-gray-700'
+                        }`}
+                      >
+                        {qualifiesRn12 ? 'Acredita RN-12' : 'Solo auditoría (no acredita RN-12)'}
                       </span>
                       {evt.simulatedMode && (
                         <span className="rounded-full border border-amber-200 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-950">

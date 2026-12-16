@@ -299,22 +299,41 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-900">
+                DA-04 vigente
+              </span>
               {activeRoleId !== 'PU-08' && activeRoleId !== 'PU-01' && (
-                <Link
-                  to={`/projects/${encodeURIComponent(project.code || project.id)}/ecs`}
-                  data-testid="btn-go-project-ecs"
-                  className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
-                >
-                  Gestión de Configuración (ECS) <ChevronRight className="size-3.5" />
-                </Link>
+                <>
+                  <Link
+                    to={`/projects/${encodeURIComponent(project.code || project.id)}/ecs`}
+                    data-testid="btn-go-project-ecs"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                  >
+                    Gestión de Configuración (ECS) <ChevronRight className="size-3.5" />
+                  </Link>
+                  <Link
+                    to="/ecns"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                  >
+                    Órdenes ECN <ChevronRight className="size-3.5" />
+                  </Link>
+                </>
               )}
               {activeRoleId === 'PU-01' && (
-                <Link
-                  to={`/rfcs/new?projectId=${encodeURIComponent(project.id)}`}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
-                >
-                  Registrar RFC <ChevronRight className="size-3.5" />
-                </Link>
+                <>
+                  <Link
+                    to={`/rfcs/new?projectId=${encodeURIComponent(project.id)}`}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                  >
+                    Registrar RFC <ChevronRight className="size-3.5" />
+                  </Link>
+                  <Link
+                    to="/rfcs"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                  >
+                    Mis RFCs <ChevronRight className="size-3.5" />
+                  </Link>
+                </>
               )}
             </div>
           </div>
@@ -334,7 +353,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {/* Paso 1 */}
               <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg">
                 <div className="flex items-center justify-between text-xs font-semibold text-emerald-800">
@@ -342,7 +361,9 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                 </div>
                 <p className="text-xs font-bold text-emerald-900 mt-1">Datos Generales</p>
-                <p className="text-[11px] text-emerald-700 mt-0.5">Completado (Borrador)</p>
+                <p className="text-[11px] text-emerald-700 mt-0.5">
+                  {isActivated ? 'Confirmado (Proyecto ACTIVO)' : 'Registrado (Paso 1)'}
+                </p>
               </div>
 
               {/* Paso 2 */}
@@ -353,34 +374,76 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
                 </div>
                 <p className={`text-xs font-bold mt-1 ${setup?.team_completed ? 'text-emerald-900' : 'text-gray-800'}`}>Equipo y Roles</p>
                 <p className={`text-[11px] mt-0.5 ${setup?.team_completed ? 'text-emerald-700' : 'text-gray-500'}`}>
-                  {activeTeamCount ? `${activeTeamCount} integrantes con roles activos` : 'Pendiente'}
+                  {activeTeamCount
+                    ? `${activeTeamCount} ${activeTeamCount === 1 ? 'integrante con rol activo' : 'integrantes con roles activos'}`
+                    : 'Pendiente'}
                 </p>
               </div>
 
               {/* Paso 3 */}
               <div className={`p-3 border rounded-lg ${planning?.confirmed ? 'bg-emerald-50 border-emerald-200' : 'bg-gray-50 border-gray-200 opacity-80'}`}>
-                <div className="flex items-center justify-between text-xs font-semibold text-gray-600">
+                <div className={`flex items-center justify-between text-xs font-semibold ${planning?.confirmed ? 'text-emerald-800' : 'text-gray-600'}`}>
                   <span>Paso 3</span>
                   {planning?.confirmed ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <Clock className="w-4 h-4 text-gray-400" />}
                 </div>
-                <p className="text-xs font-bold text-gray-800 mt-1">Metodología y WBS</p>
-                <p className="text-[11px] text-gray-500 mt-0.5">
+                <p className={`text-xs font-bold mt-1 ${planning?.confirmed ? 'text-emerald-900' : 'text-gray-800'}`}>Metodología y WBS</p>
+                <p className={`text-[11px] mt-0.5 ${planning?.confirmed ? 'text-emerald-700' : 'text-gray-500'}`}>
                   {planning?.confirmed ? `Planificación confirmada · Versión ${planning.confirmed.version}`
                     : planning?.draft ? 'Borrador de planificación guardado' : methodology?.current_snapshot_id ? 'Metodología confirmada' : hasMethodologyDraft
                     ? 'Borrador guardado' : methodology ? methodology.methodology_type : 'Plantilla pendiente'}
                 </p>
               </div>
 
-              {/* Paso 4 */}
+              {/* Paso 4 · Entregables y RACI */}
+              <div className={`p-3 border rounded-lg ${setup?.validation_completed ? 'bg-violet-50 border-violet-200' : 'bg-gray-50 border-gray-200 opacity-80'}`}>
+                <div className={`flex items-center justify-between text-xs font-semibold ${setup?.validation_completed ? 'text-violet-800' : 'text-gray-600'}`}>
+                  <span>Paso 4</span>
+                  {setup?.validation_completed ? <CheckCircle2 className="w-4 h-4 text-violet-600" /> : <Clock className="w-4 h-4 text-gray-400" />}
+                </div>
+                <p className={`text-xs font-bold mt-1 ${setup?.validation_completed ? 'text-violet-950' : 'text-gray-800'}`}>Entregables y RACI</p>
+                <p className={`text-[11px] mt-0.5 ${setup?.validation_completed ? 'text-violet-800' : 'text-gray-500'}`}>
+                  {setup?.validation_completed ? 'Entregables y matriz RACI confirmados' : 'Pendiente de confirmación'}
+                </p>
+                {canContinue && !setup?.validation_completed && (
+                  <Link
+                    to={`/projects/${encodeURIComponent(project.code)}/setup?paso=4`}
+                    className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-semibold text-violet-800 hover:underline"
+                  >
+                    Configurar entregables <ChevronRight className="size-3" />
+                  </Link>
+                )}
+              </div>
+
+              {/* Paso 5 · Integración GitHub */}
+              <div className={`p-3 border rounded-lg ${setup?.github_completed ? 'bg-sky-50 border-sky-200' : 'bg-gray-50 border-gray-200 opacity-80'}`}>
+                <div className={`flex items-center justify-between text-xs font-semibold ${setup?.github_completed ? 'text-sky-800' : 'text-gray-600'}`}>
+                  <span>Paso 5</span>
+                  {setup?.github_completed ? <CheckCircle2 className="w-4 h-4 text-sky-600" /> : <Clock className="w-4 h-4 text-gray-400" />}
+                </div>
+                <p className={`text-xs font-bold mt-1 ${setup?.github_completed ? 'text-sky-950' : 'text-gray-800'}`}>Integración GitHub</p>
+                <p className={`text-[11px] mt-0.5 ${setup?.github_completed ? 'text-sky-800' : 'text-gray-500'}`}>
+                  {setup?.github_completed ? 'Repositorio y ramas Git acreditados' : 'Vinculación GitHub pendiente'}
+                </p>
+                {canContinue && !setup?.github_completed && (
+                  <Link
+                    to={`/projects/${encodeURIComponent(project.code)}/setup?paso=github`}
+                    className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-semibold text-sky-800 hover:underline"
+                  >
+                    Ir a GitHub <ChevronRight className="size-3" />
+                  </Link>
+                )}
+              </div>
+
+              {/* Paso 6 · Activación Final DA-04 */}
               <div className={`p-3 border rounded-lg ${isActivated ? 'bg-emerald-50 border-emerald-200' : setup?.validation_completed && setup?.github_completed ? 'bg-indigo-50 border-indigo-200' : 'bg-gray-50 border-gray-200 opacity-80'}`}>
                 <div className={`flex items-center justify-between text-xs font-semibold ${isActivated ? 'text-emerald-800' : 'text-gray-600'}`}>
-                  <span>Paso 4</span>
+                  <span>Paso 6</span>
                   {isActivated ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <Clock className="w-4 h-4 text-gray-400" />}
                 </div>
-                <p className="text-xs font-bold text-gray-800 mt-1">Aprobación Final</p>
+                <p className={`text-xs font-bold mt-1 ${isActivated ? 'text-emerald-900' : 'text-gray-800'}`}>Activación Final DA-04</p>
                 <p className={`text-[11px] mt-0.5 ${isActivated ? 'text-emerald-700 font-medium' : 'text-gray-500'}`}>
                   {isActivated
-                    ? 'Activado formalmente (DA-04)'
+                    ? 'Activado formalmente (DA-04 + RN-12)'
                     : setup?.validation_completed && setup?.github_completed
                       ? 'Listo para activación final'
                       : 'Pendiente de activación'}

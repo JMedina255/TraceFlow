@@ -126,6 +126,35 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
   private readonly logger = new Logger(HttpGitHubApiClient.name);
   private readonly tokenCache = new Map<number, InstallationToken>();
 
+  private async fetchGitHubRead(
+    url: string,
+    headers: Record<string, string>,
+    timeoutMs = 8000,
+  ): Promise<Response> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const res = await fetch(url, {
+          headers,
+          redirect: 'error',
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (attempt === 0 && (res.status === 502 || res.status === 503 || res.status === 504)) {
+          await new Promise((resolve) => setTimeout(resolve, 250));
+          continue;
+        }
+        return res;
+      } catch (err) {
+        lastError = err;
+        if (attempt === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 250));
+          continue;
+        }
+      }
+    }
+    throw lastError;
+  }
+
   private getPrivateKey(): string | null {
     if (process.env.GITHUB_APP_PRIVATE_KEY) {
       const raw = process.env.GITHUB_APP_PRIVATE_KEY;
@@ -181,13 +210,10 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
     }
 
     try {
-      const response = await fetch('https://api.github.com/app', {
-        headers: {
-          Accept: 'application/vnd.github+json',
-          Authorization: `Bearer ${jwt}`,
-          'X-GitHub-Api-Version': '2022-11-28',
-        },
-        signal: AbortSignal.timeout(5000),
+      const response = await this.fetchGitHubRead('https://api.github.com/app', {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${jwt}`,
+        'X-GitHub-Api-Version': '2022-11-28',
       });
       if (!response.ok) {
         return {
@@ -234,8 +260,8 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
       'X-GitHub-Api-Version': '2022-11-28',
     };
     const [appRes, hookRes] = await Promise.all([
-      fetch('https://api.github.com/app', { headers, redirect: 'error', signal: AbortSignal.timeout(5000) }),
-      fetch('https://api.github.com/app/hook/config', { headers, redirect: 'error', signal: AbortSignal.timeout(5000) }),
+      this.fetchGitHubRead('https://api.github.com/app', headers),
+      this.fetchGitHubRead('https://api.github.com/app/hook/config', headers),
     ]);
 
     if (!appRes.ok) {

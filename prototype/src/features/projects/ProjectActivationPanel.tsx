@@ -132,10 +132,24 @@ export function ProjectActivationPanel({
         setup?.validation_completed &&
         setup?.github_completed),
   );
+  const failedChecks = eligibility?.checks.filter((check) => !check.passed) ?? [];
+  const transientRemoteCodes = new Set([
+    'GITHUB_REMOTE_UNVERIFIED',
+    'GITHUB_WEBHOOK_REMOTE_UNVERIFIED',
+  ]);
+  const remoteVerificationOnly =
+    failedChecks.length > 0 &&
+    failedChecks.every(
+      (check) =>
+        Boolean(check.errorCode && transientRemoteCodes.has(check.errorCode)) &&
+        check.details?.remoteFailureKind !== 'REMOTE_REJECTION',
+    );
   const eligibilityDegraded = Boolean(
     isProjectActive && eligibility && !eligibility.overallEligible,
   );
-  const canCreateRfc = activeRoleId === 'PU-01' && isProjectActive && da04Active && !eligibilityDegraded;
+  const hardGovernanceDegraded = eligibilityDegraded && !remoteVerificationOnly;
+  const canCreateRfc =
+    activeRoleId === 'PU-01' && isProjectActive && da04Active && !hardGovernanceDegraded;
 
   const badgeIcon = (check: ActivationCheckItem) => {
     if (check.passed) return <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />;
@@ -173,18 +187,38 @@ export function ProjectActivationPanel({
 
   const summaryBanner = () => {
     if (eligibilityDegraded) {
+      const failedSummary = failedChecks
+        .map((c) => (c.errorCode ? `${c.label} (${c.errorCode})` : c.label))
+        .join(', ');
       return (
         <div
           data-testid="activation-degraded-banner"
-          className="rounded-lg border border-rose-200 bg-rose-50 p-4 flex items-start gap-3"
+          className={`rounded-lg border p-4 flex items-start gap-3 ${
+            remoteVerificationOnly
+              ? 'border-amber-200 bg-amber-50'
+              : 'border-rose-200 bg-rose-50'
+          }`}
         >
-          <AlertTriangle className="size-5 text-rose-600 shrink-0 mt-0.5" />
+          <AlertTriangle
+            className={`size-5 shrink-0 mt-0.5 ${
+              remoteVerificationOnly ? 'text-amber-600' : 'text-rose-600'
+            }`}
+          />
           <div className="text-xs space-y-1">
-            <p className="font-bold text-rose-900">
-              Elegibilidad SCM degradada — Operaciones de escritura bloqueadas
+            <p
+              className={`font-bold ${
+                remoteVerificationOnly ? 'text-amber-900' : 'text-rose-900'
+              }`}
+            >
+              {remoteVerificationOnly
+                ? 'Verificación remota GitHub no disponible temporalmente — Acreditación DA-04 vigente'
+                : 'Elegibilidad SCM degradada — Requiere revisión de precondiciones'}
             </p>
-            <p className="text-rose-800">
-              Aunque el proyecto registró activación previa, una o más precondiciones obligatorias (por ejemplo webhook RN-12 o vínculo GitHub) no se encuentran operativas actualmente.
+            <p className={remoteVerificationOnly ? 'text-amber-800' : 'text-rose-800'}>
+              {remoteVerificationOnly
+                ? 'La activación ACTIVO y DA-04 siguen vigentes en el servidor, pero la consulta en vivo a GitHub API no respondió a tiempo. Usa «Revalidar» para confirmar.'
+                : 'Aunque el proyecto registró activación previa, una o más precondiciones obligatorias no se encuentran vigentes actualmente.'}
+              {failedSummary ? ` Requisitos afectados: ${failedSummary}.` : ''}
             </p>
           </div>
         </div>
@@ -328,12 +362,14 @@ export function ProjectActivationPanel({
           </header>
 
           <ProjectWizardSteps
-            current={4}
+            current={6}
             completed={[
               ...(setup?.identity_completed ? [1] : []),
               ...(setup?.team_completed ? [2] : []),
               ...(setup?.methodology_completed ? [3] : []),
-              ...(isProjectActive && da04Active ? [4] : []),
+              ...(setup?.validation_completed ? [4] : []),
+              ...(setup?.github_completed ? [5] : []),
+              ...(isProjectActive && da04Active ? [6] : []),
             ]}
           />
         </>
@@ -499,13 +535,22 @@ export function ProjectActivationPanel({
             </span>
             <div className="flex flex-wrap gap-2">
               {activeRoleId !== 'PU-08' && activeRoleId !== 'PU-01' && (
-                <Link
-                  to={`/projects/${encodeURIComponent(project.code)}/ecs`}
-                  data-testid="btn-panel-go-ecs"
-                  className="rounded-md bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700"
-                >
-                  Gestión de Configuración (ECS)
-                </Link>
+                <>
+                  <Link
+                    to={`/projects/${encodeURIComponent(project.code)}/ecs`}
+                    data-testid="btn-panel-go-ecs"
+                    className="rounded-md bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700"
+                  >
+                    Gestión de Configuración (ECS)
+                  </Link>
+                  <Link
+                    to="/ecns"
+                    data-testid="btn-panel-go-ecns"
+                    className="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 font-semibold text-indigo-800 hover:bg-indigo-100"
+                  >
+                    Órdenes ECN
+                  </Link>
+                </>
               )}
               {canManageActivation && (
                 <Link

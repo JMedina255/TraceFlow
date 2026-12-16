@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   Sparkles,
@@ -32,6 +32,8 @@ import { auditService } from '../../services/audit.service';
 import { minorApprovalService } from '../../services/minorApproval.service';
 import { ccbService } from '../../services/ccb.service';
 import { traceFlowAdapter } from '../../services/api/apiAdapter';
+import { rfcsApi, ecsApi } from '../../services/api/apiClient';
+import { mapEcsInventoryItemToFrontend, mapRfcWorkflowDetail, type MappedRfcWorkflowDetail } from '../../services/api/rfcWorkflowMapper';
 import { INITIAL_ECNS } from '../../data/initialEcns';
 import {
   RFC_STATUS_CATALOG,
@@ -39,6 +41,7 @@ import {
   type Priority,
   type ChangeClassification,
   type AuditEvent,
+  type ECS,
 } from '../../types';
 
 type DetailTab = 'resumen' | 'ecs' | 'impacto' | 'dictamen' | 'ecn' | 'qa' | 'auditoria';
@@ -51,12 +54,48 @@ export const RfcDetailView: React.FC = () => {
   const { activeProject, projects, setActiveProject, loadProjectsFromApi } = useProjectStore();
   const { currentUser, activeRoleId } = useAuthStore();
 
+  const isApiMode = traceFlowAdapter.isApiMode();
+  const [apiDetail, setApiDetail] = useState<MappedRfcWorkflowDetail | null>(null);
+  const [apiEcsItem, setApiEcsItem] = useState<ECS | undefined>(undefined);
+  const [loadingApi, setLoadingApi] = useState<boolean>(isApiMode);
+  const [apiLoadError, setApiLoadError] = useState<string | null>(null);
+
+  const refreshApiDetail = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!isApiMode || !rfcId) return;
+      setLoadingApi(true);
+      setApiLoadError(null);
+      try {
+        const res = await rfcsApi.getRfcById(rfcId, signal);
+        const mapped = mapRfcWorkflowDetail(res.data);
+        setApiDetail(mapped);
+        if (res.data.project_id && res.data.target_ecs_id) {
+          try {
+            const ecsRes = await ecsApi.getDetail(res.data.project_id, res.data.target_ecs_id);
+            setApiEcsItem(mapEcsInventoryItemToFrontend(ecsRes.data.item));
+          } catch {
+            // Non-blocking fallback to summary target_ecs fields on RFC
+          }
+        }
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+        setApiLoadError(err instanceof Error ? err.message : 'No se pudo cargar el expediente desde PostgreSQL.');
+      } finally {
+        setLoadingApi(false);
+      }
+    },
+    [isApiMode, rfcId],
+  );
+
   useEffect(() => {
-    if (traceFlowAdapter.isApiMode() && currentUser) {
+    if (isApiMode && currentUser) {
       void loadProjectsFromApi(currentUser);
       void fetchRfcsFromApi();
+      const controller = new AbortController();
+      void refreshApiDetail(controller.signal);
+      return () => controller.abort();
     }
-  }, [currentUser, loadProjectsFromApi, fetchRfcsFromApi]);
+  }, [isApiMode, currentUser, loadProjectsFromApi, fetchRfcsFromApi, refreshApiDetail]);
 
   const [activeTab, setActiveTab] = useState<DetailTab>('resumen');
 
@@ -70,12 +109,14 @@ export const RfcDetailView: React.FC = () => {
   const [confirmDismiss, setConfirmDismiss] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccessMessage, setActionSuccessMessage] = useState<string | null>(null);
+  const [submittingReview, setSubmittingReview] = useState<boolean>(false);
 
-  // Buscar el expediente en el store de RFCs (reactivo ante cambios en rfcs)
+  // Buscar el expediente en el store de RFCs o en apiDetail
   const rfc = useMemo(() => {
+    if (isApiMode && apiDetail) return apiDetail.rfc;
     if (!rfcId) return undefined;
     return rfcs.find((r) => r.id === rfcId || r.code === rfcId);
-  }, [rfcId, rfcs]);
+  }, [isApiMode, apiDetail, rfcId, rfcs]);
 
   useEffect(() => {
     if (
@@ -90,69 +131,102 @@ export const RfcDetailView: React.FC = () => {
 
   // Estado del flujo de autorización delegada (CU-30: Cambio Menor)
   const delegatedStatus = useMemo(() => {
+    if (isApiMode && apiDetail) return apiDetail.delegatedStatus;
     if (!rfc) return null;
     return minorApprovalService.getDelegatedStatus(rfc.id);
-  }, [rfc]);
+  }, [isApiMode, apiDetail, rfc]);
 
   // Sesión y votos del Comité CCB (CU-07: Cambio Mayor)
   const ccbSession = useMemo(() => {
+    if (isApiMode && apiDetail) return apiDetail.ccbSession;
     if (!rfc) return undefined;
     return ccbService.getSessionByRfcId(rfc.id);
-  }, [rfc]);
+  }, [isApiMode, apiDetail, rfc]);
 
   const ccbVotes = useMemo(() => {
+    if (isApiMode && apiDetail) return apiDetail.ccbVotes;
     if (!ccbSession) return [];
     return ccbService.getVotesBySessionId(ccbSession.id);
-  }, [ccbSession]);
+  }, [isApiMode, apiDetail, ccbSession]);
 
   const ccbTally = useMemo(() => {
+    if (isApiMode && apiDetail) return apiDetail.ccbTally;
     if (!ccbSession) return { approve: 0, reject: 0, abstain: 0, total: 0 };
     return ccbService.getVoteTally(ccbSession.id);
-  }, [ccbSession]);
+  }, [isApiMode, apiDetail, ccbSession]);
 
   // Historial de autorizaciones previas y eventual reescalamiento
   const minorApprovals = useMemo(() => {
+    if (isApiMode && apiDetail) return apiDetail.minorApprovals;
     if (!rfc) return [];
     return minorApprovalService.getByRfcId(rfc.id);
-  }, [rfc]);
+  }, [isApiMode, apiDetail, rfc]);
 
   const reescalationRecord = useMemo(() => {
+    if (isApiMode && apiDetail) return apiDetail.reescalationRecord;
     return minorApprovals.find((a) => a.escalateToCcb);
-  }, [minorApprovals]);
+  }, [isApiMode, apiDetail, minorApprovals]);
 
   // Handlers para las 3 decisiones de CU-05
-  const handleAdmit = () => {
-    if (!rfc || !currentUser) return;
+  const handleAdmit = async () => {
+    if (!rfc || !currentUser || submittingReview) return;
     setActionError(null);
+    setActionSuccessMessage(null);
     try {
-      admitRfc(rfc.id, admissionNotes, currentUser);
+      if (isApiMode) {
+        setSubmittingReview(true);
+        const res = await rfcsApi.reviewRfc(rfc.id, {
+          decision: 'ADMIT',
+          notes: admissionNotes.trim() || undefined,
+        });
+        setApiDetail(mapRfcWorkflowDetail(res.data));
+        void fetchRfcsFromApi();
+      } else {
+        admitRfc(rfc.id, admissionNotes, currentUser);
+      }
       setActionSuccessMessage(`La solicitud ${rfc.code} fue admitida formalmente (REGISTRADA -> CLASIFICADA).`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error al admitir la solicitud.';
       setActionError(msg);
+    } finally {
+      setSubmittingReview(false);
     }
   };
 
-  const handleObserve = () => {
-    if (!rfc || !currentUser) return;
+  const handleObserve = async () => {
+    if (!rfc || !currentUser || submittingReview) return;
     setActionError(null);
+    setActionSuccessMessage(null);
     const trimmed = observationNotes.trim();
     if (!trimmed || trimmed.length < 10) {
       setActionError('El pliego de observaciones debe contener al menos 10 caracteres descriptivos.');
       return;
     }
     try {
-      observeRfc(rfc.id, trimmed, currentUser);
+      if (isApiMode) {
+        setSubmittingReview(true);
+        const res = await rfcsApi.reviewRfc(rfc.id, {
+          decision: 'OBSERVE',
+          notes: trimmed,
+        });
+        setApiDetail(mapRfcWorkflowDetail(res.data));
+        void fetchRfcsFromApi();
+      } else {
+        observeRfc(rfc.id, trimmed, currentUser);
+      }
       setActionSuccessMessage(`Se emitió el pliego de observaciones para ${rfc.code} (REGISTRADA -> EN_SUBSANACION).`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error al formular observaciones.';
       setActionError(msg);
+    } finally {
+      setSubmittingReview(false);
     }
   };
 
-  const handleDismiss = () => {
-    if (!rfc || !currentUser) return;
+  const handleDismiss = async () => {
+    if (!rfc || !currentUser || submittingReview) return;
     setActionError(null);
+    setActionSuccessMessage(null);
     const trimmed = dismissalReason.trim();
     if (!trimmed || trimmed.length < 10) {
       setActionError('La justificación de desestimación es obligatoria y debe contener al menos 10 caracteres.');
@@ -163,19 +237,32 @@ export const RfcDetailView: React.FC = () => {
       return;
     }
     try {
-      dismissRfc(rfc.id, trimmed, currentUser);
+      if (isApiMode) {
+        setSubmittingReview(true);
+        const res = await rfcsApi.reviewRfc(rfc.id, {
+          decision: 'DISMISS',
+          notes: trimmed,
+        });
+        setApiDetail(mapRfcWorkflowDetail(res.data));
+        void fetchRfcsFromApi();
+      } else {
+        dismissRfc(rfc.id, trimmed, currentUser);
+      }
       setActionSuccessMessage(`La solicitud ${rfc.code} fue desestimada y archivada definitivamente (REGISTRADA -> DESESTIMADA).`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error al desestimar la solicitud.';
       setActionError(msg);
+    } finally {
+      setSubmittingReview(false);
     }
   };
 
   // Consultar ECS afectado
   const ecsInfo = useMemo(() => {
+    if (isApiMode) return apiEcsItem;
     if (!rfc?.affectedEcsId) return undefined;
     return ecsService.getById(rfc.affectedEcsId);
-  }, [rfc]);
+  }, [isApiMode, apiEcsItem, rfc]);
 
   // Consultar orden ECN vinculada
   const linkedEcn = useMemo(() => {
@@ -185,15 +272,25 @@ export const RfcDetailView: React.FC = () => {
 
   // Consultar eventos de auditoría para este expediente
   const rfcAuditEvents = useMemo(() => {
+    if (isApiMode && apiDetail) return apiDetail.auditEvents;
     if (!rfc) return [];
     const allEvents = auditService.getAll();
     return allEvents.filter(
       (ev: AuditEvent) => ev.entityId === rfc.id || ev.entityId === rfc.code
     );
-  }, [rfc]);
+  }, [isApiMode, apiDetail, rfc]);
 
   // =========================================================================
   if (!currentUser) return null;
+
+  if (isApiMode && loadingApi && !rfc) {
+    return (
+      <div className="max-w-4xl mx-auto py-16 px-4 text-center space-y-3">
+        <Clock className="w-8 h-8 text-upt-secondary mx-auto animate-spin" />
+        <p className="text-sm font-semibold text-upt-primary">Cargando expediente desde PostgreSQL...</p>
+      </div>
+    );
+  }
 
   // CASO 1: EXPEDIENTE NO ENCONTRADO
   // =========================================================================
@@ -211,7 +308,11 @@ export const RfcDetailView: React.FC = () => {
             La Solicitud de Cambio no existe en el catálogo
           </h1>
           <p className="text-xs sm:text-sm text-upt-muted max-w-lg mx-auto">
-            El identificador de expediente solicitado (<strong className="font-mono text-upt-text">{rfcId}</strong>) no se encuentra registrado en los repositorios de TraceFlow SCM. Verifique el código o consulte la bandeja general.
+            {apiLoadError || (
+              <>
+                El identificador de expediente solicitado (<strong className="font-mono text-upt-text">{rfcId}</strong>) no se encuentra registrado en los repositorios de TraceFlow SCM. Verifique el código o consulte la bandeja general.
+              </>
+            )}
           </p>
         </div>
         <div className="pt-2">
@@ -687,8 +788,10 @@ export const RfcDetailView: React.FC = () => {
                         </span>
                         <button
                           type="button"
+                          data-testid="btn-rfc-admit"
+                          disabled={submittingReview}
                           onClick={handleAdmit}
-                          className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors shadow-xs cursor-pointer"
+                          className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors shadow-xs cursor-pointer disabled:opacity-50"
                         >
                           <CheckCircle2 className="w-4 h-4" />
                           <span>Admitir Solicitud (REGISTRADA &rarr; CLASIFICADA)</span>
@@ -719,8 +822,10 @@ export const RfcDetailView: React.FC = () => {
                         </span>
                         <button
                           type="button"
+                          data-testid="btn-rfc-observe"
+                          disabled={submittingReview}
                           onClick={handleObserve}
-                          className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors shadow-xs cursor-pointer"
+                          className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors shadow-xs cursor-pointer disabled:opacity-50"
                         >
                           <AlertTriangle className="w-4 h-4" />
                           <span>Emitir Pliego de Observaciones (REGISTRADA &rarr; EN_SUBSANACION)</span>
@@ -764,8 +869,10 @@ export const RfcDetailView: React.FC = () => {
                         </span>
                         <button
                           type="button"
+                          data-testid="btn-rfc-dismiss"
+                          disabled={submittingReview}
                           onClick={handleDismiss}
-                          className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-colors shadow-xs cursor-pointer"
+                          className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-colors shadow-xs cursor-pointer disabled:opacity-50"
                         >
                           <XCircle className="w-4 h-4" />
                           <span>Desestimar Definitivamente (REGISTRADA &rarr; DESESTIMADA)</span>
@@ -828,6 +935,7 @@ export const RfcDetailView: React.FC = () => {
                   (rfc.requesterId === currentUser.id) ? (
                     <Link
                       to={`/rfcs/${rfc.id}/edit`}
+                      data-testid="btn-go-subsanacion"
                       className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition-colors shadow-xs cursor-pointer"
                     >
                       <FileCode className="w-4 h-4" />
@@ -1091,6 +1199,7 @@ export const RfcDetailView: React.FC = () => {
               <button
                 key={tab.id}
                 type="button"
+                data-testid={`tab-${tab.id}`}
                 onClick={() => setActiveTab(tab.id as DetailTab)}
                 className={`px-4 py-3 text-xs font-semibold whitespace-nowrap border-b-2 transition-all cursor-pointer ${
                   isActive
@@ -1244,7 +1353,14 @@ export const RfcDetailView: React.FC = () => {
                       </div>
                       <div>
                         <span className="font-mono text-xs font-bold text-upt-primary">{ecsInfo.code}</span>
-                        <h4 className="text-sm font-bold text-upt-text">{ecsInfo.name}</h4>
+                        <h4 className="text-sm font-bold text-upt-text">
+                          <Link
+                            to={`/projects/${resolvedProjectSlug}/ecs/${ecsInfo.id}`}
+                            className="hover:text-upt-primary hover:underline transition-colors"
+                          >
+                            {ecsInfo.name}
+                          </Link>
+                        </h4>
                       </div>
                     </div>
 
@@ -1307,8 +1423,16 @@ export const RfcDetailView: React.FC = () => {
                   )}
                 </div>
               ) : (
-                <div className="p-4 rounded-xl bg-upt-bg border border-upt-border text-xs text-upt-muted">
-                  ECS referenciado: <strong className="font-mono text-upt-text">{rfc.affectedEcsName}</strong> ({rfc.affectedEcsId}).
+                <div className="p-4 rounded-xl bg-upt-bg border border-upt-border text-xs text-upt-muted flex items-center justify-between gap-2">
+                  <span>
+                    ECS referenciado: <strong className="font-mono text-upt-text">{rfc.affectedEcsName}</strong> ({rfc.affectedEcsId}).
+                  </span>
+                  <Link
+                    to={`/projects/${resolvedProjectSlug}/ecs/${rfc.affectedEcsId}`}
+                    className="font-semibold text-upt-primary hover:underline"
+                  >
+                    Ver ficha del ECS &rarr;
+                  </Link>
                 </div>
               )}
 
@@ -1322,12 +1446,13 @@ export const RfcDetailView: React.FC = () => {
                     {rfc.technicalImpact.affectedEcsIds
                       .filter((id) => id !== rfc.affectedEcsId)
                       .map((id) => (
-                        <span
+                        <Link
                           key={id}
-                          className="font-mono text-xs px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-upt-primary font-semibold"
+                          to={`/projects/${resolvedProjectSlug}/ecs/${id}`}
+                          className="font-mono text-xs px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-upt-primary font-semibold hover:bg-blue-100 transition-colors"
                         >
                           {id}
-                        </span>
+                        </Link>
                       ))}
                   </div>
                 </div>
@@ -1491,6 +1616,7 @@ export const RfcDetailView: React.FC = () => {
                       rfc.requesterId !== currentUser.id ? (
                         <Link
                           to={`/rfcs/${rfc.id}/impact-analysis`}
+                          data-testid="btn-go-impact-analysis"
                           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-upt-primary hover:bg-upt-primary-hover text-white text-xs font-bold transition-all shadow-md cursor-pointer"
                         >
                           <Sparkles className="w-4 h-4" />
@@ -1695,6 +1821,7 @@ export const RfcDetailView: React.FC = () => {
                       </div>
                       <Link
                         to={`/rfcs/${rfc.id}/minor-approval`}
+                        data-testid="btn-go-minor-approval"
                         className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-purple-700 text-white hover:bg-purple-800 transition-colors shadow-xs"
                       >
                         <ShieldCheck className="w-4 h-4" />
@@ -1816,6 +1943,7 @@ export const RfcDetailView: React.FC = () => {
                       </div>
                       <Link
                         to={`/rfcs/${rfc.id}/ccb-deliberation`}
+                        data-testid="btn-go-ccb"
                         className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-purple-700 text-white hover:bg-purple-800 transition-colors shadow-xs"
                       >
                         <Users className="w-4 h-4" />
@@ -1828,13 +1956,22 @@ export const RfcDetailView: React.FC = () => {
                     </div>
                   )}
 
-                  {/* Cartel de gobernanza */}
-                  <div className="p-3 rounded-lg bg-amber-50/80 border border-amber-200 text-[11px] text-amber-950 leading-relaxed flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                    <div>
-                      <strong>Aviso de Gobernanza:</strong> La resolución definitiva de este expediente se encuentra salvaguardada a la espera de la reglamentación formal de cuórum y mayorías por la Dirección del Proyecto. La solicitud permanece custodiada en estado <strong>En Evaluación</strong>.
+                  {isApiMode ? (
+                    <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200 text-[11px] text-blue-950 leading-relaxed flex items-start gap-2">
+                      <ShieldCheck className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
+                      <div>
+                        <strong>Quórum CCB Reglamentado:</strong> Se requieren al menos{' '}
+                        <strong>{apiDetail?.requiredQuorum || 2} votos</strong> emitidos de integrantes CCB distintos para emitir la resolución definitiva (AUTORIZADA / RECHAZADA).
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="p-3 rounded-lg bg-amber-50/80 border border-amber-200 text-[11px] text-amber-950 leading-relaxed flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <div>
+                        <strong>Aviso de Gobernanza:</strong> La resolución definitiva de este expediente se encuentra salvaguardada a la espera de la reglamentación formal de cuórum y mayorías por la Dirección del Proyecto. La solicitud permanece custodiada en estado <strong>En Evaluación</strong>.
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 /* Estado Pendiente Real */

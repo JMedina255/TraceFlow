@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -14,8 +14,13 @@ import {
   Lock,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useRfcStore } from '../../store/useRfcStore';
+import { useProjectStore } from '../../store/useProjectStore';
 import { rfcService } from '../../services/rfc.service';
 import { minorApprovalService } from '../../services/minorApproval.service';
+import { traceFlowAdapter } from '../../services/api/apiAdapter';
+import { rfcsApi } from '../../services/api/apiClient';
+import { mapRfcWorkflowDetail } from '../../services/api/rfcWorkflowMapper';
 import type {
   RFC,
   ApprovalDecision,
@@ -26,22 +31,60 @@ export const RfcMinorApprovalView: React.FC = () => {
   const { rfcId } = useParams<{ rfcId: string }>();
   const navigate = useNavigate();
   const { currentUser, activeRoleId } = useAuthStore();
+  const { fetchRfcsFromApi } = useRfcStore();
+  const { loadProjectsFromApi } = useProjectStore();
+  const isApiMode = traceFlowAdapter.isApiMode();
 
   // Lazy initialization of state to prevent cascading renders
   const [rfc, setRfc] = useState<RFC | null>(() => {
-    return rfcId ? rfcService.getById(rfcId) || null : null;
+    return !isApiMode && rfcId ? rfcService.getById(rfcId) || null : null;
   });
 
   const [delegatedStatus, setDelegatedStatus] = useState<DelegatedMinorApproval | null>(() => {
-    return rfcId ? minorApprovalService.getDelegatedStatus(rfcId) : null;
+    return !isApiMode && rfcId ? minorApprovalService.getDelegatedStatus(rfcId) : null;
   });
 
+  const [loadingApi, setLoadingApi] = useState<boolean>(isApiMode);
   const [decision, setDecision] = useState<ApprovalDecision>('APROBADO');
   const [justification, setJustification] = useState<string>('');
   const [escalateToCcb, setEscalateToCcb] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isApiMode || !rfcId || !currentUser) return;
+    let cancelled = false;
+    setLoadingApi(true);
+    void loadProjectsFromApi(currentUser);
+    void (async () => {
+      try {
+        const res = await rfcsApi.getRfcById(rfcId);
+        if (cancelled) return;
+        const mapped = mapRfcWorkflowDetail(res.data);
+        setRfc(mapped.rfc);
+        setDelegatedStatus(mapped.delegatedStatus);
+      } catch (err) {
+        if (!cancelled) {
+          setFormError(err instanceof Error ? err.message : 'No se pudo cargar la autorización delegada.');
+        }
+      } finally {
+        if (!cancelled) setLoadingApi(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isApiMode, rfcId, currentUser, loadProjectsFromApi]);
+
+  if (isApiMode && loadingApi && !rfc) {
+    return (
+      <div className="max-w-4xl mx-auto p-12 text-center space-y-3">
+        <Clock className="w-8 h-8 text-upt-secondary mx-auto animate-spin" />
+        <p className="text-sm font-semibold text-upt-primary">Cargando estado de Doble Llave...</p>
+      </div>
+    );
+  }
 
   if (!rfc) {
     return (
@@ -64,7 +107,9 @@ export const RfcMinorApprovalView: React.FC = () => {
   }
 
   // Precondiciones y verificaciones de seguridad
-  const isProjectAuthorized = currentUser && currentUser.assignedProjectIds?.includes(rfc.projectId);
+  const isProjectAuthorized = isApiMode
+    ? Boolean(rfc)
+    : Boolean(currentUser && currentUser.assignedProjectIds?.includes(rfc.projectId));
   const isOriginalRequester = currentUser && rfc.requesterId === currentUser.id;
   const isStatusValid = rfc.status === 'EN_EVALUACION';
   const isClassificationValid = rfc.classification === 'CAMBIO_MENOR';
@@ -104,12 +149,12 @@ export const RfcMinorApprovalView: React.FC = () => {
     delegatedStatus?.overallStatus !== 'RECHAZADA' &&
     delegatedStatus?.overallStatus !== 'REESCALADA_CCB';
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
-    if (!currentUser) {
-      setFormError('Sesión de usuario no válida.');
+    if (!currentUser || submitting) {
+      if (!currentUser) setFormError('Sesión de usuario no válida.');
       return;
     }
 
@@ -121,27 +166,53 @@ export const RfcMinorApprovalView: React.FC = () => {
 
     try {
       setSubmitting(true);
-      const result = minorApprovalService.registerApproval(
-        {
-          rfcId: rfc.id,
-          decision,
+      if (isApiMode) {
+        const apiDecision =
+          decision === 'APROBADO'
+            ? 'APROBADO'
+            : escalateToCcb
+            ? 'REESCALADO_CCB'
+            : 'RECHAZADO';
+        const res = await rfcsApi.submitMinorAuthorization(rfc.id, {
+          decision: apiDecision,
           justification: trimmed,
-          escalateToCcb: decision === 'RECHAZADO' && escalateToCcb,
-        },
-        currentUser
-      );
+        });
+        const mapped = mapRfcWorkflowDetail(res.data);
+        setRfc(mapped.rfc);
+        setDelegatedStatus(mapped.delegatedStatus);
+        void fetchRfcsFromApi();
+        setSuccessMessage(
+          apiDecision === 'APROBADO'
+            ? mapped.rfc.status === 'AUTORIZADA'
+              ? '¡Autorización completa! Ambas llaves han sido emitidas favorablemente. El expediente transicionó a AUTORIZADA.'
+              : 'Conformidad registrada con éxito. El expediente permanece en evaluación a la espera de la segunda llave.'
+            : apiDecision === 'REESCALADO_CCB'
+            ? 'Expediente reescalado formalmente a Cambio Mayor para deliberación colegiada en el Comité de Control de Cambios.'
+            : 'Dictamen denegatorio registrado. El expediente ha sido cerrado en estado RECHAZADA.'
+        );
+      } else {
+        const result = minorApprovalService.registerApproval(
+          {
+            rfcId: rfc.id,
+            decision,
+            justification: trimmed,
+            escalateToCcb: decision === 'RECHAZADO' && escalateToCcb,
+          },
+          currentUser
+        );
 
-      setRfc(result.updatedRfc);
-      setDelegatedStatus(result.delegatedStatus);
-      setSuccessMessage(
-        decision === 'APROBADO'
-          ? result.updatedRfc.status === 'AUTORIZADA'
-            ? '¡Autorización completa! Ambas llaves han sido emitidas favorablemente. El expediente transicionó a AUTORIZADA.'
-            : 'Conformidad registrada con éxito. El expediente permanece en evaluación a la espera de la segunda llave.'
-          : escalateToCcb
-          ? 'Expediente reescalado formalmente a Cambio Mayor para deliberación colegiada en el Comité de Control de Cambios.'
-          : 'Dictamen denegatorio registrado. El expediente ha sido cerrado en estado RECHAZADA.'
-      );
+        setRfc(result.updatedRfc);
+        setDelegatedStatus(result.delegatedStatus);
+        setSuccessMessage(
+          decision === 'APROBADO'
+            ? result.updatedRfc.status === 'AUTORIZADA'
+              ? '¡Autorización completa! Ambas llaves han sido emitidas favorablemente. El expediente transicionó a AUTORIZADA.'
+              : 'Conformidad registrada con éxito. El expediente permanece en evaluación a la espera de la segunda llave.'
+            : escalateToCcb
+            ? 'Expediente reescalado formalmente a Cambio Mayor para deliberación colegiada en el Comité de Control de Cambios.'
+            : 'Dictamen denegatorio registrado. El expediente ha sido cerrado en estado RECHAZADA.'
+        );
+      }
       setSubmitting(false);
     } catch (err: unknown) {
       const error = err as Error;
@@ -642,6 +713,7 @@ export const RfcMinorApprovalView: React.FC = () => {
 
             <button
               type="submit"
+              data-testid="btn-submit-minor-approval"
               disabled={submitting}
               className={`inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-white text-xs font-bold transition-all shadow-md cursor-pointer disabled:opacity-50 ${
                 decision === 'APROBADO'

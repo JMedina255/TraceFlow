@@ -655,6 +655,107 @@ export const methodologiesApi = {
     ),
 };
 
+export interface RfcWorkflowDetailData {
+  id: string;
+  code: string;
+  project_id: string;
+  project_code?: string;
+  project_name?: string;
+  target_ecs_id: string;
+  target_ecs_code?: string;
+  target_ecs_name?: string;
+  title: string;
+  description: string;
+  justification: string;
+  priority: 'BAJA' | 'MEDIA' | 'ALTA' | 'CRITICA';
+  classification: 'CAMBIO_MENOR' | 'CAMBIO_MAYOR' | 'PENDIENTE';
+  status: string;
+  requested_by: string;
+  requester_code?: string;
+  requester_name?: string;
+  observations?: string | null;
+  rejection_reason?: string | null;
+  created_at: string;
+  updated_at: string;
+  closed_at?: string | null;
+  impact_assessment?: {
+    id: string;
+    rfc_id: string;
+    architect_id: string;
+    architect_name?: string | null;
+    architect_code?: string | null;
+    classification: 'CAMBIO_MENOR' | 'CAMBIO_MAYOR';
+    architecture_impact: string;
+    dependencies_impact: string | null;
+    affected_ecs_ids: string[];
+    effort_hours: number;
+    estimated_cost: number;
+    estimated_days: number;
+    technical_risk: 'BAJO' | 'MEDIO' | 'ALTO';
+    scope_affected: boolean;
+    schedule_affected: boolean;
+    cost_affected: boolean;
+    assessed_at: string;
+  } | null;
+  minor_authorizations?: Array<{
+    id: string;
+    rfc_id: string;
+    authorizer_role: 'GESTOR' | 'ARQUITECTO';
+    authorizer_role_id: 'PU-02' | 'PU-03';
+    authorizer_user_id: string;
+    authorizer_name?: string | null;
+    authorizer_code?: string | null;
+    decision: 'APROBADO' | 'RECHAZADO' | 'REESCALADO_CCB';
+    justification: string;
+    authorized_at: string;
+  }>;
+  ccb?: {
+    session: {
+      id: string;
+      resolution_code: string;
+      decision: 'AUTORIZADA' | 'RECHAZADA' | 'EN_DELIBERACION';
+      observations: string | null;
+    } | null;
+    votes: Array<{
+      id: string;
+      voter_user_id: string;
+      voter_name?: string | null;
+      voter_code?: string | null;
+      decision: 'APROBAR' | 'RECHAZAR' | 'ABSTENERSE';
+      justification: string;
+      voted_at: string;
+    }>;
+    tally: { approve: number; reject: number; abstain: number; total: number };
+    resolution: {
+      id: string;
+      resolution_code: string;
+      decision: 'AUTORIZADA' | 'RECHAZADA' | 'EN_DELIBERACION';
+      votes_in_favor: number;
+      votes_against: number;
+      votes_abstention: number;
+      observations: string | null;
+      resolved_by_name?: string | null;
+      resolved_at: string | null;
+    } | null;
+    eligibleMembers: Array<{ id: string; code: string; fullName: string }>;
+    requiredQuorum: number;
+  };
+  history?: Array<{
+    id: string;
+    sequence_number: number;
+    event_code: string | null;
+    timestamp: string;
+    actor_user_id: string | null;
+    actor_role: string;
+    actor_name?: string | null;
+    actor_code?: string | null;
+    operation: string;
+    entity_name: string;
+    result_status: string;
+    payload_diff: Record<string, unknown>;
+  }>;
+}
+
 export const rfcsApi = {
   getRfcs: async (projectId?: string) => {
     const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
@@ -663,14 +764,89 @@ export const rfcsApi = {
     });
   },
 
-  getRfcById: async (id: string) => {
-    return request<{ data: any }>(`/rfcs/${encodeURIComponent(id)}`, {
+  getRfcById: async (id: string, signal?: AbortSignal) => {
+    return request<{ data: RfcWorkflowDetailData }>(`/rfcs/${encodeURIComponent(id)}`, {
       method: 'GET',
+      signal,
     });
   },
 
   createRfc: async (dto: { projectId: string; targetEcsId: string; title: string; description: string; justification: string; priority: string }) => {
     return request<{ message: string; data: any }>('/rfcs', {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    });
+  },
+
+  reviewRfc: async (id: string, dto: { decision: 'ADMIT' | 'OBSERVE' | 'DISMISS'; notes?: string }) => {
+    return request<{ message: string; data: RfcWorkflowDetailData }>(`/rfcs/${encodeURIComponent(id)}/review`, {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    });
+  },
+
+  resubmitRfc: async (
+    id: string,
+    dto: {
+      action?: 'RESUBMIT' | 'WITHDRAW';
+      title?: string;
+      description?: string;
+      justification?: string;
+      priority?: string;
+      targetEcsId?: string;
+      notes?: string;
+    },
+  ) => {
+    return request<{ message: string; data: RfcWorkflowDetailData }>(`/rfcs/${encodeURIComponent(id)}/resubmit`, {
+      method: 'PATCH',
+      body: JSON.stringify(dto),
+    });
+  },
+
+  submitImpactAssessment: async (
+    id: string,
+    dto: {
+      classification: 'CAMBIO_MENOR' | 'CAMBIO_MAYOR';
+      architectureImpact: string;
+      dependenciesImpact?: string;
+      affectedEcsIds: string[];
+      effortHours: number;
+      estimatedCost: number;
+      estimatedDays: number;
+      technicalRisk: 'BAJO' | 'MEDIO' | 'ALTO';
+      scopeAffected?: boolean;
+      scheduleAffected?: boolean;
+      costAffected?: boolean;
+    },
+  ) => {
+    return request<{ message: string; data: RfcWorkflowDetailData }>(`/rfcs/${encodeURIComponent(id)}/impact-assessment`, {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    });
+  },
+
+  submitMinorAuthorization: async (
+    id: string,
+    dto: { decision: 'APROBADO' | 'RECHAZADO' | 'REESCALADO_CCB'; justification: string },
+  ) => {
+    return request<{ message: string; data: RfcWorkflowDetailData }>(`/rfcs/${encodeURIComponent(id)}/minor-authorization`, {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    });
+  },
+
+  castCcbVote: async (
+    id: string,
+    dto: { decision: 'APROBAR' | 'RECHAZAR' | 'ABSTENERSE'; justification: string },
+  ) => {
+    return request<{ message: string; data: RfcWorkflowDetailData }>(`/rfcs/${encodeURIComponent(id)}/ccb/votes`, {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    });
+  },
+
+  resolveCcb: async (id: string, dto: { decision: 'AUTORIZADA' | 'RECHAZADA'; observations: string }) => {
+    return request<{ message: string; data: RfcWorkflowDetailData }>(`/rfcs/${encodeURIComponent(id)}/ccb/resolve`, {
       method: 'POST',
       body: JSON.stringify(dto),
     });

@@ -2,7 +2,7 @@
 
 **Corte S06-PLAN-01 · 2026-12-13.** Rama `feat/mvp-integral-traceflow`, base `58eea0f`, alineada con su referencia remota local. `master` diverge. Las sesiones indican el orden previsto y pueden ajustarse según la evidencia y las dependencias.
 
-**Próximo hito.** Fase II (`ACT-01` a `ACT-10`) y **Fase III (`GCS-01` a `GCS-09`)** quedan **CERRADAS** (`37/69 · 53.6%`). Inicia **Fase IV — Control de cambios (`RFC-01` a `RFC-06`)** sobre expedientes RFC, análisis de impacto, doble llave, CCB y órdenes ECN. [HANDOFF §99](docs/evidence/mvp-h01/HANDOFF.md#99-session-08--eco-mvp-04--gcs-06-a-gcs-09-cierre-fase-iii-2026-12-16).
+**Próximo hito.** Fase II (`ACT-01` a `ACT-10`), Fase III (`GCS-01` a `GCS-09`) y **`RFC-01` a `RFC-03` de Fase IV** quedan cerradas (`40/69 · 58.0%`). Sigue **`RFC-04` a `RFC-06`** (emisión ECN, implementación en biblioteca de trabajo, check-out/in GitHub y cierre QA/UAT). [HANDOFF §100](docs/evidence/mvp-h01/HANDOFF.md#100-session-08--eco-mvp-05--rfc-01-a-rfc-03-control-de-cambios-parte-1-2026-12-16).
 
 ## Cómo usar esta hoja de ruta
 
@@ -79,9 +79,9 @@ Evidencia de referencia en [H02-C.1-R a H02-C.2.3-R](CURRENT_STATE.md#h02-c1-r--
 
 **Dependencias y aceptación.** Requiere `ACT-09` y el inventario y versiones de Fase III. Reutilizar `CU-04` y las vistas del flujo ya modeladas. Acreditar el expediente desde su radicación hasta su cierre, con decisiones, transiciones, doble llave, ECN cuando corresponda, evidencias GitHub y segregación de funciones conforme al SRS. [SRS, TB-07 y §5](docs/FD03-EPIS-Informe_SRS.md) · [SAD, MOD-04](docs/SAD_FINAL.md).
 
-- [ ] RFC-01: Validar registro de RFC. **IMPLEMENTADO** el registro base `CU-04`. Falta validar el flujo con DA-04 vigente y las brechas de `CU-04` registradas en SRS §6.2.
-- [ ] RFC-02: Evaluación de impacto. **PENDIENTE** en API y persistencia. Existe flujo simulado en interfaz.
-- [ ] RFC-03: Aprobación o rechazo. **PENDIENTE** en API y persistencia. Reutilizar el diseño de doble llave y CCB.
+- [x] RFC-01: Validar registro de RFC. **IMPLEMENTADO Y CERTIFICADO EN CERT (`CU-04` + `CU-05` + `CU-04.1`)**. Conectado con ECS reales, `DA-04` vigente, admisión (`CLASIFICADA`), observación (`EN_SUBSANACION`), desestimación (`DESESTIMADA`), subsanación y desistimiento voluntario en PostgreSQL ([rfcs.service.ts](backend/src/modules/rfcs/rfcs.service.ts), [RfcDetailView.tsx](prototype/src/features/rfcs/RfcDetailView.tsx), [RfcEditView.tsx](prototype/src/features/rfcs/RfcEditView.tsx)), bloqueando transiciones fuera de orden (`409`).
+- [x] RFC-02: Evaluación de impacto. **IMPLEMENTADO Y CERTIFICADO EN CERT (`CU-06`)**. `POST /api/v1/rfcs/:id/impact-assessment` persiste en `traceflow.impact_assessment` (`PU-03`, SoD-01 app + trigger `trg_enforce_impact_assessment_sod`), clasificación `CAMBIO_MENOR`/`CAMBIO_MAYOR`, triple restricción, ECS afectados y transición a `EN_EVALUACION` ([RfcImpactAnalysisView.tsx](prototype/src/features/rfcs/RfcImpactAnalysisView.tsx)).
+- [x] RFC-03: Aprobación o rechazo. **IMPLEMENTADO Y CERTIFICADO EN CERT (`CU-30` + `CU-07`)**. Doble llave delegada en `change_authorization` (`PU-02` + `PU-03` físicamente distintos, `trg_enforce_double_key_segregation`, soporte `REESCALADO_CCB`) y sala CCB (`PU-04`, quórum mínimo, votos inmutables en `ccb_vote`, resolución en `ccb_resolution` sin `UPDATE` de privilegio mínimo) conectados en [RfcMinorApprovalView.tsx](prototype/src/features/rfcs/RfcMinorApprovalView.tsx) y [RfcCcbDeliberationView.tsx](prototype/src/features/rfcs/RfcCcbDeliberationView.tsx). [HANDOFF §100](docs/evidence/mvp-h01/HANDOFF.md#100-session-08--eco-mvp-05--rfc-01-a-rfc-03-control-de-cambios-parte-1-2026-12-16).
 - [ ] RFC-04: Implementación autorizada. **PENDIENTE**.
 - [ ] RFC-05: Vinculación de commits y evidencias. **PENDIENTE**.
 - [ ] RFC-06: Verificación y cierre. **PENDIENTE**.

@@ -25,7 +25,7 @@ const fullCertificationSuites = [
   'test/real-postgres-mvp-h01-certification.spec.ts', ...mimcpSuites,
 ];
 const nonDestructiveModes = new Set([
-  '--git07-only', '--act02-only', '--act03-only', '--act04-only', '--act05-only', '--act06-only', '--act0709-only', '--act10-only', '--gcs0105-only', '--gcs0609-only',
+  '--git07-only', '--act02-only', '--act03-only', '--act04-only', '--act05-only', '--act06-only', '--act0709-only', '--act10-only', '--gcs0105-only', '--gcs0609-only', '--rfc0103-only',
 ]);
 const modes = new Map<string, string[]>([
   ['--http-only', [httpSuite]],
@@ -42,6 +42,7 @@ const modes = new Map<string, string[]>([
   ['--act10-only', ['test/real-postgres-act10-phase2-closure.spec.ts']],
   ['--gcs0105-only', ['test/real-postgres-gcs0105-config-management.spec.ts']],
   ['--gcs0609-only', ['test/real-postgres-gcs0609-baselines-traceability.spec.ts']],
+  ['--rfc0103-only', ['test/real-postgres-rfc0103-change-control.spec.ts']],
   ['--b23-only', [httpSuite, '--testNamePattern', 'H02-B2[.]3']],
   ['--b31-only', [httpSuite, '--testNamePattern', 'H02-B3[.]1']],
   ['--b32-only', [httpSuite, '--testNamePattern', 'H02-B3[.]2']],

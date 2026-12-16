@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   Users,
@@ -17,10 +17,15 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useRfcStore } from '../../store/useRfcStore';
+import { useProjectStore } from '../../store/useProjectStore';
 import { rfcService } from '../../services/rfc.service';
 import { impactAnalysisService } from '../../services/impactAnalysis.service';
 import { ccbService } from '../../services/ccb.service';
 import { minorApprovalService } from '../../services/minorApproval.service';
+import { traceFlowAdapter } from '../../services/api/apiAdapter';
+import { rfcsApi } from '../../services/api/apiClient';
+import { mapRfcWorkflowDetail } from '../../services/api/rfcWorkflowMapper';
 import type {
   CcbVoteDecision,
   CcbSession,
@@ -35,8 +40,11 @@ export const RfcCcbDeliberationView: React.FC = () => {
   const { rfcId } = useParams<{ rfcId: string }>();
   const navigate = useNavigate();
   const { currentUser, activeRoleId } = useAuthStore();
+  const { fetchRfcsFromApi } = useRfcStore();
+  const { loadProjectsFromApi } = useProjectStore();
+  const isApiMode = traceFlowAdapter.isApiMode();
 
-  // Inicialización sincrónica perezosa para evitar advertencias de ciclo de vida
+  // Inicialización sincrónica perezosa solo en modo mock
   const [initialData] = useState<{
     rfc: RFC | undefined;
     report: TechnicalImpactReport | undefined;
@@ -47,6 +55,18 @@ export const RfcCcbDeliberationView: React.FC = () => {
     authorizedMembers: Array<{ id: string; fullName: string; roleLabel?: string }>;
     initialError: string | null;
   }>(() => {
+    if (isApiMode) {
+      return {
+        rfc: undefined,
+        report: undefined,
+        session: undefined,
+        votes: [],
+        tally: { approve: 0, reject: 0, abstain: 0, total: 0 },
+        resolution: undefined,
+        authorizedMembers: [],
+        initialError: null,
+      };
+    }
     if (!rfcId) {
       return {
         rfc: undefined,
@@ -171,15 +191,71 @@ export const RfcCcbDeliberationView: React.FC = () => {
     };
   });
 
-  const [rfc] = useState<RFC | undefined>(initialData.rfc);
-  const [report] = useState<TechnicalImpactReport | undefined>(initialData.report);
+  const [rfc, setRfc] = useState<RFC | undefined>(initialData.rfc);
+  const [report, setReport] = useState<TechnicalImpactReport | undefined>(initialData.report);
   const [session, setSession] = useState<CcbSession | undefined>(initialData.session);
   const [votes, setVotes] = useState<CcbVote[]>(initialData.votes);
   const [tally, setTally] = useState<CcbVoteTally>(initialData.tally);
   const [resolution, setResolution] = useState<CcbResolution | undefined>(initialData.resolution);
-  const [members] = useState(initialData.authorizedMembers);
+  const [members, setMembers] = useState(initialData.authorizedMembers);
+  const [requiredQuorum, setRequiredQuorum] = useState<number>(2);
+  const [loadingApi, setLoadingApi] = useState<boolean>(isApiMode);
+  const [submittingApi, setSubmittingApi] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(initialData.initialError);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isApiMode || !rfcId || !currentUser) return;
+    let cancelled = false;
+    setLoadingApi(true);
+    void loadProjectsFromApi(currentUser);
+    void (async () => {
+      try {
+        const res = await rfcsApi.getRfcById(rfcId);
+        if (cancelled) return;
+        const mapped = mapRfcWorkflowDetail(res.data);
+        setRfc(mapped.rfc);
+        setReport(mapped.impactReport);
+        setSession(
+          mapped.ccbSession || {
+            id: `CCB-${mapped.rfc.code}`,
+            rfcId: mapped.rfc.id,
+            rfcCode: mapped.rfc.code,
+            projectId: mapped.rfc.projectId,
+            impactReportId: mapped.rfc.impactAnalysisId || '',
+            convenedBy: '',
+            convenedByName: 'Comité CCB',
+            openedAt: mapped.rfc.updatedAt,
+            status: 'ABIERTA',
+            participants: mapped.ccbMembers.map((m) => m.id),
+          },
+        );
+        setVotes(mapped.ccbVotes);
+        setTally(mapped.ccbTally);
+        setResolution(mapped.ccbResolution);
+        setMembers(mapped.ccbMembers);
+        setRequiredQuorum(mapped.requiredQuorum);
+        if (mapped.rfc.status !== 'EN_EVALUACION' && mapped.rfc.status !== 'AUTORIZADA' && mapped.rfc.status !== 'RECHAZADA') {
+          setErrorMessage(
+            `La solicitud ${mapped.rfc.code} se encuentra en estado '${mapped.rfc.status}'. La deliberación del CCB exige que el expediente se encuentre en estado 'EN_EVALUACION'.`,
+          );
+        } else if (mapped.rfc.classification !== 'CAMBIO_MAYOR') {
+          setErrorMessage(
+            `La solicitud ${mapped.rfc.code} está clasificada como '${mapped.rfc.classification || 'SIN_CLASIFICAR'}'. La deliberación del CCB aplica exclusivamente a Cambios Mayores.`,
+          );
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setErrorMessage(err instanceof Error ? err.message : 'Error al cargar la Sala de Deliberación CCB.');
+        }
+      } finally {
+        if (!cancelled) setLoadingApi(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isApiMode, rfcId, currentUser, loadProjectsFromApi]);
 
   // Formulario de votación
   const [voteDecision, setVoteDecision] = useState<CcbVoteDecision>('APROBAR');
@@ -190,23 +266,25 @@ export const RfcCcbDeliberationView: React.FC = () => {
 
   // Verificaciones de Segregación de Funciones (SoD) y permisos del usuario actual
   const isCcbMember = activeRoleId === 'PU-04';
-  const hasProjectAccess = rfc && currentUser ? currentUser.assignedProjectIds.includes(rfc.projectId) : false;
+  const hasProjectAccess = isApiMode
+    ? Boolean(rfc)
+    : Boolean(rfc && currentUser && currentUser.assignedProjectIds.includes(rfc.projectId));
   const isSelfRequester = rfc && currentUser ? rfc.requesterId === currentUser.id : false;
   const userExistingVote = currentUser && session ? votes.find((v) => v.voterUserId === currentUser.id) : undefined;
   const hasAlreadyVoted = Boolean(userExistingVote);
 
   // Historial previo de reescalamiento (si vino de CU-30)
-  const minorApprovals = rfc ? minorApprovalService.getByRfcId(rfc.id) : [];
+  const minorApprovals = !isApiMode && rfc ? minorApprovalService.getByRfcId(rfc.id) : [];
   const reescalationRecord = minorApprovals.find((a) => a.escalateToCcb);
 
   // Handler para emitir voto individual
-  const handleRegisterVote = (e: React.FormEvent) => {
+  const handleRegisterVote = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    if (!session || !currentUser) {
-      setErrorMessage('No hay una sesión activa o sesión de usuario disponible.');
+    if ((!session && !isApiMode) || !rfc || !currentUser || submittingApi) {
+      if (!currentUser) setErrorMessage('No hay sesión de usuario disponible.');
       return;
     }
 
@@ -217,22 +295,42 @@ export const RfcCcbDeliberationView: React.FC = () => {
     }
 
     try {
-      const result = ccbService.registerVote(
-        {
-          sessionId: session.id,
-          decision: voteDecision,
+      if (isApiMode) {
+        setSubmittingApi(true);
+        const res = await rfcsApi.castCcbVote(rfc.id, {
+          decision: voteDecision === 'ABSTENCION' ? 'ABSTENERSE' : voteDecision,
           justification: trimmedJustification,
-        },
-        currentUser
-      );
+        });
+        const mapped = mapRfcWorkflowDetail(res.data);
+        setRfc(mapped.rfc);
+        setSession(mapped.ccbSession || session);
+        setVotes(mapped.ccbVotes);
+        setTally(mapped.ccbTally);
+        setResolution(mapped.ccbResolution);
+        setRequiredQuorum(mapped.requiredQuorum);
+        setSuccessMessage(`Su voto (${voteDecision}) fue registrado en PostgreSQL en la sesión CCB.`);
+        setVoteJustification('');
+        void fetchRfcsFromApi();
+      } else if (session) {
+        const result = ccbService.registerVote(
+          {
+            sessionId: session.id,
+            decision: voteDecision,
+            justification: trimmedJustification,
+          },
+          currentUser
+        );
 
-      setVotes(ccbService.getVotesBySessionId(session.id));
-      setTally(result.tally);
-      setSession(result.session);
-      setSuccessMessage(`Su voto (${result.vote.decision}) fue registrado formalmente con identificador ${result.vote.id}.`);
-      setVoteJustification('');
+        setVotes(ccbService.getVotesBySessionId(session.id));
+        setTally(result.tally);
+        setSession(result.session);
+        setSuccessMessage(`Su voto (${result.vote.decision}) fue registrado formalmente con identificador ${result.vote.id}.`);
+        setVoteJustification('');
+      }
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Error al registrar el voto en el comité.');
+    } finally {
+      setSubmittingApi(false);
     }
   };
 
@@ -242,6 +340,10 @@ export const RfcCcbDeliberationView: React.FC = () => {
     setSuccessMessage(null);
 
     if (!session || !currentUser) return;
+    if (isApiMode) {
+      setSuccessMessage('Acuerdos de sesión listos para formalizar la resolución definitiva del CCB.');
+      return;
+    }
 
     try {
       const result = ccbService.generateDraftResolution(
@@ -259,19 +361,58 @@ export const RfcCcbDeliberationView: React.FC = () => {
     }
   };
 
-  // Handler para formalización definitiva (demostración de la salvaguarda de gobernanza)
-  const handleTryFinalize = () => {
+  // Handler para formalización definitiva (en API ejecuta POST /rfcs/:id/ccb/resolve)
+  const handleResolveCcb = async (finalDecision: 'AUTORIZADA' | 'RECHAZADA') => {
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    if (!session || !currentUser) return;
+    if (!rfc || !currentUser || submittingApi) return;
+    if (isApiMode) {
+      const trimmedObs = observations.trim();
+      if (trimmedObs.length < 10) {
+        setErrorMessage('Las observaciones de cierre deben contener al menos 10 caracteres.');
+        return;
+      }
+      try {
+        setSubmittingApi(true);
+        const res = await rfcsApi.resolveCcb(rfc.id, {
+          decision: finalDecision,
+          observations: trimmedObs,
+        });
+        const mapped = mapRfcWorkflowDetail(res.data);
+        setRfc(mapped.rfc);
+        setSession(mapped.ccbSession);
+        setVotes(mapped.ccbVotes);
+        setTally(mapped.ccbTally);
+        setResolution(mapped.ccbResolution);
+        setSuccessMessage(
+          `Resolución definitiva ${finalDecision} emitida por el CCB. Estado actual: ${mapped.rfc.status}.`,
+        );
+        void fetchRfcsFromApi();
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : 'Error al emitir la resolución definitiva del CCB.');
+      } finally {
+        setSubmittingApi(false);
+      }
+      return;
+    }
 
+    if (!session) return;
     try {
       ccbService.finalizeResolution(session.id, currentUser);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Error de gobernanza.');
     }
   };
+
+  if (isApiMode && loadingApi && !rfc) {
+    return (
+      <div className="max-w-4xl mx-auto py-16 px-4 text-center space-y-3">
+        <Clock className="w-8 h-8 text-purple-700 mx-auto animate-spin" />
+        <p className="text-sm font-semibold text-upt-primary">Cargando Sala de Deliberación CCB...</p>
+      </div>
+    );
+  }
 
   // Pantalla de error de precondición inicial
   if (!rfc || errorMessage && !session) {
@@ -731,7 +872,8 @@ export const RfcCcbDeliberationView: React.FC = () => {
             <div className="pt-2 flex items-center justify-end">
               <button
                 type="submit"
-                disabled={voteJustification.trim().length < 10}
+                data-testid="btn-submit-ccb-vote"
+                disabled={submittingApi || voteJustification.trim().length < 10}
                 className="px-5 py-2.5 rounded-xl text-xs font-bold bg-purple-700 text-white hover:bg-purple-800 transition-colors shadow-xs disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center gap-2"
               >
                 <CheckCircle2 className="w-4 h-4" />
@@ -837,38 +979,77 @@ export const RfcCcbDeliberationView: React.FC = () => {
           </div>
 
           <div className="flex items-center justify-between pt-1 flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={handleSaveDraftResolution}
-              disabled={!isCcbMember}
-              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white border border-purple-300 text-purple-900 hover:bg-purple-100/50 transition-colors cursor-pointer disabled:opacity-50"
-            >
-              Guardar Borrador de Acta
-            </button>
-
-            {/* Aviso de Gobernanza Administrativa */}
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleTryFinalize}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-purple-700 text-white hover:bg-purple-800 transition-colors shadow-xs cursor-pointer flex items-center gap-1.5"
-              >
-                <Lock className="w-3.5 h-3.5" />
-                Emitir Resolución Definitiva
-              </button>
-            </div>
+            {isApiMode ? (
+              <div className="flex items-center gap-2">
+                {rfc.status === 'EN_EVALUACION' ? (
+                  <>
+                    <button
+                      type="button"
+                      data-testid="btn-resolve-ccb-approve"
+                      disabled={!isCcbMember || submittingApi || tally.total < requiredQuorum}
+                      onClick={() => handleResolveCcb('AUTORIZADA')}
+                      className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors shadow-xs cursor-pointer flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Autorizar Cambio (CCB)
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="btn-resolve-ccb-reject"
+                      disabled={!isCcbMember || submittingApi || tally.total < requiredQuorum}
+                      onClick={() => handleResolveCcb('RECHAZADA')}
+                      className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-red-600 text-white hover:bg-red-700 transition-colors shadow-xs cursor-pointer flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      Rechazar Cambio (CCB)
+                    </button>
+                  </>
+                ) : (
+                  <span className="px-3 py-1 rounded-lg text-xs font-bold bg-emerald-100 text-emerald-900 border border-emerald-200">
+                    Resolución Emitida: {rfc.status}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSaveDraftResolution}
+                  disabled={!isCcbMember}
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white border border-purple-300 text-purple-900 hover:bg-purple-100/50 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Guardar Borrador de Acta
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleResolveCcb('AUTORIZADA')}
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-purple-700 text-white hover:bg-purple-800 transition-colors shadow-xs cursor-pointer flex items-center gap-1.5"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  Emitir Resolución Definitiva
+                </button>
+              </div>
+            )}
           </div>
 
-          {/* Cartel Administrativo de Gobernanza */}
-          <div className="p-3 rounded-lg bg-amber-50/80 border border-amber-200 text-[11px] text-amber-950 leading-relaxed flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-            <div>
-              <strong>Aviso de Gobernanza Colegiada:</strong> La formalización definitiva de la resolución del CCB y su
-              transición automática a estado de cierre se encuentra salvaguardada a la espera de la reglamentación
-              corporativa de cuórum y mayorías por la Dirección del Proyecto. Los votos y el borrador de acta se
-              mantienen debidamente custodiados en el sistema bajo el estado <strong>En Evaluación</strong>.
+          {isApiMode ? (
+            <div className="p-3 rounded-lg bg-blue-50/80 border border-blue-200 text-[11px] text-blue-950 leading-relaxed flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
+              <div>
+                <strong>Regla de Quórum CCB (CU-07):</strong> Quórum mínimo requerido: <strong>{requiredQuorum} votos</strong> (actual: <strong>{tally.total}</strong>). Una vez emitido el dictamen ({resolution?.id || 'BORRADOR'}), la resolución queda registrada de forma inmutable en PostgreSQL.
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="p-3 rounded-lg bg-amber-50/80 border border-amber-200 text-[11px] text-amber-950 leading-relaxed flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <strong>Aviso de Gobernanza Colegiada:</strong> La formalización definitiva de la resolución del CCB y su
+                transición automática a estado de cierre se encuentra salvaguardada a la espera de la reglamentación
+                corporativa de cuórum y mayorías por la Dirección del Proyecto. Los votos y el borrador de acta se
+                mantienen debidamente custodiados en el sistema bajo el estado <strong>En Evaluación</strong>.
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

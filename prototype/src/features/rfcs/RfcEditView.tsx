@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   FileText,
@@ -12,12 +12,16 @@ import {
   XCircle,
   Info,
   Lock,
+  Clock,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useProjectStore } from '../../store/useProjectStore';
 import { useRfcStore } from '../../store/useRfcStore';
 import { ecsService } from '../../services/ecs.service';
-import type { Priority, ChangeCategory, SubsanarRfcDTO } from '../../types';
+import { traceFlowAdapter } from '../../services/api/apiAdapter';
+import { ecsApi, rfcsApi } from '../../services/api/apiClient';
+import { mapEcsInventoryItemToFrontend, mapRfcWorkflowDetail } from '../../services/api/rfcWorkflowMapper';
+import type { Priority, ChangeCategory, SubsanarRfcDTO, ECS, RFC } from '../../types';
 
 const SUGGESTED_ATTACHMENTS = [
   'evidencia_adicional_subsanacion.pdf',
@@ -31,12 +35,18 @@ export const RfcEditView: React.FC = () => {
   const navigate = useNavigate();
 
   const { currentUser, activeRoleId } = useAuthStore();
-  const { activeProject, setActiveProject } = useProjectStore();
-  const { getRfcById, subsanarRfc, dismissRfc } = useRfcStore();
+  const { activeProject, projects, setActiveProject, loadProjectsFromApi } = useProjectStore();
+  const { getRfcById, subsanarRfc, dismissRfc, fetchRfcsFromApi } = useRfcStore();
 
+  const isApiMode = traceFlowAdapter.isApiMode();
+  const [apiRfc, setApiRfc] = useState<RFC | undefined>(undefined);
+  const [apiEcsList, setApiEcsList] = useState<ECS[]>([]);
+  const [loadingApi, setLoadingApi] = useState<boolean>(isApiMode);
+  const [submittingApi, setSubmittingApi] = useState<boolean>(false);
 
   // Buscar el expediente
-  const rfc = rfcId ? getRfcById(rfcId) : undefined;
+  const storeRfc = rfcId ? getRfcById(rfcId) : undefined;
+  const rfc = isApiMode ? apiRfc || storeRfc : storeRfc;
 
   // Estado del formulario prellenado con los datos del RFC
   const [formData, setFormData] = useState<SubsanarRfcDTO>(() => ({
@@ -50,6 +60,51 @@ export const RfcEditView: React.FC = () => {
     attachments: rfc?.attachments || [],
     subsanacionResponseNotes: '',
   }));
+
+  useEffect(() => {
+    if (!isApiMode || !rfcId || !currentUser) return;
+    let cancelled = false;
+    setLoadingApi(true);
+    void loadProjectsFromApi(currentUser);
+    void (async () => {
+      try {
+        const res = await rfcsApi.getRfcById(rfcId);
+        if (cancelled) return;
+        const mapped = mapRfcWorkflowDetail(res.data).rfc;
+        setApiRfc(mapped);
+        setFormData((prev) => ({
+          ...prev,
+          title: mapped.title,
+          priority: mapped.priority,
+          category: mapped.category || 'CORRECTIVO',
+          description: mapped.description,
+          justification: mapped.justification,
+          affectedEcsId: mapped.affectedEcsId,
+        }));
+        try {
+          const ecsRes = await ecsApi.list(mapped.projectId);
+          if (!cancelled) {
+            setApiEcsList((ecsRes.data.items || []).map(mapEcsInventoryItemToFrontend));
+          }
+        } catch {
+          // Non-blocking fallback
+        }
+      } catch {
+        // Rendered by !rfc block
+      } finally {
+        if (!cancelled) setLoadingApi(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isApiMode, rfcId, currentUser, loadProjectsFromApi]);
+
+  useEffect(() => {
+    if (isApiMode && rfc && rfc.projectId !== activeProject.id && projects.some((p) => p.id === rfc.projectId)) {
+      setActiveProject(rfc.projectId);
+    }
+  }, [isApiMode, rfc, activeProject.id, projects, setActiveProject]);
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -65,6 +120,15 @@ export const RfcEditView: React.FC = () => {
 
   // =========================================================================
   if (!currentUser) return null;
+
+  if (isApiMode && loadingApi && !rfc) {
+    return (
+      <div className="max-w-4xl mx-auto py-16 px-4 text-center space-y-3">
+        <Clock className="w-8 h-8 text-upt-secondary mx-auto animate-spin" />
+        <p className="text-sm font-semibold text-upt-primary">Cargando expediente de subsanación...</p>
+      </div>
+    );
+  }
 
   // CASO 1: EXPEDIENTE NO ENCONTRADO (404)
   // =========================================================================
@@ -273,7 +337,7 @@ export const RfcEditView: React.FC = () => {
   // =========================================================================
   // DATOS OPERATIVOS DEL FORMULARIO
   // =========================================================================
-  const projectEcsList = ecsService.getAll(rfc.projectId);
+  const projectEcsList = isApiMode ? apiEcsList : ecsService.getAll(rfc.projectId);
 
   const handleInputChange = (field: keyof SubsanarRfcDTO, value: unknown) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -340,24 +404,40 @@ export const RfcEditView: React.FC = () => {
   };
 
   // Reingreso formal subsanado (EN_SUBSANACION -> REGISTRADA)
-  const handleSubmitSubsanacion = (e: React.FormEvent) => {
+  const handleSubmitSubsanacion = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
 
-    if (!validateForm()) return;
+    if (!validateForm() || submittingApi) return;
 
     try {
-      subsanarRfc(rfc.id, formData, currentUser);
+      if (isApiMode) {
+        setSubmittingApi(true);
+        await rfcsApi.resubmitRfc(rfc.id, {
+          action: 'RESUBMIT',
+          title: formData.title.trim(),
+          description: formData.description.trim(),
+          justification: formData.justification.trim(),
+          priority: formData.priority,
+          targetEcsId: formData.affectedEcsId,
+          notes: formData.subsanacionResponseNotes?.trim() || undefined,
+        });
+        void fetchRfcsFromApi();
+      } else {
+        subsanarRfc(rfc.id, formData, currentUser);
+      }
       setShowSuccessModal(true);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error al procesar la subsanación.';
       setSubmitError(msg);
+    } finally {
+      setSubmittingApi(false);
     }
   };
 
   // Desistimiento voluntario (CU-04.1 A1) (EN_SUBSANACION -> DESESTIMADA)
-  const handleConfirmWithdraw = () => {
-    if (!rfc || !currentUser) return;
+  const handleConfirmWithdraw = async () => {
+    if (!rfc || !currentUser || submittingApi) return;
     setWithdrawError(null);
     const trimmedReason = withdrawReason.trim();
     if (!trimmedReason || trimmedReason.length < 10) {
@@ -370,12 +450,23 @@ export const RfcEditView: React.FC = () => {
     }
 
     try {
-      dismissRfc(rfc.id, `Desistimiento voluntario del solicitante: ${trimmedReason}`, currentUser);
+      if (isApiMode) {
+        setSubmittingApi(true);
+        await rfcsApi.resubmitRfc(rfc.id, {
+          action: 'WITHDRAW',
+          notes: `Desistimiento voluntario del solicitante: ${trimmedReason}`,
+        });
+        void fetchRfcsFromApi();
+      } else {
+        dismissRfc(rfc.id, `Desistimiento voluntario del solicitante: ${trimmedReason}`, currentUser);
+      }
       setShowWithdrawModal(false);
       navigate(`/rfcs/${rfc.id}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error al procesar el desistimiento.';
       setWithdrawError(msg);
+    } finally {
+      setSubmittingApi(false);
     }
   };
 
@@ -768,7 +859,9 @@ export const RfcEditView: React.FC = () => {
 
             <button
               type="submit"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-upt-institutional hover:bg-upt-primary text-white text-xs font-bold transition-all shadow-sm cursor-pointer"
+              data-testid="btn-submit-subsanacion"
+              disabled={submittingApi}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-upt-institutional hover:bg-upt-primary text-white text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-50"
             >
               <Send className="w-4 h-4" />
               <span>Reingresar Solicitud Subsanada</span>

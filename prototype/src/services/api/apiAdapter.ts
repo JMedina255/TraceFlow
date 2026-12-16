@@ -14,6 +14,7 @@ import { authService } from '../auth.service';
 import { projectService } from '../project.service';
 import { rfcService } from '../rfc.service';
 import type { User, UserAccount, CanonicalRoleId, RFC, CreateRfcDTO } from '../../types';
+import { mapRfcWorkflowDetail } from './rfcWorkflowMapper';
 
 export const serviceMode = SERVICE_MODE;
 
@@ -112,6 +113,9 @@ export const traceFlowAdapter = {
           status: r.status || 'REGISTRADA',
           requesterId: r.requested_by || r.requesterId || '',
           requesterName: r.requester_name || r.requesterName || r.requester_code || 'Solicitante',
+          impactAnalysisId: r.impact_assessment_id || r.impact_assessment?.id || undefined,
+          observations: r.observations || undefined,
+          rejectionReason: r.rejection_reason || undefined,
           createdAt: r.created_at || r.createdAt || new Date().toISOString(),
           updatedAt: r.updated_at || r.updatedAt || new Date().toISOString(),
           attachments: r.attachments || [],
@@ -123,7 +127,7 @@ export const traceFlowAdapter = {
     async getRfcById(id: string): Promise<RFC | undefined> {
       if (SERVICE_MODE === 'api') {
         const res = await rfcsApi.getRfcById(id);
-        return res.data;
+        return mapRfcWorkflowDetail(res.data).rfc;
       }
       return rfcService.getById(id);
     },

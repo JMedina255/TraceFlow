@@ -22,6 +22,9 @@ interface RfcState {
 const STORAGE_KEY_RFCS = 'rfcs';
 
 const loadRfcs = (): RFC[] => {
+  if (traceFlowAdapter.isApiMode()) {
+    return [];
+  }
   return storageService.get<RFC[]>(STORAGE_KEY_RFCS, INITIAL_RFCS);
 };
 

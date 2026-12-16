@@ -36,6 +36,7 @@ export interface RfcEntity {
     eligibleMembers: Array<{ id: string; code: string; fullName: string }>;
     requiredQuorum: number;
   };
+  change_order?: Record<string, unknown> | null;
   history?: RfcHistoryRow[];
 }
 
@@ -268,7 +269,7 @@ export class RfcsRepository {
 
   async findWorkflowDetails(rfc: RfcEntity) {
     if (this.db.getDatabaseMode() === 'postgres') {
-      const [iaRes, authRes, ccbResRes, votesRes, membersRes, histRes] = await Promise.all([
+      const [iaRes, authRes, ccbResRes, votesRes, membersRes, histRes, ecnRes] = await Promise.all([
         this.db.query<ImpactAssessmentRow>(
           `
           SELECT ia.*, u.full_name AS architect_name, u.code AS architect_code
@@ -331,11 +332,40 @@ export class RfcsRepository {
             a.operation, a.entity_name, a.result_status, a.payload_diff
           FROM traceflow.audit_log a
           LEFT JOIN traceflow.app_user u ON u.id = a.actor_user_id
-          WHERE (a.entity_id = $1 OR a.payload_diff->>'rfcId' = $1 OR a.payload_diff->>'code' = $2)
-            AND a.entity_name IN ('change_request', 'impact_assessment', 'change_authorization', 'ccb_resolution', 'ccb_vote')
+          WHERE (a.entity_id = $1 OR a.payload_diff->>'rfcId' = $1 OR a.payload_diff->>'code' = $2 OR a.payload_diff->>'rfcCode' = $2)
+            AND a.entity_name IN ('change_request', 'impact_assessment', 'change_authorization', 'ccb_resolution', 'ccb_vote', 'change_order')
           ORDER BY a.sequence_number ASC;
         `,
           [rfc.id, rfc.code],
+        ),
+        this.db.query<Record<string, unknown>>(
+          `
+          SELECT co.id, co.code, co.status, co.issued_by, iss_u.full_name AS issued_by_name,
+                 co.assigned_developer_id, dev_u.full_name AS assigned_developer_name,
+                 co.issued_at, co.closed_at,
+                 sl.work_library_path AS active_lock_path,
+                 qa.result AS latest_qa_result, qa.test_suite_summary AS latest_qa_summary,
+                 qa.certified_at AS latest_qa_at, qa_u.full_name AS latest_qa_by_name,
+                 uat.result AS latest_uat_result, uat.observations AS latest_uat_observations,
+                 uat.accepted_at AS latest_uat_at, uat_u.full_name AS latest_uat_by_name
+          FROM traceflow.change_order co
+          LEFT JOIN traceflow.app_user iss_u ON iss_u.id = co.issued_by
+          LEFT JOIN traceflow.app_user dev_u ON dev_u.id = co.assigned_developer_id
+          LEFT JOIN traceflow.sync_lock sl ON sl.change_order_id = co.id AND sl.status = 'ACTIVE'
+          LEFT JOIN LATERAL (
+            SELECT result, test_suite_summary, certified_by, certified_at
+            FROM traceflow.qa_certification WHERE change_order_id = co.id ORDER BY certified_at DESC LIMIT 1
+          ) qa ON true
+          LEFT JOIN traceflow.app_user qa_u ON qa_u.id = qa.certified_by
+          LEFT JOIN LATERAL (
+            SELECT result, observations, accepted_by, accepted_at
+            FROM traceflow.uat_acceptance WHERE change_order_id = co.id ORDER BY accepted_at DESC LIMIT 1
+          ) uat ON true
+          LEFT JOIN traceflow.app_user uat_u ON uat_u.id = uat.accepted_by
+          WHERE co.rfc_id = $1
+          LIMIT 1;
+        `,
+          [rfc.id],
         ),
       ]);
 
@@ -363,6 +393,7 @@ export class RfcsRepository {
           eligibleMembers,
           requiredQuorum,
         },
+        changeOrder: ecnRes.rows[0] ?? null,
         history: histRes.rows,
       };
     }
@@ -387,6 +418,7 @@ export class RfcsRepository {
         eligibleMembers: [],
         requiredQuorum: 1,
       },
+      changeOrder: null,
       history: [],
     };
   }

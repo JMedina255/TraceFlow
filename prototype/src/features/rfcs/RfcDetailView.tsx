@@ -32,7 +32,7 @@ import { auditService } from '../../services/audit.service';
 import { minorApprovalService } from '../../services/minorApproval.service';
 import { ccbService } from '../../services/ccb.service';
 import { traceFlowAdapter } from '../../services/api/apiAdapter';
-import { rfcsApi, ecsApi } from '../../services/api/apiClient';
+import { rfcsApi, ecsApi, ecnsApi } from '../../services/api/apiClient';
 import { mapEcsInventoryItemToFrontend, mapRfcWorkflowDetail, type MappedRfcWorkflowDetail } from '../../services/api/rfcWorkflowMapper';
 import { INITIAL_ECNS } from '../../data/initialEcns';
 import {
@@ -110,6 +110,12 @@ export const RfcDetailView: React.FC = () => {
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccessMessage, setActionSuccessMessage] = useState<string | null>(null);
   const [submittingReview, setSubmittingReview] = useState<boolean>(false);
+
+  // Estado emisión ECN (CU-08) en modo API
+  const [eligibleDevs, setEligibleDevs] = useState<Array<{ id: string; code: string; full_name: string; email: string }>>([]);
+  const [selectedDevId, setSelectedDevId] = useState<string>('');
+  const [ecnInstructions, setEcnInstructions] = useState<string>('');
+  const [issuingEcn, setIssuingEcn] = useState<boolean>(false);
 
   // Buscar el expediente en el store de RFCs o en apiDetail
   const rfc = useMemo(() => {
@@ -266,9 +272,62 @@ export const RfcDetailView: React.FC = () => {
 
   // Consultar orden ECN vinculada
   const linkedEcn = useMemo(() => {
+    if (isApiMode && apiDetail?.changeOrder) {
+      const co = apiDetail.changeOrder;
+      return {
+        id: co.id,
+        code: co.code,
+        status: co.status,
+        instructions: `Orden formal de implementación emitida por ${co.issued_by_name || 'Gestión SCM'}. Bloqueo/custodia gestionada en Workspace ECN.`,
+        assignedDeveloperName: co.assigned_developer_name || co.assigned_developer_id,
+        affectedEcsCode: rfc?.affectedEcsName || rfc?.affectedEcsId || '',
+        emittedAt: co.issued_at,
+        plannedCompletionDate: co.closed_at ? new Date(co.closed_at).toLocaleDateString('es-PE') : 'Según plan ECN',
+      };
+    }
     if (!rfc) return undefined;
     return INITIAL_ECNS.find((e) => e.id === rfc.ecnId || e.rfcId === rfc.id || e.rfcCode === rfc.code);
-  }, [rfc]);
+  }, [isApiMode, apiDetail, rfc]);
+
+  useEffect(() => {
+    if (!isApiMode || !rfc || rfc.status !== 'AUTORIZADA' || apiDetail?.changeOrder) return;
+    if (activeRoleId !== 'PU-02' && activeRoleId !== 'PU-04') return;
+    let cancelled = false;
+    void ecnsApi
+      .listEligibleDevelopers(rfc.projectId)
+      .then((res) => {
+        if (cancelled) return;
+        const devs = res.data || [];
+        setEligibleDevs(devs);
+        if (devs[0]) setSelectedDevId((prev) => prev || devs[0].id);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [isApiMode, rfc, apiDetail?.changeOrder, activeRoleId]);
+
+  const handleIssueEcn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rfc || !selectedDevId || issuingEcn) return;
+    setActionError(null);
+    setActionSuccessMessage(null);
+    try {
+      setIssuingEcn(true);
+      const res = await ecnsApi.issueEcn({
+        rfcId: rfc.id,
+        assignedDeveloperId: selectedDevId,
+        instructions: ecnInstructions.trim() || undefined,
+      });
+      await refreshApiDetail();
+      void fetchRfcsFromApi();
+      setActionSuccessMessage(`Orden de Cambio '${res.data.code}' emitida formalmente (CU-08).`);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Error al emitir la Orden de Cambio ECN.');
+    } finally {
+      setIssuingEcn(false);
+    }
+  };
 
   // Consultar eventos de auditoría para este expediente
   const rfcAuditEvents = useMemo(() => {
@@ -2047,11 +2106,85 @@ export const RfcDetailView: React.FC = () => {
                       <span className="font-semibold text-upt-text block">{new Date(linkedEcn.emittedAt).toLocaleDateString()}</span>
                     </div>
                     <div className="p-3 rounded-xl bg-upt-bg/50 border border-upt-border">
-                      <span className="text-upt-muted block text-[11px]">Fecha Límite:</span>
+                      <span className="text-upt-muted block text-[11px]">Fecha Límite / Cierre:</span>
                       <span className="font-semibold text-amber-800 block">{linkedEcn.plannedCompletionDate}</span>
                     </div>
                   </div>
+
+                  {isApiMode && (
+                    <div className="pt-3 border-t border-upt-border flex flex-wrap items-center justify-between gap-3">
+                      <span className="text-xs text-upt-muted">
+                        Check-Out, Implementación, Evidencias GitHub, QA/UAT y Check-In en el espacio ECN:
+                      </span>
+                      <Link
+                        to={`/ecns/${linkedEcn.id}`}
+                        data-testid="btn-go-ecn-workspace"
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold transition-colors"
+                      >
+                        <GitCommit className="w-4 h-4" />
+                        <span>Abrir Espacio de Trabajo {linkedEcn.code}</span>
+                      </Link>
+                    </div>
+                  )}
                 </div>
+              ) : isApiMode && rfc.status === 'AUTORIZADA' && (activeRoleId === 'PU-02' || activeRoleId === 'PU-04') ? (
+                <form onSubmit={handleIssueEcn} className="p-5 rounded-2xl bg-white border-2 border-purple-200 shadow-xs space-y-4">
+                  <div className="flex items-center justify-between border-b border-upt-border pb-3">
+                    <div>
+                      <h4 className="text-sm font-bold text-upt-primary">Emitir Orden de Cambio de Ingeniería (CU-08)</h4>
+                      <p className="text-xs text-upt-muted">La RFC cuenta con dictamen AUTORIZADA. Asigne un desarrollador PU-06 del proyecto para habilitar el Check-Out.</p>
+                    </div>
+                    <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded bg-purple-50 text-purple-900 border border-purple-200">
+                      AUTORIZADA &rarr; ORDEN_EMITIDA
+                    </span>
+                  </div>
+
+                  {actionError && (
+                    <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900">{actionError}</div>
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                    <div className="space-y-1">
+                      <label className="font-bold text-upt-text block">Desarrollador Asignado (PU-06) *</label>
+                      <select
+                        value={selectedDevId}
+                        onChange={(e) => setSelectedDevId(e.target.value)}
+                        data-testid="select-rfc-ecn-dev"
+                        className="w-full px-3 py-2 rounded-xl border border-upt-border bg-white text-xs"
+                        required
+                      >
+                        <option value="">-- Seleccione desarrollador --</option>
+                        {eligibleDevs.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.full_name} ({d.code})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="font-bold text-upt-text block">Instrucciones de Orden ECN</label>
+                      <input
+                        type="text"
+                        value={ecnInstructions}
+                        onChange={(e) => setEcnInstructions(e.target.value)}
+                        placeholder="Directrices de implementación y entrega..."
+                        className="w-full px-3 py-2 rounded-xl border border-upt-border text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={!selectedDevId || issuingEcn}
+                      data-testid="btn-issue-ecn-from-rfc"
+                      className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      <GitCommit className="w-4 h-4" />
+                      <span>{issuingEcn ? 'Emitiendo ECN...' : 'Emitir Orden ECN (CU-08)'}</span>
+                    </button>
+                  </div>
+                </form>
               ) : (
                 /* Sin Orden Emitida Aún */
                 <div className="p-6 rounded-2xl bg-upt-bg/50 border border-upt-border text-center space-y-3">
@@ -2097,12 +2230,13 @@ export const RfcDetailView: React.FC = () => {
                         </span>
                       </div>
                       <span className="font-mono text-xs font-bold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded border border-emerald-200">
-                        100% PASS
+                        {apiDetail?.changeOrder?.latest_qa_result || '100% PASS'}
                       </span>
                     </div>
 
                     <p className="text-xs sm:text-sm text-upt-text-secondary leading-relaxed">
-                      El equipo de Calidad ejecutó la suite completa de pruebas de regresión e integración en la Biblioteca de Soporte. Cero defectos abiertos. Certificado de Calidad formalmente archivado con segregación de funciones (el tester no participó como desarrollador de la orden).
+                      {apiDetail?.changeOrder?.latest_qa_summary ||
+                        'El equipo de Calidad ejecutó la suite completa de pruebas de regresión e integración en la Biblioteca de Soporte. Certificado de Calidad archivado con segregación de funciones SoD-02.'}
                     </p>
                   </div>
 
@@ -2115,33 +2249,75 @@ export const RfcDetailView: React.FC = () => {
                         </span>
                       </div>
                       <span className="font-mono text-xs font-bold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded border border-emerald-200">
-                        CONFORME
+                        {apiDetail?.changeOrder?.latest_uat_result || 'CONFORME'}
                       </span>
                     </div>
 
                     <p className="text-xs sm:text-sm text-upt-text-secondary leading-relaxed">
-                      El Solicitante autorizó formalmente el pase a producción tras constatar en entorno de validación el cumplimiento íntegro de los criterios de aceptación planteados en la solicitud.
+                      {apiDetail?.changeOrder?.latest_uat_observations ||
+                        'El Solicitante autorizó formalmente la promoción a Biblioteca Maestra tras validar los criterios funcionales.'}
                     </p>
                   </div>
+
+                  {isApiMode && linkedEcn && (
+                    <div className="flex justify-end">
+                      <Link
+                        to={`/ecns/${linkedEcn.id}`}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold"
+                      >
+                        Ver Evidencias, Versiones y Líneas Base en {linkedEcn.code}
+                      </Link>
+                    </div>
+                  )}
                 </div>
               ) : rfc.status === 'EN_PRUEBAS' ? (
                 <div className="p-5 rounded-2xl bg-amber-50/70 border border-amber-300 shadow-xs space-y-3">
-                  <div className="flex items-center gap-2 text-amber-900 font-bold text-sm">
-                    <Activity className="w-5 h-5 text-amber-700" />
-                    <span>Pruebas de Integración en Ejecución</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-amber-900 font-bold text-sm">
+                      <Activity className="w-5 h-5 text-amber-700" />
+                      <span>Pruebas de Integración en Ejecución</span>
+                    </div>
+                    {isApiMode && activeRoleId === 'PU-07' && (
+                      <Link
+                        to={`/qa/validation/${rfc.id}`}
+                        className="px-3.5 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold"
+                      >
+                        Certificar en Panel QA (PU-07)
+                      </Link>
+                    )}
                   </div>
                   <p className="text-xs text-amber-800 leading-relaxed">
-                    El elemento modificado se encuentra en validación por el equipo de calidad. Pendiente de emisión del certificado de conformidad.
+                    El elemento modificado se encuentra en validación en Biblioteca de Soporte. Pendiente de emisión del certificado QA.
                   </p>
                 </div>
               ) : rfc.status === 'EN_ACEPTACION' ? (
                 <div className="p-5 rounded-2xl bg-blue-50/70 border border-blue-300 shadow-xs space-y-3">
-                  <div className="flex items-center gap-2 text-upt-primary font-bold text-sm">
-                    <FileCheck2 className="w-5 h-5 text-upt-secondary" />
-                    <span>Certificado de Calidad Conforme &bull; Pendiente de Acta UAT</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-upt-primary font-bold text-sm">
+                      <FileCheck2 className="w-5 h-5 text-upt-secondary" />
+                      <span>Certificado QA Conforme &bull; Aceptación UAT / Check-In</span>
+                    </div>
+                    {isApiMode && activeRoleId === 'PU-01' && rfc.requesterId === currentUser.id && (
+                      <Link
+                        to={`/rfcs/${rfc.id}/uat`}
+                        className="px-3.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold"
+                      >
+                        Suscribir Aceptación UAT (PU-01)
+                      </Link>
+                    )}
+                    {isApiMode && activeRoleId === 'PU-05' && linkedEcn && (
+                      <Link
+                        to={`/ecns/${linkedEcn.id}`}
+                        className="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold"
+                      >
+                        Check-In a MAESTRA en {linkedEcn.code}
+                      </Link>
+                    )}
                   </div>
                   <p className="text-xs text-upt-text-secondary leading-relaxed">
-                    Las pruebas de QA concluyeron exitosamente. Se encuentra pendiente la suscripción formal del Acta de Aceptación por el Solicitante ({rfc.requesterName}) para habilitar el Check-In a Biblioteca Maestra.
+                    {apiDetail?.changeOrder?.latest_uat_result === 'ACEPTADO'
+                      ? `UAT ACEPTADO por ${apiDetail.changeOrder.latest_uat_by_name}. Listo para Check-In formal a Biblioteca Maestra por PU-05.`
+                      : `Las pruebas QA resultaron conformes. Pendiente de suscripción UAT por ${rfc.requesterName}.`}
                   </p>
                 </div>
               ) : (

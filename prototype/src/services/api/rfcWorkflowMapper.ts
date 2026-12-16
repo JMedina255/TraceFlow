@@ -50,6 +50,7 @@ export interface MappedRfcWorkflowDetail {
   ccbResolution?: CcbResolution;
   ccbMembers: Array<{ id: string; fullName: string; roleLabel: string }>;
   requiredQuorum: number;
+  changeOrder?: RfcWorkflowDetailData['change_order'];
   auditEvents: AuditEvent[];
 }
 
@@ -217,6 +218,7 @@ export function mapRfcWorkflowDetail(detail: RfcWorkflowDetailData): MappedRfcWo
     impactAnalysisId: ia?.id,
     ccbSessionId: ccbSession?.id,
     ccbResolutionId: ccbResolution?.id,
+    ecnId: detail.change_order?.id,
     technicalImpact: impactReport,
     authorizedBy,
     authorizedAt,
@@ -259,6 +261,7 @@ export function mapRfcWorkflowDetail(detail: RfcWorkflowDetailData): MappedRfcWo
       roleLabel: m.code || 'Miembro del CCB',
     })),
     requiredQuorum: detail.ccb?.requiredQuorum || 2,
+    changeOrder: detail.change_order ?? null,
     auditEvents,
   };
 }

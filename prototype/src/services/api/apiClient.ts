@@ -740,6 +740,26 @@ export interface RfcWorkflowDetailData {
     eligibleMembers: Array<{ id: string; code: string; fullName: string }>;
     requiredQuorum: number;
   };
+  change_order?: {
+    id: string;
+    code: string;
+    status: 'EMITIDA' | 'EN_EJECUCION' | 'CERRADA' | 'CANCELADA';
+    issued_by: string;
+    issued_by_name?: string | null;
+    assigned_developer_id: string;
+    assigned_developer_name?: string | null;
+    issued_at: string;
+    closed_at?: string | null;
+    active_lock_path?: string | null;
+    latest_qa_result?: 'CONFORME' | 'NO_CONFORME' | null;
+    latest_qa_summary?: string | null;
+    latest_qa_at?: string | null;
+    latest_qa_by_name?: string | null;
+    latest_uat_result?: 'ACEPTADO' | 'RECHAZADO' | null;
+    latest_uat_observations?: string | null;
+    latest_uat_at?: string | null;
+    latest_uat_by_name?: string | null;
+  } | null;
   history?: Array<{
     id: string;
     sequence_number: number;
@@ -851,6 +871,202 @@ export const rfcsApi = {
       body: JSON.stringify(dto),
     });
   },
+};
+
+export interface EcnGitHubEventEvidence {
+  id: string;
+  delivery_id: string;
+  event_type: string;
+  action: string | null;
+  processing_status: string;
+  correlation_status: string;
+  after_sha: string | null;
+  before_sha: string | null;
+  git_ref: string | null;
+  branch: string | null;
+  commit_message: string | null;
+  commit_url: string | null;
+  pr_number: number | null;
+  pr_url: string | null;
+  pr_merged: boolean;
+  matches_ecn_or_rfc: boolean;
+  created_at: string;
+  processed_at: string | null;
+}
+
+export interface EcnGitHubEvidenceData {
+  repositoryFullName: string | null;
+  targetBranch: string | null;
+  remoteStatus: 'AVAILABLE' | 'DEGRADED' | 'UNLINKED';
+  remoteWarning: string | null;
+  remoteCommits: Array<{ sha: string; htmlUrl?: string | null; message: string; authorName: string; date: string }>;
+  authorizedEvents: EcnGitHubEventEvidence[];
+  outOfBandEvents: EcnGitHubEventEvidence[];
+  pendingEvents: EcnGitHubEventEvidence[];
+  allProjectEventsCount: number;
+  policyInvariant: {
+    remoteCommitsAutoAuthorizeVersions: boolean;
+    note: string;
+  };
+}
+
+export interface EcnRecordData {
+  id: string;
+  code: string;
+  rfc_id: string;
+  rfc_code: string;
+  rfc_title: string;
+  rfc_status: string;
+  rfc_classification: string;
+  rfc_priority: string;
+  requested_by: string;
+  requester_name: string | null;
+  requester_code: string | null;
+  project_id: string;
+  project_code: string;
+  project_name: string;
+  ecs_id: string;
+  ecs_code: string;
+  ecs_name: string;
+  ecs_type: string;
+  ecs_library: 'TRABAJO' | 'SOPORTE' | 'MAESTRA';
+  ecs_version: string;
+  ecs_file_path: string;
+  ecs_target_branch: string | null;
+  ecs_repo_full_name: string | null;
+  ecs_is_locked: boolean;
+  status: 'EMITIDA' | 'EN_EJECUCION' | 'CERRADA' | 'CANCELADA';
+  issued_by: string;
+  issued_by_name: string | null;
+  issued_by_code: string | null;
+  assigned_developer_id: string;
+  assigned_developer_name: string | null;
+  assigned_developer_code: string | null;
+  issued_at: string;
+  closed_at: string | null;
+  active_lock_id: string | null;
+  active_lock_path: string | null;
+  active_lock_at: string | null;
+  latest_qa_id: string | null;
+  latest_qa_result: 'CONFORME' | 'NO_CONFORME' | null;
+  latest_qa_summary: string | null;
+  latest_qa_at: string | null;
+  latest_qa_by_name: string | null;
+  latest_uat_id: string | null;
+  latest_uat_result: 'ACEPTADO' | 'RECHAZADO' | null;
+  latest_uat_observations: string | null;
+  latest_uat_at: string | null;
+  latest_uat_by_name: string | null;
+}
+
+export interface EcnDetailData extends EcnRecordData {
+  locks: Array<{
+    id: string;
+    status: 'ACTIVE' | 'RELEASED';
+    work_library_path: string;
+    locked_by_name?: string | null;
+    locked_at: string;
+    released_at: string | null;
+    release_reason: string | null;
+  }>;
+  qa_certifications: Array<{
+    id: string;
+    result: 'CONFORME' | 'NO_CONFORME';
+    test_suite_summary: string;
+    certified_by: string;
+    certified_by_name?: string | null;
+    certified_at: string;
+  }>;
+  uat_acceptances: Array<{
+    id: string;
+    result: 'ACEPTADO' | 'RECHAZADO';
+    observations: string;
+    accepted_by: string;
+    accepted_by_name?: string | null;
+    accepted_at: string;
+  }>;
+  ecs_versions: Array<{
+    id: string;
+    version_number: string;
+    sha256_checksum: string;
+    storage_path: string;
+    storage_status: string;
+    check_in_by_name?: string | null;
+    change_order_id: string | null;
+    commit_message: string;
+    created_at: string;
+  }>;
+  baselines: Array<{
+    id: string;
+    code: string;
+    name: string;
+    version_label: string;
+    status: string;
+    frozen_at: string;
+    includes_ecs: boolean;
+  }>;
+  github_evidence: EcnGitHubEvidenceData;
+  history: Array<{
+    id: string;
+    sequence_number: string | number;
+    event_code: string | null;
+    timestamp: string;
+    actor_user_id: string | null;
+    actor_role: string;
+    actor_name?: string | null;
+    operation: string;
+    entity_name: string;
+    result_status: string;
+    payload_diff: Record<string, unknown>;
+  }>;
+}
+
+export const ecnsApi = {
+  list: (projectId?: string, signal?: AbortSignal) => {
+    const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
+    return request<{ total: number; data: EcnRecordData[] }>(`/ecns${query}`, { method: 'GET', signal });
+  },
+  listEligibleDevelopers: (projectId: string, signal?: AbortSignal) =>
+    request<{ total: number; data: Array<{ id: string; code: string; full_name: string; email: string }> }>(
+      `/ecns/eligible-developers?projectId=${encodeURIComponent(projectId)}`,
+      { method: 'GET', signal },
+    ),
+  getById: (id: string, signal?: AbortSignal) =>
+    request<{ data: EcnDetailData }>(`/ecns/${encodeURIComponent(id)}`, { method: 'GET', signal }),
+  getGitHubEvidence: (id: string, signal?: AbortSignal) =>
+    request<{ data: EcnGitHubEvidenceData }>(`/ecns/${encodeURIComponent(id)}/github-evidence`, { method: 'GET', signal }),
+  issueEcn: (dto: { rfcId: string; assignedDeveloperId: string; instructions?: string }) =>
+    request<{ message: string; data: EcnDetailData }>('/ecns', { method: 'POST', body: JSON.stringify(dto) }),
+  checkOut: (id: string, dto: { workLibraryPath: string; targetBranch?: string; notes?: string }) =>
+    request<{ message: string; data: EcnDetailData }>(`/ecns/${encodeURIComponent(id)}/check-out`, {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    }),
+  submitImplementation: (id: string, dto: { summary: string; commitSha?: string; branchName?: string; unitTestsSummary?: string }) =>
+    request<{ message: string; data: EcnDetailData }>(`/ecns/${encodeURIComponent(id)}/submit-implementation`, {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    }),
+  submitQa: (id: string, dto: { result: 'CONFORME' | 'NO_CONFORME'; testSuiteSummary: string; returnToDev?: boolean }) =>
+    request<{ message: string; data: EcnDetailData }>(`/ecns/${encodeURIComponent(id)}/qa`, {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    }),
+  submitUat: (id: string, dto: { result: 'ACEPTADO' | 'RECHAZADO'; observations: string; returnToDev?: boolean }) =>
+    request<{ message: string; data: EcnDetailData }>(`/ecns/${encodeURIComponent(id)}/uat`, {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    }),
+  checkIn: (id: string, dto: { versionNumber: string; commitMessage: string; sha256Checksum?: string; storagePath?: string }) =>
+    request<{ message: string; data: EcnDetailData }>(`/ecns/${encodeURIComponent(id)}/check-in`, {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    }),
+  rollback: (id: string, dto: { reason: string; restoreLibrary?: 'MAESTRA' | 'SOPORTE' }) =>
+    request<{ message: string; data: EcnDetailData }>(`/ecns/${encodeURIComponent(id)}/rollback`, {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    }),
 };
 
 export interface EcsInventoryItem {

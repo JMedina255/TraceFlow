@@ -84,6 +84,10 @@ export class RfcsService {
     return false;
   }
 
+  async verifyProjectDa04Active(project: ProjectEntity, isPostgres: boolean): Promise<void> {
+    return this.assertProjectDa04Active(project, isPostgres);
+  }
+
   private async assertProjectDa04Active(project: ProjectEntity, isPostgres: boolean): Promise<void> {
     const statusUpper = (project.status || '').toUpperCase();
     if (isPostgres) {
@@ -315,6 +319,7 @@ export class RfcsService {
       impact_assessment: workflow.impactAssessment,
       minor_authorizations: workflow.minorAuthorizations,
       ccb: workflow.ccb,
+      change_order: workflow.changeOrder ?? null,
       history: workflow.history,
     };
   }

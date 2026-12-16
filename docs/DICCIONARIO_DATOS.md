@@ -1,43 +1,46 @@
-# Diccionario de Datos — Modelo Físico Vigente y Modelo Objetivo en Español (TraceFlow SCM)
+# Diccionario de Datos — Esquema Físico Vigente y Modelo Objetivo en Español (TraceFlow SCM)
 
 > **Proyecto:** TraceFlow SCM — Sistema de Gestión de Configuración de Software y Control de Cambios
 > **Organización Cliente:** ÉXODO S.A.C. | **Equipo:** C-SharkTeam
-> **Instancia Supabase:** `TraceFlow-UPT` (`xmyfqxlvveiawnxgydtz`, AWS `us-west-2`)
-> **Motor Verificado:** `PostgreSQL 17.12` (introspección de solo lectura vía `traceflow_app` sobre `information_schema` y `pg_catalog`)
-> **Rama:** `docs/alineacion-srs-sad-2026-11-12` (Commit base `84c832f`)
-> **Estado:** Candidato a Aprobación (DOC-02.2 / Revisado en DOC-03) — *El esquema físico en Supabase NO ha sido renombrado*
-> **Fecha:** 25 de noviembre de 2026
+> **Documento:** `docs/DICCIONARIO_DATOS.md` — **Versión:** `2.1` (`DOC-MVP-03`)
+> **Motor Vigente:** `PostgreSQL 17.12` local (`127.0.0.1:5433`, bases `traceflow_mvp_dev`, `traceflow_cert`, `traceflow_demo`, rol aplicativo `traceflow_app` sin `SUPERUSER`)
+> **Rama:** `feat/mvp-integral-traceflow` | **Línea Base Código:** `fe87552` | **Referencia:** SRS v2.1 (`05e01ee`) / SAD v2.1
+> **Estado:** Homologado con migraciones `202611250001`..`202612160001` (**40 tablas físicas implementadas**; modelo objetivo en español `REF-01.5` planificado sin despliegue)
+> **Fecha de homologación:** 16 de diciembre de 2026
 
 > [!IMPORTANT]
-> **Cobertura de verificación y límites de privilegio (`traceflow_app`):**
-> - **Verificado directamente en PostgreSQL 17.12 (`pg_catalog` + `information_schema`):** 21 tablas, 198 columnas, 21 PKs, 51 FKs, 22 UNIQUE, 26 CHECK explícitos (120 restricciones totales), 55 índices, 2 secuencias, 11 funciones `SECURITY DEFINER`, 10 triggers normativos (`pg_trigger`), 46 privilegios de `traceflow_app` y estado RLS (`false` en las 21 tablas).
-> - **`[PENDIENTE DE VERIFICACIÓN VÍA MCP]`:** Historial aplicado en `supabase_migrations.schema_migrations` (`permission denied` para `traceflow_app`), roles administrativos externos de Supabase (`postgres`, `anon`, `authenticated`, `service_role`), exposición PostgREST y configuración externa de plataforma.
+> **Cobertura de verificación y límites reales (`fe87552`):**
+> - **Esquema físico actual (`traceflow`):** Consolidado mediante **18 migraciones incrementales** en `supabase/migrations/` (`202611250001`..`202612160001`, con scripts de rollback adjuntos). Totaliza **40 tablas físicas implementadas** (21 tablas base históricas con 198 columnas originales ampliadas con columnas adicionales en `app_user`, `project`, `user_role_assignment` y `user_session`, más 19 tablas añadidas en `INIT-H02..H04B`, `MVP-H01` y `MIMCP`) y **23 triggers** declarados en migraciones.
+> - **Privilegios `CU-20` (`202612160001_gcs_baseline_app_grants.sql`):** Aplicada en `traceflow_cert` y `traceflow_mvp_dev` concediendo mínimo privilegio (`INSERT, UPDATE` sin `DELETE` en `baseline`; `INSERT` sin `UPDATE/DELETE` en `baseline_item`) con triggers `CONGELADA` activos (`O`). **Aclaración:** la aplicación de esta migración en DEV y la certificación técnica en CERT **no equivalen a aceptación manual** de `CU-20` (pendiente en Fase V).
+> - **Instancia histórica de referencia externa:** La instancia gestionada previa del período de noviembre (`xmyfqxlvveiawnxgydtz`) permanece inactiva para el entorno local actual; la base vigente de desarrollo/certificación corre en PostgreSQL `17.12` (`127.0.0.1:5433`).
 
 ---
 
 ## 1. Introducción y Propósito
-Este documento formaliza el modelo de datos de **TraceFlow SCM**, cubriendo las **21 tablas** y **198 columnas** actualmente desplegadas en `traceflow`, junto con su equivalente objetivo en español para la futura etapa `REF-01.5`.
+Este documento formaliza el modelo de datos físico de **TraceFlow SCM** sobre el esquema `traceflow`, abarcando las **21 tablas nucleares** detalladas columna a columna en la Sección 8 y las **19 tablas incorporadas** en las etapas `INIT-H02..H04B`, `MVP-H01` y `MIMCP` (Sección 20, total **40 tablas físicas implementadas**), diferenciándolas explícitamente de las estructuras **planificadas** (`REF-01.5` modelo objetivo en español `DG-ER-OBJETIVO`) y **pendientes** (`AMB-04`, uso operativo de `MOD-08` y metadatos `RF-25` Checks API).
 
 ## 2. Alcance del Modelo de Datos
-- **Esquema cubierto:** `traceflow` (21 tablas relacionales, 2 secuencias, 11 funciones PL/pgSQL, 10 triggers normativos, 55 índices, 120 restricciones declaradas en `pg_constraint`).
-- **Fuera de alcance de renombrado:** Esquemas gestionados por Supabase (`public`, `auth`, `storage`, `supabase_migrations`) y extensiones nativas.
+- **Esquema cubierto:** `traceflow` (**40 tablas relacionales implementadas** y **23 triggers** declarados en `supabase/migrations/`). La línea base original constó de 21 tablas, 198 columnas, 2 secuencias, 11 funciones PL/pgSQL, 10 triggers normativos, 55 índices y 120 restricciones en `pg_constraint`, ampliada incrementalmente mediante `202611260001`..`202612160001`.
+- **Fuera de alcance de renombrado:** Esquemas internos de plataforma/extensiones (`public`, `extensions`, etc.).
 
 ## 3. Convenciones de Nomenclatura
-- **Idioma objetivo:** Español sin tildes ni caracteres especiales en `snake_case` singular para tablas (`usuario`, `solicitud_cambio`, `orden_cambio`).
-- **Siglas normativas preservadas:** `ecs`, `rfc`, `ccb`, `qa`, `uat`, `sod`, `sha256`.
+- **Idioma objetivo planificado (`REF-01.5`):** Español sin tildes ni caracteres especiales en `snake_case` singular para tablas (`usuario`, `solicitud_cambio`, `orden_cambio`).
+- **Siglas normativas preservadas:** `ecs`, `rfc`, `ccb`, `qa`, `uat`, `sod`, `sha256`, `mimcp`.
 - **Prefijos de restricciones e índices:** `pk_*`, `fk_*`, `uq_*`, `chk_*`, `idx_*`, `trg_*`.
 
-## 4. Esquema Físico Actual y Conciliación con Inventarios Históricos
-- **Esquemas visibles para `traceflow_app`:** `public`, `traceflow`.
-- **Migraciones versionadas en repositorio (`supabase/migrations/`):**
-  1. `202611250001_initial_traceflow.sql` — 21 tablas, 2 secuencias, FKs, CHECKs e índices iniciales.
-  2. `202611250002_structural_seeds.sql` — Catálogo inicial de los 7 roles `PU-01`..`PU-07`.
-  3. `202611250003_secure_app_role_least_privilege.sql` — 10 triggers de inmutabilidad/SoD y privilegios mínimos para `traceflow_app`.
-- **Conciliación frente a documentos históricos:**
-  - `ADR-007` y `FD05` mencionaban conceptualmente `scm_locks` y `DG-D03` omitía `app_user.code`, `change_authorization` y `uat_acceptance`; el esquema físico real consolidado utiliza `sync_lock` e incluye las 21 tablas descritas aquí.
-  - El informe histórico `IMPLEMENTACION_BD_SUPABASE.md` (consolidado en `ESTADO_DEL_PROYECTO.md`) citaba 5 tablas de borrador (`implementation_task`, `qa_test_run`, `defect_report`, `uat_session`, `rollback_event`) y "11 secuencias"; la inspección real certifica exactamente **21 tablas** y **2 secuencias**.
-  - En `information_schema.table_constraints`, `traceflow_app` solo visualizaba 15 PKs porque posee únicamente `SELECT` en 6 tablas (`app_role`, `project`, `user_role_assignment`, `user_project_assignment`, `baseline`, `baseline_item`); consultando `pg_catalog.pg_constraint` se verifican íntegramente las **21 PKs** y **120 restricciones**.
-  - **Estado aplicado en `supabase_migrations.schema_migrations`:** `[PENDIENTE DE VERIFICACIÓN VÍA MCP]`.
+## 4. Esquema Físico Actual y Evolución de Migraciones (`202611250001`..`202612160001`)
+- **Esquemas activos:** `public`, `traceflow`, `extensions` (`pgcrypto`).
+- **Cadena completa de migraciones versionadas en `supabase/migrations/` (18 forward + rollbacks):**
+  1. `202611250001`..`202611250003` — Línea base histórica inmutable: 21 tablas, catálogos iniciales, 10 triggers de inmutabilidad/SoD y privilegios iniciales de `traceflow_app`.
+  2. `202611260001` (`INIT-H02`) — Tablas `22–23`: `organization`, `organization_member`; `ALTER project` (`organization_id`, `status VARCHAR(40)` + 8 estados canónicos).
+  3. `202611260002` (`INIT-H03`) — Tablas `24–29`: `project_setup`, `project_team_role`, `project_methodology`, `project_phase`, `project_milestone`, `project_deliverable`.
+  4. `202611260003`–`202611260004` (`INIT-H04A`/`H04A-R`) — Tablas `30–31`: `github_integration`, `organization_github_installation`.
+  5. `202611260005`–`202611260008` (`INIT-H04B`/`H04B-R`/`H04B-C`) — Tablas `32–33`: `github_event` (leases `locked_by`, `lease_expires_at`, `claim_token`, `correlation_status`), `config_item_path_history` e integridad de instalaciones (`DELETED`).
+  6. `202611260009` (`MVP-H01`) — Ampliación a **9 roles (`PU-01..PU-09`)**, columnas de autorización/identidad GitHub en `app_user`, revocación lógica en `user_role_assignment`, `active_project_id` en `user_session`, y Tabla `34`: `user_invitation` (+ trigger `trg_enforce_invitation_security`).
+  7. `202611270001`–`202611270003` (`MIMCP`) — Tablas `35–36`: `methodology_template`, `project_methodology_snapshot`, enlaces íntegros en `project_methodology` y triggers estrictos de inmutabilidad.
+  8. `202612010001`–`202612020001` (`MIMCP` / Git Config Versionado) — Tablas `37–40`: `project_planning_revision`, `project_team_revision`, `project_deliverables_revision`, `project_github_config_revision` (con índice único parcial de borrador `WHERE version IS NULL` y triggers `trg_preserve_confirmed_*`).
+  9. `202612160001_gcs_baseline_app_grants.sql` (`CU-20`) — Concesión de privilegios mínimos `SELECT, INSERT, UPDATE` (sin `DELETE`) en `baseline` y `SELECT, INSERT` (sin `UPDATE/DELETE`) en `baseline_item` a `traceflow_app`, aplicada en `traceflow_cert` y `traceflow_mvp_dev`.
+- **Inmutabilidad histórica (`AGENTS.md`):** Las migraciones `202611250001` a `202611260009` están selladas y son inmutables.
 
 ## 5. Modelo Relacional Objetivo en Español
 Propone la traducción uniforme de las 21 tablas, 198 columnas, 11 funciones, 10 triggers y restricciones propias hacia `snake_case` singular en español, ejecutable mediante migraciones incrementales `ALTER TABLE ... RENAME TO` y `RENAME COLUMN` en `REF-01.5` sin `DROP/CREATE` destructivo ni pérdida de historial.
@@ -56,40 +59,42 @@ Fuente: [`DG-ER-OBJETIVO.puml`](assets/diagramas/plantuml/diseno/DG-ER-OBJETIVO.
 ### 6.3 Diagrama Lógico de Diseño Preexistente (`DG-D03`)
 Complementariamente, el repositorio conserva el modelo lógico conceptual [`DG-D03.puml`](assets/diagramas/plantuml/diseno/DG-D03.puml) ([SVG](assets/diagramas/render/diseno/DG-D03.svg)), cuyas diferencias frente al modelo físico real quedan conciliadas en la Sección 4.
 
-## 7. Catálogo de Tablas (21 Tablas)
+## 7. Catálogo de Tablas Nucleares (Tablas `01..21` — ver `§20` para Tablas `22..40` Implementadas)
 
-| # | Tabla física actual | Tabla objetivo (español) | Columnas | Módulo responsable | Casos de uso | Privilegios `traceflow_app` |
+| # | Tabla física actual | Tabla objetivo (español) | Columnas | Módulo responsable | Casos de uso | Privilegios `traceflow_app` vigentes |
 |---:|---|---|---:|---|---|---|
-| 01 | `app_role` | `rol_aplicacion` | 4 | MOD-01 Autenticación y RBAC | CU-01 | `SELECT` |
-| 02 | `app_user` | `usuario` | 11 | MOD-01 Autenticación y RBAC | CU-01, CU-27 | `INSERT, SELECT, UPDATE` |
+| 01 | `app_role` | `rol_aplicacion` | 4 | MOD-01 Autenticación y RBAC | CU-01 (9 roles `PU-01..09`) | `SELECT` |
+| 02 | `app_user` | `usuario` | 17 *(+6 en `202611260009`)* | MOD-01 Autenticación y RBAC | CU-01, CU-27, CU-31, CU-32 | `INSERT, SELECT, UPDATE` |
 | 03 | `audit_log` | `registro_auditoria` | 17 | MOD-07 Auditoría e Integridad | CU-27, ADR-008 | `INSERT, SELECT` |
-| 04 | `baseline` | `linea_base` | 8 | MOD-05 Administración SCM | CU-20, RN-02 | `SELECT` |
-| 05 | `baseline_item` | `elemento_linea_base` | 3 | MOD-05 Administración SCM | CU-20 | `SELECT` |
+| 04 | `baseline` | `linea_base` | 8 | MOD-05 Administración SCM | CU-20, RN-02 | `SELECT, INSERT, UPDATE` *(`202612160001`, sin `DELETE`)* |
+| 05 | `baseline_item` | `elemento_linea_base` | 3 | MOD-05 Administración SCM | CU-20 | `SELECT, INSERT` *(`202612160001`, sin `UPDATE/DELETE`)* |
 | 06 | `ccb_resolution` | `resolucion_ccb` | 10 | MOD-04 Control de Cambios | CU-07 | `INSERT, SELECT` |
 | 07 | `ccb_vote` | `voto_ccb` | 7 | MOD-04 Control de Cambios | CU-07, SoD-05 | `INSERT, SELECT` |
 | 08 | `change_authorization` | `autorizacion_cambio` | 8 | MOD-04 Control de Cambios | CU-30 | `INSERT, SELECT` |
-| 09 | `change_order` | `orden_cambio` | 9 | MOD-04 Control de Cambios | CU-08, CU-10, CU-22 | `INSERT, SELECT, UPDATE` |
+| 09 | `change_order` | `orden_cambio` | 9 | MOD-04 Control de Cambios | CU-08, CU-10, CU-12, CU-22 | `INSERT, SELECT, UPDATE` |
 | 10 | `change_request` | `solicitud_cambio` | 16 | MOD-04 Control de Cambios | CU-04, CU-04.1, CU-05..CU-08 | `INSERT, SELECT, UPDATE` |
-| 11 | `config_item` | `elemento_configuracion` | 14 | MOD-05 Administración SCM | CU-09..CU-14, CU-20, CU-26 | `INSERT, SELECT, UPDATE` |
+| 11 | `config_item` | `elemento_configuracion` | 14 | MOD-03 / MOD-05 SCM | CU-09..CU-14, CU-20, CU-26 | `INSERT, SELECT, UPDATE` |
 | 12 | `ecs_version` | `version_ecs` | 11 | MOD-05 Administración SCM | CU-12, CU-13, CU-20, CU-26 | `INSERT, SELECT` |
 | 13 | `impact_assessment` | `informe_impacto` | 15 | MOD-04 Control de Cambios | CU-06, RN-05 | `INSERT, SELECT, UPDATE` |
-| 14 | `incident_ticket` | `incidencia` | 9 | MOD-08 Incidencias | CU-23, CU-24, CU-25 | `INSERT, SELECT, UPDATE` |
-| 15 | `project` | `proyecto` | 14 | MOD-02 Gestión de Proyectos | CU-02, CU-03 | `SELECT` |
+| 14 | `incident_ticket` | `incidencia` | 9 | MOD-08 Incidencias *(pendiente)* | CU-23, CU-24, CU-25 | `INSERT, SELECT, UPDATE` |
+| 15 | `project` | `proyecto` | 15 *(+`organization_id`, `status VARCHAR(40)`)* | MOD-02 Gestión de Proyectos | CU-02, CU-03, CU-32, CU-35 | `SELECT, INSERT, UPDATE` *(`H02`)* |
 | 16 | `qa_certification` | `certificacion_qa` | 7 | MOD-06 Calidad y Pruebas | CU-16..CU-19 | `INSERT, SELECT, UPDATE` |
 | 17 | `sync_lock` | `bloqueo_sincronizacion` | 9 | MOD-05 Administración SCM | CU-10, CU-11, CU-12, CU-21, CU-22 | `INSERT, SELECT, UPDATE` |
 | 18 | `uat_acceptance` | `aceptacion_uat` | 7 | MOD-06 Calidad y Pruebas | CU-29, RN-09 | `INSERT, SELECT, UPDATE` |
-| 19 | `user_project_assignment` | `asignacion_proyecto_usuario` | 4 | MOD-02 Gestión de Proyectos | CU-01, CU-02, CU-03 | `SELECT, INSERT, UPDATE` (H02-R01) |
-| 20 | `user_role_assignment` | `asignacion_rol_usuario` | 5 | MOD-01 Autenticación y RBAC | CU-01 | `SELECT` |
-| 21 | `user_session` | `sesion_usuario` | 10 | MOD-01 Autenticación y RBAC | CU-01, RNF-01 | `INSERT, SELECT, UPDATE` |
+| 19 | `user_project_assignment` | `asignacion_proyecto_usuario` | 4 | MOD-02 Gestión de Proyectos | CU-01, CU-02, CU-03 | `SELECT, INSERT, UPDATE` *(`H02-R01`)* |
+| 20 | `user_role_assignment` | `asignacion_rol_usuario` | 9 *(+4 en `202611260009`)* | MOD-01 Autenticación y RBAC | CU-01 | `SELECT, INSERT, UPDATE` *(sin `DELETE`)* |
+| 21 | `user_session` | `sesion_usuario` | 11 *(+`active_project_id`)* | MOD-01 Autenticación y RBAC | CU-01, RNF-01 | `INSERT, SELECT, UPDATE` |
 
-## 8. Diccionario Detallado de Columnas por Tabla (21 Tablas / 198 Columnas)
+*(Ver **Sección 20** para las **19 tablas físicas adicionales (`22..40`)** implementadas desde `202611260001` hasta `202612020001`.)*
+
+## 8. Diccionario Detallado de Columnas — Tablas Nucleares (`01..21`)
 
 ### 8.1 `app_role` → `rol_aplicacion`
-- **Descripción funcional:** Catálogo inmutable de los 7 perfiles funcionales canónicos (PU-01 a PU-07).
-- **Módulo responsable:** MOD-01 Autenticación y RBAC | **Casos de uso:** CU-01
+- **Descripción funcional:** Catálogo inmutable de los **9 perfiles funcionales canónicos (`PU-01` a `PU-09`)**, ampliado desde `PU-01..PU-07` mediante `202611260009_mvp_roles_pu08_pu09_and_admin.sql`.
+- **Módulo responsable:** MOD-01 Autenticación y RBAC | **Casos de uso:** CU-01, CU-31..CU-35
 - **Clave primaria:** `(id)`
 - **Relaciones salientes (FK):** Ninguna (tabla raíz/catálogo)
-- **Restricciones relevantes:** PK/FK/UNIQUE estándar
+- **Restricciones relevantes:** PK/FK/UNIQUE estándar; `id` 1..9 corresponden a `PU-01..PU-09`.
 
 | Campo actual | Campo objetivo | Tipo PostgreSQL | Nulo | PK/FK | Predeterminado | Restricción | Descripción |
 |---|---|---|:---:|:---:|---|---|---|
@@ -99,11 +104,11 @@ Complementariamente, el repositorio conserva el modelo lógico conceptual [`DG-D
 | `description` | `descripcion` | `TEXT` | NO | — | — | NOT NULL | Columna de `rol_aplicacion` (`description`) |
 
 ### 8.2 `app_user` → `usuario`
-- **Descripción funcional:** Cuentas institucionales de operadores con credenciales Argon2id.
-- **Módulo responsable:** MOD-01 Autenticación y RBAC | **Casos de uso:** CU-01, CU-27
+- **Descripción funcional:** Cuentas institucionales de operadores con credenciales Argon2id, autorización explícita de creación de proyectos (`PU-09`) e identidad GitHub opcional declarada/verificable (`202611260009`).
+- **Módulo responsable:** MOD-01 Autenticación y RBAC | **Casos de uso:** CU-01, CU-27, CU-31, CU-32
 - **Clave primaria:** `(id)`
-- **Relaciones salientes (FK):** Ninguna (tabla raíz/catálogo)
-- **Restricciones relevantes:** `app_user_status_check`: `CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'INACTIVE'::character varying, 'SUSPENDED'::character varying])::text[])))`
+- **Relaciones salientes (FK):** `project_creation_authorized_by` → `traceflow.app_user(id) ON DELETE RESTRICT`
+- **Restricciones relevantes:** `app_user_status_check` (`ACTIVE`, `INACTIVE`, `SUSPENDED`), `chk_app_user_github_identity_status` (`UNVERIFIED`, `DECLARED`, `VERIFIED`), índice único parcial `uq_app_user_github_user_id` (`WHERE github_user_id IS NOT NULL`).
 
 | Campo actual | Campo objetivo | Tipo PostgreSQL | Nulo | PK/FK | Predeterminado | Restricción | Descripción |
 |---|---|---|:---:|:---:|---|---|---|
@@ -111,13 +116,19 @@ Complementariamente, el repositorio conserva el modelo lógico conceptual [`DG-D
 | `code` | `codigo` | `VARCHAR(30)` | NO | — | — | UNIQUE | Columna de `usuario` (`code`) |
 | `username` | `nombre_usuario` | `VARCHAR(50)` | NO | — | — | UNIQUE | Columna de `usuario` (`username`) |
 | `email` | `correo` | `VARCHAR(100)` | NO | — | — | UNIQUE | Columna de `usuario` (`email`) |
-| `password_hash` | `hash_contrasena` | `VARCHAR(255)` | NO | — | — | NOT NULL | Columna de `usuario` (`password_hash`) |
-| `full_name` | `nombre_completo` | `VARCHAR(120)` | NO | — | — | NOT NULL | Columna de `usuario` (`full_name`) |
-| `organization` | `organizacion` | `VARCHAR(120)` | NO | — | `'ÉXODO S.A.C.'::character varying` | NOT NULL | Columna de `usuario` (`organization`) |
-| `position` | `cargo` | `VARCHAR(120)` | SÍ | — | — | — | Columna de `usuario` (`position`) |
-| `status` | `estado` | `VARCHAR(20)` | NO | — | `'ACTIVE'::character varying` | `CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'INACTIVE'::character varying, 'SUSPENDED'::character varying])::text[])))` | Columna de `usuario` (`status`) |
-| `created_at` | `fecha_creacion` | `TIMESTAMPTZ` | NO | — | `now()` | NOT NULL | Columna de `usuario` (`created_at`) |
-| `updated_at` | `fecha_actualizacion` | `TIMESTAMPTZ` | NO | — | `now()` | NOT NULL | Columna de `usuario` (`updated_at`) |
+| `password_hash` | `hash_contrasena` | `VARCHAR(255)` | NO | — | — | NOT NULL | Hash Argon2id de contraseña |
+| `full_name` | `nombre_completo` | `VARCHAR(120)` | NO | — | — | NOT NULL | Nombre completo |
+| `organization` | `organizacion` | `VARCHAR(120)` | NO | — | `'ÉXODO S.A.C.'::character varying` | NOT NULL | Etiqueta institucional heredada |
+| `position` | `cargo` | `VARCHAR(120)` | SÍ | — | — | — | Cargo |
+| `status` | `estado` | `VARCHAR(20)` | NO | — | `'ACTIVE'::character varying` | `CHECK` estado | Estado de cuenta |
+| `created_at` | `fecha_creacion` | `TIMESTAMPTZ` | NO | — | `now()` | NOT NULL | Fecha de creación |
+| `updated_at` | `fecha_actualizacion` | `TIMESTAMPTZ` | NO | — | `now()` | NOT NULL | Fecha de actualización |
+| `can_create_projects` | `puede_crear_proyectos` | `BOOLEAN` | NO | — | `FALSE` | NOT NULL | Autorización otorgada por `PU-08` para crear proyectos (`PU-09`, `202611260009`) |
+| `project_creation_authorized_by` | `autorizado_creacion_por` | `UUID` | SÍ | FK | — | FK `app_user(id) ON DELETE RESTRICT` | Administrador `PU-08` autorizante |
+| `project_creation_authorized_at` | `fecha_autorizacion_creacion` | `TIMESTAMPTZ` | SÍ | — | — | — | Marca temporal de autorización |
+| `github_username` | `usuario_github` | `VARCHAR(100)` | SÍ | — | — | — | Usuario GitHub declarado/asociado (no autentica por sí solo) |
+| `github_user_id` | `id_usuario_github` | `BIGINT` | SÍ | — | — | UQ parcial `IS NOT NULL` | ID numérico GitHub reservado |
+| `github_identity_status` | `estado_identidad_github` | `VARCHAR(20)` | NO | — | `'UNVERIFIED'` | `CHECK IN ('UNVERIFIED','DECLARED','VERIFIED')` | Estado de verificación GitHub |
 
 ### 8.3 `audit_log` → `registro_auditoria`
 - **Descripción funcional:** Bitácora append-only encadenada criptográficamente con SHA-256.
@@ -148,10 +159,10 @@ Complementariamente, el repositorio conserva el modelo lógico conceptual [`DG-D
 
 ### 8.4 `baseline` → `linea_base`
 - **Descripción funcional:** Instantánea congelada en Biblioteca Maestra identificada por versión semántica.
-- **Módulo responsable:** MOD-05 Administración SCM | **Casos de uso:** CU-20, RN-02
+- **Módulo responsable:** MOD-05 Administración SCM (`BaselinesController` / `EcsModule`) | **Casos de uso:** CU-20, RN-02
 - **Clave primaria:** `(id)`
 - **Relaciones salientes (FK):** `frozen_by` → `traceflow.app_user(id) ON DELETE RESTRICT`, `project_id` → `traceflow.project(id) ON DELETE RESTRICT`
-- **Restricciones relevantes:** `baseline_status_check`: `CHECK (((status)::text = ANY ((ARRAY['CONGELADA'::character varying, 'OBSOLETA'::character varying])::text[])))`
+- **Restricciones y privilegios vigentes (`202612160001`):** `baseline_status_check` (`CONGELADA`, `OBSOLETA`); trigger `trg_baseline_frozen_guard` bloquea `DELETE` y cualquier `UPDATE` salvo la transición autorizada `CONGELADA -> OBSOLETA` (o preservación inmutable). `traceflow_app` cuenta con `SELECT, INSERT, UPDATE` (sin `DELETE`) en `traceflow_cert` y `traceflow_mvp_dev`. *(Nota: certificación técnica aprobada en CERT; validación manual de `CU-20` pendiente en Fase V).*
 
 | Campo actual | Campo objetivo | Tipo PostgreSQL | Nulo | PK/FK | Predeterminado | Restricción | Descripción |
 |---|---|---|:---:|:---:|---|---|---|
@@ -165,11 +176,11 @@ Complementariamente, el repositorio conserva el modelo lógico conceptual [`DG-D
 | `frozen_at` | `fecha_congelamiento` | `TIMESTAMPTZ` | NO | — | `now()` | NOT NULL | Columna de `linea_base` (`frozen_at`) |
 
 ### 8.5 `baseline_item` → `elemento_linea_base`
-- **Descripción funcional:** Detalle inmutable de las versiones exactas de ECS incluidas en una línea base.
-- **Módulo responsable:** MOD-05 Administración SCM | **Casos de uso:** CU-20
+- **Descripción funcional:** Detalle inmutable de las versiones exactas de ECS incluidas en una línea base (`CU-20`).
+- **Módulo responsable:** MOD-05 Administración SCM (`BaselinesController` / `EcsModule`) | **Casos de uso:** CU-20
 - **Clave primaria:** `(baseline_id, ecs_version_id)`
 - **Relaciones salientes (FK):** `baseline_id` → `traceflow.baseline(id) ON DELETE CASCADE`, `ecs_version_id` → `traceflow.ecs_version(id) ON DELETE RESTRICT`
-- **Restricciones relevantes:** PK/FK/UNIQUE estándar
+- **Restricciones y privilegios vigentes (`202612160001`):** `traceflow_app` cuenta exclusivamente con `SELECT, INSERT` (sin `UPDATE` ni `DELETE`), reforzado por `trg_baseline_item_frozen_guard` para preservar la congelación de ítems sobre líneas base formalizadas. *(Pendiente aceptación manual Fase V).*
 
 | Campo actual | Campo objetivo | Tipo PostgreSQL | Nulo | PK/FK | Predeterminado | Restricción | Descripción |
 |---|---|---|:---:|:---:|---|---|---|
@@ -367,28 +378,29 @@ Complementariamente, el repositorio conserva el modelo lógico conceptual [`DG-D
 | `created_at` | `fecha_creacion` | `TIMESTAMPTZ` | NO | — | `now()` | NOT NULL | Columna de `incidencia` (`created_at`) |
 
 ### 8.15 `project` → `proyecto`
-- **Descripción funcional:** Catálogo de proyectos clientes con clave de proyecto, estado y versión de línea base activa.
-- **Módulo responsable:** MOD-02 Gestión de Proyectos | **Casos de uso:** CU-02, CU-03
+- **Descripción funcional:** Catálogo de proyectos clientes con organización propietaria (`DA-02`), clave de proyecto, ciclo de vida de 8 estados (`202611260001`) y versión de línea base activa.
+- **Módulo responsable:** MOD-02 Gestión de Proyectos | **Casos de uso:** CU-02, CU-03, CU-32, CU-35
 - **Clave primaria:** `(id)`
-- **Relaciones salientes (FK):** `architect_id` → `traceflow.app_user(id) ON DELETE RESTRICT`, `created_by` → `traceflow.app_user(id) ON DELETE RESTRICT`, `librarian_id` → `traceflow.app_user(id) ON DELETE RESTRICT`, `manager_id` → `traceflow.app_user(id) ON DELETE RESTRICT`
-- **Restricciones relevantes:** `project_status_check`: `CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'CLOSED'::character varying, 'ARCHIVED'::character varying])::text[])))`; `uq_project_id_code`: `UNIQUE (id, code)`
+- **Relaciones salientes (FK):** `organization_id` → `traceflow.organization(id) ON DELETE RESTRICT`, `architect_id` → `traceflow.app_user(id) ON DELETE RESTRICT`, `created_by` → `traceflow.app_user(id) ON DELETE RESTRICT`, `librarian_id` → `traceflow.app_user(id) ON DELETE RESTRICT`, `manager_id` → `traceflow.app_user(id) ON DELETE RESTRICT`
+- **Restricciones relevantes:** `chk_project_status` (`VARCHAR(40)` ampliado en `202611260001` admitiendo los 8 estados canónicos `BORRADOR`..`HISTORICO_PENDIENTE_GITHUB` y retrocompatibilidad); `uq_project_id_code`: `UNIQUE (id, code)`.
 
 | Campo actual | Campo objetivo | Tipo PostgreSQL | Nulo | PK/FK | Predeterminado | Restricción | Descripción |
 |---|---|---|:---:|:---:|---|---|---|
 | `id` | `id` | `UUID` | NO | PK | `gen_random_uuid()` | NOT NULL | Columna de `proyecto` (`id`) |
-| `code` | `codigo` | `VARCHAR(30)` | NO | — | — | UNIQUE | Columna de `proyecto` (`code`) |
-| `project_key` | `clave_proyecto` | `VARCHAR(30)` | NO | — | — | UNIQUE | Columna de `proyecto` (`project_key`) |
-| `name` | `nombre` | `VARCHAR(120)` | NO | — | — | NOT NULL | Columna de `proyecto` (`name`) |
-| `description` | `descripcion` | `TEXT` | SÍ | — | — | — | Columna de `proyecto` (`description`) |
-| `client_name` | `nombre_cliente` | `VARCHAR(120)` | NO | — | — | NOT NULL | Columna de `proyecto` (`client_name`) |
-| `status` | `estado` | `VARCHAR(20)` | NO | — | `'ACTIVE'::character varying` | `CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'CLOSED'::character varying, 'ARCHIVED'::character varying])::text[])))` | Columna de `proyecto` (`status`) |
-| `active_baseline_version` | `version_linea_base_activa` | `VARCHAR(30)` | SÍ | — | — | — | Columna de `proyecto` (`active_baseline_version`) |
-| `manager_id` | `id_gestor` | `UUID` | SÍ | FK | — | FK traceflow.app_user(id) ON DELETE RESTRICT | Columna de `proyecto` (`manager_id`) |
-| `architect_id` | `id_arquitecto` | `UUID` | SÍ | FK | — | FK traceflow.app_user(id) ON DELETE RESTRICT | Columna de `proyecto` (`architect_id`) |
-| `librarian_id` | `id_bibliotecario` | `UUID` | SÍ | FK | — | FK traceflow.app_user(id) ON DELETE RESTRICT | Columna de `proyecto` (`librarian_id`) |
-| `created_by` | `creado_por` | `UUID` | SÍ | FK | — | FK traceflow.app_user(id) ON DELETE RESTRICT | Columna de `proyecto` (`created_by`) |
-| `created_at` | `fecha_creacion` | `TIMESTAMPTZ` | NO | — | `now()` | NOT NULL | Columna de `proyecto` (`created_at`) |
-| `updated_at` | `fecha_actualizacion` | `TIMESTAMPTZ` | NO | — | `now()` | NOT NULL | Columna de `proyecto` (`updated_at`) |
+| `code` | `codigo` | `VARCHAR(30)` | NO | — | — | UNIQUE | Código de proyecto |
+| `project_key` | `clave_proyecto` | `VARCHAR(30)` | NO | — | — | UNIQUE | Clave corta |
+| `organization_id` | `id_organizacion` | `UUID` | SÍ *(NOT NULL lógico `DA-02`)* | FK | — | FK `organization(id) ON DELETE RESTRICT` | Tenant organizacional (`202611260001`) |
+| `name` | `nombre` | `VARCHAR(120)` | NO | — | — | NOT NULL | Nombre del proyecto |
+| `description` | `descripcion` | `TEXT` | SÍ | — | — | — | Descripción |
+| `client_name` | `nombre_cliente` | `VARCHAR(120)` | NO | — | — | NOT NULL | Cliente |
+| `status` | `estado` | `VARCHAR(40)` | NO | — | `'ACTIVE'::character varying` | `chk_project_status` | Estado del ciclo de vida (`BORRADOR`..`ARCHIVADO`) |
+| `active_baseline_version` | `version_linea_base_activa` | `VARCHAR(30)` | SÍ | — | — | — | Etiqueta de línea base activa |
+| `manager_id` | `id_gestor` | `UUID` | SÍ | FK | — | FK `app_user(id) ON DELETE RESTRICT` | Gestor / responsable |
+| `architect_id` | `id_arquitecto` | `UUID` | SÍ | FK | — | FK `app_user(id) ON DELETE RESTRICT` | Arquitecto |
+| `librarian_id` | `id_bibliotecario` | `UUID` | SÍ | FK | — | FK `app_user(id) ON DELETE RESTRICT` | Bibliotecario SCM |
+| `created_by` | `creado_por` | `UUID` | SÍ | FK | — | FK `app_user(id) ON DELETE RESTRICT` | Creador (`PU-09`) |
+| `created_at` | `fecha_creacion` | `TIMESTAMPTZ` | NO | — | `now()` | NOT NULL | Creación |
+| `updated_at` | `fecha_actualizacion` | `TIMESTAMPTZ` | NO | — | `now()` | NOT NULL | Actualización |
 
 ### 8.16 `qa_certification` → `certificacion_qa`
 - **Descripción funcional:** Certificación técnica de calidad emitida por PU-07 (segregada de PU-06).
@@ -458,46 +470,56 @@ Complementariamente, el repositorio conserva el modelo lógico conceptual [`DG-D
 | `assigned_by` | `asignado_por` | `UUID` | SÍ | FK | — | FK traceflow.app_user(id) ON DELETE SET NULL | Columna de `asignacion_proyecto_usuario` (`assigned_by`) |
 
 ### 8.20 `user_role_assignment` → `asignacion_rol_usuario`
-- **Descripción funcional:** Relación N:M entre usuarios y roles autorizados con indicador de rol principal.
+- **Descripción funcional:** Relación N:M entre usuarios y roles autorizados con indicador de rol principal y revocación lógica sin borrado físico (`202611260009`).
 - **Módulo responsable:** MOD-01 Autenticación y RBAC | **Casos de uso:** CU-01
 - **Clave primaria:** `(user_id, role_id)`
-- **Relaciones salientes (FK):** `assigned_by` → `traceflow.app_user(id) ON DELETE SET NULL`, `role_id` → `traceflow.app_role(id) ON DELETE RESTRICT`, `user_id` → `traceflow.app_user(id) ON DELETE RESTRICT`
-- **Restricciones relevantes:** PK/FK/UNIQUE estándar
+- **Relaciones salientes (FK):** `assigned_by` → `traceflow.app_user(id) ON DELETE SET NULL`, `revoked_by` → `traceflow.app_user(id) ON DELETE RESTRICT`, `role_id` → `traceflow.app_role(id) ON DELETE RESTRICT`, `user_id` → `traceflow.app_user(id) ON DELETE RESTRICT`
+- **Restricciones relevantes:** `chk_user_role_assignment_status` (`ACTIVE`, `INACTIVE`, `REVOKED`), `idx_user_role_assignment_active (user_id, status)`.
 
 | Campo actual | Campo objetivo | Tipo PostgreSQL | Nulo | PK/FK | Predeterminado | Restricción | Descripción |
 |---|---|---|:---:|:---:|---|---|---|
-| `user_id` | `id_usuario` | `UUID` | NO | PK, FK | — | FK traceflow.app_user(id) ON DELETE RESTRICT | Columna de `asignacion_rol_usuario` (`user_id`) |
-| `role_id` | `id_rol` | `INTEGER` | NO | PK, FK | — | FK traceflow.app_role(id) ON DELETE RESTRICT | Columna de `asignacion_rol_usuario` (`role_id`) |
-| `is_primary` | `es_principal` | `BOOLEAN` | NO | — | `false` | NOT NULL | Columna de `asignacion_rol_usuario` (`is_primary`) |
-| `assigned_at` | `fecha_asignacion` | `TIMESTAMPTZ` | NO | — | `now()` | NOT NULL | Columna de `asignacion_rol_usuario` (`assigned_at`) |
-| `assigned_by` | `asignado_por` | `UUID` | SÍ | FK | — | FK traceflow.app_user(id) ON DELETE SET NULL | Columna de `asignacion_rol_usuario` (`assigned_by`) |
+| `user_id` | `id_usuario` | `UUID` | NO | PK, FK | — | FK traceflow.app_user(id) ON DELETE RESTRICT | Usuario |
+| `role_id` | `id_rol` | `INTEGER` | NO | PK, FK | — | FK traceflow.app_role(id) ON DELETE RESTRICT | Perfil `PU-01..PU-09` |
+| `is_primary` | `es_principal` | `BOOLEAN` | NO | — | `false` | NOT NULL | Indicador de rol principal |
+| `assigned_at` | `fecha_asignacion` | `TIMESTAMPTZ` | NO | — | `now()` | NOT NULL | Fecha de asignación |
+| `assigned_by` | `asignado_por` | `UUID` | SÍ | FK | — | FK traceflow.app_user(id) ON DELETE SET NULL | Asignado por |
+| `status` | `estado` | `VARCHAR(20)` | NO | — | `'ACTIVE'` | `CHECK IN ('ACTIVE','INACTIVE','REVOKED')` | Estado lógico (`202611260009`) |
+| `revoked_at` | `fecha_revocacion` | `TIMESTAMPTZ` | SÍ | — | — | — | Fecha de revocación lógica |
+| `revoked_by` | `revocado_por` | `UUID` | SÍ | FK | — | FK `app_user(id) ON DELETE RESTRICT` | Administrador `PU-08` que revoca |
+| `updated_at` | `fecha_actualizacion` | `TIMESTAMPTZ` | NO | — | `NOW()` | NOT NULL | Última actualización |
 
 ### 8.21 `user_session` → `sesion_usuario`
-- **Descripción funcional:** Sesiones opacas en servidor asociadas a token SHA-256 y rol efectivo único (ADR-006).
+- **Descripción funcional:** Sesiones opacas en servidor asociadas a token SHA-256, rol efectivo único (`ADR-006`) y proyecto activo opcional (`202611260009`).
 - **Módulo responsable:** MOD-01 Autenticación y RBAC | **Casos de uso:** CU-01, RNF-01
 - **Clave primaria:** `(id)`
-- **Relaciones salientes (FK):** `active_role_id` → `traceflow.app_role(id) ON DELETE RESTRICT`, `user_id` → `traceflow.app_user(id) ON DELETE CASCADE`
+- **Relaciones salientes (FK):** `active_role_id` → `traceflow.app_role(id) ON DELETE RESTRICT`, `user_id` → `traceflow.app_user(id) ON DELETE CASCADE`, `active_project_id` → `traceflow.project(id) ON DELETE SET NULL`
 - **Restricciones relevantes:** PK/FK/UNIQUE estándar
 
 | Campo actual | Campo objetivo | Tipo PostgreSQL | Nulo | PK/FK | Predeterminado | Restricción | Descripción |
 |---|---|---|:---:|:---:|---|---|---|
-| `id` | `id` | `UUID` | NO | PK | `gen_random_uuid()` | NOT NULL | Columna de `sesion_usuario` (`id`) |
-| `user_id` | `id_usuario` | `UUID` | NO | FK | — | FK traceflow.app_user(id) ON DELETE CASCADE | Columna de `sesion_usuario` (`user_id`) |
-| `active_role_id` | `id_rol_activo` | `INTEGER` | NO | FK | — | FK traceflow.app_role(id) ON DELETE RESTRICT | Columna de `sesion_usuario` (`active_role_id`) |
-| `session_token_hash` | `hash_token_sesion` | `VARCHAR(64)` | NO | — | — | UNIQUE | Columna de `sesion_usuario` (`session_token_hash`) |
-| `ip_address` | `direccion_ip` | `VARCHAR(45)` | SÍ | — | — | — | Columna de `sesion_usuario` (`ip_address`) |
-| `user_agent` | `agente_usuario` | `TEXT` | SÍ | — | — | — | Columna de `sesion_usuario` (`user_agent`) |
-| `is_revoked` | `esta_revocado` | `BOOLEAN` | NO | — | `false` | NOT NULL | Columna de `sesion_usuario` (`is_revoked`) |
-| `created_at` | `fecha_creacion` | `TIMESTAMPTZ` | NO | — | `now()` | NOT NULL | Columna de `sesion_usuario` (`created_at`) |
-| `last_activity_at` | `fecha_ultima_actividad` | `TIMESTAMPTZ` | NO | — | `now()` | NOT NULL | Columna de `sesion_usuario` (`last_activity_at`) |
-| `expires_at` | `fecha_expiracion` | `TIMESTAMPTZ` | NO | — | — | NOT NULL | Columna de `sesion_usuario` (`expires_at`) |
+| `id` | `id` | `UUID` | NO | PK | `gen_random_uuid()` | NOT NULL | Identificador de sesión |
+| `user_id` | `id_usuario` | `UUID` | NO | FK | — | FK traceflow.app_user(id) ON DELETE CASCADE | Usuario autenticado |
+| `active_role_id` | `id_rol_activo` | `INTEGER` | NO | FK | — | FK traceflow.app_role(id) ON DELETE RESTRICT | Rol efectivo único en sesión |
+| `session_token_hash` | `hash_token_sesion` | `VARCHAR(64)` | NO | — | — | UNIQUE | Hash SHA-256 del token opaco |
+| `ip_address` | `direccion_ip` | `VARCHAR(45)` | SÍ | — | — | — | IP origen |
+| `user_agent` | `agente_usuario` | `TEXT` | SÍ | — | — | — | User-Agent |
+| `is_revoked` | `esta_revocado` | `BOOLEAN` | NO | — | `false` | NOT NULL | Estado de revocación |
+| `created_at` | `fecha_creacion` | `TIMESTAMPTZ` | NO | — | `now()` | NOT NULL | Creación de sesión |
+| `last_activity_at` | `fecha_ultima_actividad` | `TIMESTAMPTZ` | NO | — | `now()` | NOT NULL | Última actividad (TTL 15 min) |
+| `expires_at` | `fecha_expiracion` | `TIMESTAMPTZ` | NO | — | — | NOT NULL | Expiración |
+| `active_project_id` | `id_proyecto_activo` | `UUID` | SÍ | FK | — | FK `project(id) ON DELETE SET NULL` | Contexto opcional de proyecto activo (`202611260009`) |
 
 ## 9. Relaciones y Cardinalidades Principales
-- `app_user` (1) ──< (N) `user_role_assignment` (N) >── (1) `app_role`
+- `organization` (1) ──< (N) `organization_member` (N) >── (1) `app_user` (`DA-06`)
+- `organization` (1) ──< (N) `organization_github_installation` & (1) ──< (N) `project` (`DA-02`)
+- `app_user` (1) ──< (N) `user_role_assignment` (N) >── (1) `app_role` (`PU-01..PU-09`)
 - `app_user` (1) ──< (N) `user_project_assignment` (N) >── (1) `project`
-- `app_user` (1) ──< (N) `user_session` (N) >── (1) `app_role` (`active_role_id`)
-- `project` (1) ──< (N) `config_item` (1) ──< (N) `ecs_version`
-- `project` (1) ──< (N) `baseline` (1) ──< (N) `baseline_item` (N) >── (1) `ecs_version`
+- `app_user` (1) ──< (N) `user_session` (N) >── (1) `app_role` (`active_role_id`) & (0..1) `project` (`active_project_id`)
+- `project` (1) ── (0..1) `project_setup` (`DA-04`/`DA-05`), `project_methodology` ──> `methodology_template` & `project_methodology_snapshot` (`CU-34`, `MIMCP`)
+- `project` (1) ──< (N) `project_planning_revision`, `project_team_revision`, `project_deliverables_revision`, `project_github_config_revision`
+- `project` (1) ── (0..1) `github_integration` ──< (N) `github_event` (`uq_github_event_delivery`)
+- `project` (1) ──< (N) `config_item` (1) ──< (N) `ecs_version` y (1) ──< (N) `config_item_path_history`
+- `project` (1) ──< (N) `baseline` (1) ──< (N) `baseline_item` (N) >── (1) `ecs_version` (`CU-20`)
 - `project` (1) ──< (N) `change_request` (N) >── (1) `config_item` (FK compuesta `(target_ecs_id, project_id)` garantizando aislamiento multitenant)
 - `change_request` (1) ── (0..1) `impact_assessment` (`rfc_id UNIQUE`)
 - `change_request` (1) ──< (0..2) `change_authorization` (`UNIQUE (rfc_id, authorizer_role)` para Doble Llave)
@@ -507,7 +529,8 @@ Complementariamente, el repositorio conserva el modelo lógico conceptual [`DG-D
 - `app_user` (1) ──< (N) `audit_log` (`SET NULL` en tabla append-only)
 
 ## 10. Catálogos y Enumeraciones Oficiales
-- **Roles (`app_role`):** `PU-01` a `PU-07` (7 registros activos).
+- **Roles (`app_role`):** **`PU-01` a `PU-09`** (`9` registros canónicos activos tras `202611260009`).
+- **Estados de Proyecto (`chk_project_status`):** `BORRADOR`, `EN_CONFIGURACION`, `PENDIENTE_VALIDACION`, `ACTIVO`, `SUSPENDIDO`, `CERRADO`, `ARCHIVADO`, `HISTORICO_PENDIENTE_GITHUB` (+ alias retrocompatibles).
 - **Estados de RFC (`TB-07`):** `REGISTRADA`, `EN_SUBSANACION`, `CLASIFICADA`, `EN_ANALISIS_TECNICO`, `EN_EVALUACION`, `AUTORIZADA`, `ORDEN_EMITIDA`, `EN_IMPLEMENTACION`, `EN_PRUEBAS`, `EN_ACEPTACION`, `DESESTIMADA`, `RECHAZADA`, `CANCELADA`, `IMPLEMENTADA`.
 - **Prioridades RFC:** `BAJA`, `MEDIA`, `ALTA`, `CRITICA`.
 - **Clasificaciones RFC:** `PENDIENTE` (solo `change_request`), `CAMBIO_MENOR`, `CAMBIO_MAYOR`.
@@ -586,7 +609,7 @@ Conteo físico exacto de las **120 restricciones** en el esquema `traceflow`:
 | `user_session` | `user_session_pkey` | `CREATE UNIQUE INDEX user_session_pkey ON traceflow.user_session USING btree (id)` |
 | `user_session` | `user_session_session_token_hash_key` | `CREATE UNIQUE INDEX user_session_session_token_hash_key ON traceflow.user_session USING btree (session_token_hash)` |
 
-## 13. Funciones y Triggers en `traceflow` (11 Funciones / 10 Triggers)
+## 13. Funciones y Triggers Base en `traceflow` (`202611250001`–`0003`: 11 Funciones / 10 Triggers; Total Ampliado: 23 Triggers, ver `§15` y `§20`)
 ### 13.1 Funciones PL/pgSQL
 - `append_audit_log(p_event_code character varying, p_actor_user_id uuid, p_actor_role character varying, p_operation character varying, p_entity_name character varying, p_entity_id character varying, p_project_id uuid, p_related_ecn_id uuid, p_result_status character varying, p_payload_diff jsonb, p_ip_address character varying, p_user_agent text)` → `uuid` | `SECURITY DEFINER`: `True`
 - `enforce_ccb_vote_sod()` → `trigger` | `SECURITY DEFINER`: `True`
@@ -622,19 +645,20 @@ La inspección directa sobre `pg_catalog.pg_proc` (`traceflow_app` en modo lectu
 - **Recomendación de endurecimiento (sin mutación aplicada todavía):** Aunque las funciones trigger no son invocables directamente fuera de triggers, `append_audit_log` es una función `SECURITY DEFINER` invocable; en `REF-01.5` o migración de seguridad futura se deberá ejecutar `REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA traceflow FROM PUBLIC;` y conceder `EXECUTE` exclusivamente a `traceflow_app`.
 
 ## 14. Roles y Privilegios
-- **Rol operativo de aplicación:** `traceflow_app` (mínimo privilegio por tabla, sin `DELETE` en ninguna tabla, sin `UPDATE` en tablas append-only `audit_log`, `ecs_version`, `ccb_vote`, `ccb_resolution`, `change_authorization`).
-- **RLS (`relrowsecurity`):** `false` en las 21 tablas; la seguridad de acceso opera mediante rol `traceflow_app` sin exposición PostgREST y aislamiento multitenant en NestJS.
-- **Roles administrativos de Supabase y configuración externa (`postgres`, `anon`, `authenticated`, `service_role`, Exposure PostgREST):** `[PENDIENTE DE VERIFICACIÓN VÍA MCP]`.
+- **Rol operativo de aplicación:** `traceflow_app` (`NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`), bajo mínimo privilegio por tabla, **sin `DELETE` en tablas operativas**, sin `UPDATE` en tablas append-only (`audit_log`, `ecs_version`, `ccb_vote`, `ccb_resolution`, `change_authorization`, `baseline_item`) y con `202612160001_gcs_baseline_app_grants.sql` aplicada en `traceflow_cert` y `traceflow_mvp_dev` (`SELECT, INSERT, UPDATE` en `baseline`; `SELECT, INSERT` en `baseline_item`).
+- **Aislamiento de pruebas (`traceflow_cert`):** Las suites físicas utilizan roles efímeros `traceflow_cert_run_*` con privilegios acotados exclusivamente sobre `traceflow_cert` (`127.0.0.1:5433`), eliminados al término de cada corrida.
+- **Instancia histórica externa:** Las verificaciones sobre roles externos de la plataforma nube anterior quedaron fuera de uso operativo tras fijar el entorno local en PostgreSQL 17.12.
 
-## 15. Reglas de Negocio Implementadas en PostgreSQL
+## 15. Reglas de Negocio Implementadas en PostgreSQL (`23` Triggers Normativos)
 | Regla | Mecanismo físico en PostgreSQL | Objeto(s) |
 |---|---|---|
-| **RN-02 / RNF-03** | Inmutabilidad de versiones ECS y líneas base congeladas | `trg_ecs_version_immutable`, `trg_baseline_frozen_guard`, `trg_baseline_item_frozen_guard` |
+| **RN-02 / RNF-03** | Inmutabilidad de versiones ECS y congelación de líneas base (`CU-20`) | `trg_ecs_version_immutable`, `trg_baseline_frozen_guard`, `trg_baseline_item_frozen_guard` |
 | **RN-06** | Exclusividad absoluta de Check-Out + prohibición de `DELETE` en bloqueos | Índice parcial `uq_active_sync_lock_per_ecs`, `trg_sync_lock_no_delete`, `CHECK release_reason` |
 | **CU-30 / ADR-005** | Doble Llave física segregada e inmutable | `UNIQUE (rfc_id, authorizer_role)`, `trg_enforce_double_key_segregation`, `trg_change_authorization_immutable` |
 | **SoD-01 / SoD-05** | Anti-autoevaluación en impacto técnico y votos CCB irrevocables | `trg_enforce_impact_assessment_sod`, `trg_enforce_ccb_vote_sod`, `trg_ccb_vote_immutable`, `UNIQUE (rfc_id, voter_user_id)` |
 | **ADR-008** | Bitácora append-only serializada con cadena SHA-256 | `append_audit_log()` (`pg_advisory_xact_lock(74291)`), `trg_audit_log_immutable` |
-| **Multitenancy** | Imposibilidad física de asociar un ECS de otro proyecto a una RFC | FK compuesta `fk_rfc_target_ecs_same_project (target_ecs_id, project_id)` |
+| **DA-02 / DA-06 / `PU-08`** | Integridad de membresía orgánica en proyecto/equipo y prohibición de invitar `PU-08` | `trg_check_user_project_assignment_org`, `trg_check_project_team_role_org`, `trg_enforce_invitation_security`, FK compuesta `fk_rfc_target_ecs_same_project` |
+| **`MIMCP` / `CU-34` / Git** | Coherencia de hitos/entregables, inmutabilidad de plantillas, snapshots y revisiones confirmadas | `trg_check_milestone_project`, `trg_check_deliverable_project`, `trg_prevent_template_divergence`, `trg_project_methodology_snapshot_immutability`, `trg_mimcp_snapshot_requires_pointer`, `trg_mimcp_methodology_requires_pointer`, `trg_preserve_confirmed_planning`, `trg_preserve_confirmed_team`, `trg_preserve_confirmed_deliverables`, `trg_preserve_confirmed_github_config` |
 
 ## 16. Clasificación de Datos Sensibles
 | Categoría | Columnas afectadas | Nivel | Controles |
@@ -654,31 +678,46 @@ Consultar detalle completo por tabla en Sección 7 y por identificador en [`docs
 4. **Propuesta documental para `AMB-04` (múltiples ciclos de subsanación — sin implementar todavía):** Para preservar el historial completo cuando una RFC retorna repetidamente entre `CU-05` (`EN_SUBSANACION`) y `CU-04.1` (`REGISTRADA`), se propone en `SCM-01` / `REF-01.5` diferenciar en `solicitud_cambio` los atributos del estado vigente (`notas_admision`, `observaciones_subsanacion`, `respuesta_subsanacion`, `motivo_desestimacion`) y respaldar cada iteración histórica mediante una tabla dedicada **`historial_subsanacion_rfc`** (`id UUID PK`, `id_rfc UUID FK`, `numero_ciclo INT`, `observado_por UUID FK`, `fecha_observacion TIMESTAMPTZ`, `observaciones TEXT`, `subsanado_por UUID FK`, `fecha_subsanacion TIMESTAMPTZ`, `respuesta TEXT`, `estado_ciclo VARCHAR(20)`), evitando sobrescribir observaciones previas.
 
 ## 19. Trazabilidad con SRS y SAD
-- **SRS (`FD03`):** Cubre `RF-01`..`RF-18`, `RNF-01`..`RNF-09`, `RN-01`..`RN-09` y `CU-01`..`CU-30` + `CU-04.1`.
-- **SAD (`SAD_FINAL.md` / `FD04` / `FD05`):** Alinea el modelo de datos físico actual con el modelo objetivo en español y las decisiones `ADR-004`, `ADR-006`, `ADR-007` y `ADR-008`.
-- **Verificación pendiente vía MCP (`xmyfqxlvveiawnxgydtz`):** historial `supabase_migrations.schema_migrations`, roles externos y configuración PostgREST/Storage de Supabase.
-
----
-*Diccionario de Datos de TraceFlow SCM — Etapa DOC-02.2 / Auditado DOC-03 — C-SharkTeam / ÉXODO S.A.C.*
-
+- **SRS ([`FD03-EPIS-Informe_SRS.md`](FD03-EPIS-Informe_SRS.md) v2.1):** Cubre `RF-01`..`RF-25`, `RNF-01`..`RNF-09`, `RN-01`..`RN-17` y `CU-01`..`CU-35` + `CU-04.1`.
+- **SAD ([`SAD_FINAL.md`](SAD_FINAL.md) v2.1) y Matriz ([`MATRIZ_TRAZABILIDAD.md`](MATRIZ_TRAZABILIDAD.md) v2.1):** Alinea las **40 tablas físicas implementadas**, los **23 triggers**, los privilegios de `traceflow_app` y las decisiones `ADR-001`..`ADR-011`.
 
 ---
 
-## 20. Entidades Candidatas para la Etapa de Inicialización y Gobierno GitHub (INIT-H01-R / INIT-H02..05)
+## 20. Tablas Adicionales Implementadas (`22` a `40` — `INIT-H02..H04B`, `MVP-H01` y `MIMCP`)
 
-*(Diseño propuesto en `PLAN_INICIALIZACION_PROYECTOS.md` y `ADR-011`; certificado físicamente en PostgreSQL 16.14 aislado durante `INIT-H02-V` para las tablas 22 y 23. Despliegue productivo en Supabase en pausa bajo Governance Gate. Privilegios auditados bajo mínimo privilegio sin `DELETE` para preservar inmutabilidad probatoria. Columna `traceflow.project.status` expandida a `VARCHAR(40)` para compatibilidad canónica).*
+*(Todas las tablas siguientes han sido implementadas mediante migraciones DDL `202611260001` a `202612020001` y certificadas físicamente en PostgreSQL `17.12` bajo mínimo privilegio sin `DELETE` en tablas operativas ni alteración histórica.)*
 
-| ID | Tabla Actual Propuesta | Equivalente Objetivo Español | Propósito y Cardinalidad | Claves y Restricciones | Privilegios `traceflow_app` |
+| ID | Tabla Física Actual | Equivalente Objetivo (`REF-01.5`) | Propósito y Migración | Claves, Restricciones y Triggers | Privilegios `traceflow_app` |
 |---|---|---|---|---|---|
-| **22** | `organization` | `organizacion` | Tenant raíz institucional (DA-02). 1:N con `project` y `organization_member`. | PK `id UUID`, UQ `code`, UQ `slug`, CHECK `status IN ('ACTIVE','SUSPENDED','ARCHIVED')`. | `SELECT, INSERT, UPDATE` |
-| **23** | `organization_member` | `miembro_organizacion` | Membresía previa obligatoria para asignación (DA-06). N:M entre `organization` y `app_user`. | PK `id UUID`, FK `organization_id`, FK `user_id`, UQ `(organization_id, user_id)`, CHECK `status IN ('ACTIVE','SUSPENDED')`. | `SELECT, INSERT, UPDATE` |
-| **24** | `project_setup` | `configuracion_asistente` | Estado y autosave del Asistente de 5 pasos (DA-05). 1:1 con `project`. | PK `id UUID`, UQ `project_id`, `draft_payload JSONB`, CHECK `wizard_step BETWEEN 1 AND 5`. | `SELECT, INSERT, UPDATE` |
-| **25** | `project_team_role` | `rol_equipo_proyecto` | Especialidades y roles funcionales del equipo en el proyecto. N:M con rol canónico. | PK `id UUID`, FK `project_id [RESTRICT]`, FK `user_id`, FK `role_id`, UQ `(project_id, user_id, role_id)`. | `SELECT, INSERT, UPDATE` |
-| **26** | `project_methodology` | `metodologia_proyecto` | Adopción metodológica (Scrum, Cascada, Híbrida). 1:1 con `project`. | PK `id UUID`, UQ `project_id [RESTRICT]`, CHECK `methodology_type`. | `SELECT, INSERT, UPDATE` |
-| **27** | `project_phase` | `fase_proyecto` | Fases cronológicas planificadas. 1:N con `project`. | PK `id UUID`, FK `project_id [RESTRICT]`, UQ `(project_id, sequence_order)`, CHECK `end_date >= start_date`. | `SELECT, INSERT, UPDATE` |
-| **28** | `project_milestone` | `hito_proyecto` | Hitos clave de control temporal. 1:N con `project`. | PK `id UUID`, FK `project_id [RESTRICT]`, FK `phase_id [RESTRICT]`, UQ `(project_id, code)`. | `SELECT, INSERT, UPDATE` |
-| **29** | `project_deliverable` | `entregable_proyecto` | Entregables técnicos asociados a ECS. 1:N con `project`. | PK `id UUID`, FK `project_id [RESTRICT]`, FK `milestone_id [RESTRICT]`, FK `associated_ecs_id [RESTRICT]`. | `SELECT, INSERT, UPDATE` |
-| **30** | `github_integration` | `integracion_github` | Integración GitHub obligatoria (DA-03, DA-04). 1:1 con `project`. | PK `id UUID`, UQ `project_id [RESTRICT]`, UQ `(repo_owner, repo_name)`, UQ `github_repo_id` (activos), tokens efímeros bajo demanda en memoria. | `SELECT, INSERT, UPDATE` |
-| **31** | `organization_github_installation` | `instalacion_github_organizacion` | Asociación institucional de instalaciones GitHub App autorizadas por organización (H04A-R / H04B-C). 1:N con `organization`. | PK `id UUID`, FK `organization_id [RESTRICT]`, UQ `(organization_id, installation_id)`, `account_login`, `target_id BIGINT`, `installed_by UUID`, CHECK `status IN ('ACTIVE', 'SUSPENDED', 'REVOKED', 'DELETED')`. | `SELECT, INSERT, UPDATE` |
-| **32** | `github_event` | `evento_github` | Buffer idempotente para recepción y procesamiento asíncrono con trabajador recuperable, lease atómico (`claim_token`) y ciclo periódico continuo de eventos webhook (H04B / H04B-R / H04B-C). 1:N con `project`. | PK `id UUID`, UQ `delivery_id`, `event_type`, `action`, `installation_id BIGINT`, `github_repo_id BIGINT`, FK `project_id [SET NULL]`, `payload JSONB`, CHECK `processing_status IN ('PENDING', 'PROCESSING', 'PROCESSED', 'FAILED')`, `locked_by VARCHAR(100)`, `claim_token UUID`, `locked_at TIMESTAMPTZ`, `lease_expires_at TIMESTAMPTZ`, CHECK `correlation_status IN ('NONE', 'AUTORIZADO', 'PENDIENTE_DE_CORRELACION', 'OUT_OF_BAND', 'RECHAZADO')`, IDX `idx_github_event_claimable`. | `SELECT, INSERT, UPDATE` (REVOKE DELETE) |
-| **33** | `config_item_path_history` | `historial_ruta_ecs` | Historial inmutable de renombres (`git mv`), movimientos y bajas (`git rm`) de ECS con evidencia segregada e idempotencia compuesta (H04B / H04B-R). 1:N con `config_item`. | PK `id UUID`, FK `config_item_id [RESTRICT]`, FK `project_id [RESTRICT]`, `old_path VARCHAR(500)`, `new_path VARCHAR(500)`, CHECK `change_type IN ('RENAME', 'MOVE', 'DELETE')`, `git_commit_sha VARCHAR(64)`, `applied_to_ecs BOOLEAN DEFAULT FALSE`, `applied_at TIMESTAMPTZ`, CHECK `status IN ('PENDING', 'APPLIED', 'REJECTED')`, UQ `uq_cip_history_commit_ecs_change (config_item_id, git_commit_sha, change_type)`. | `SELECT, INSERT, UPDATE` (REVOKE DELETE) |
+| **22** | `organization` | `organizacion` | Tenant raíz institucional (`DA-02`, `202611260001`). 1:N con `project` y `organization_member`. | PK `id UUID`, UQ `code`, UQ `slug`, CHECK `status IN ('ACTIVE','SUSPENDED','ARCHIVED')`. | `SELECT, INSERT, UPDATE` |
+| **23** | `organization_member` | `miembro_organizacion` | Membresía previa obligatoria (`DA-06`, `202611260001`). N:M entre `organization` y `app_user`. | PK `id UUID`, FK `organization_id`, FK `user_id`, UQ `(organization_id, user_id)`, CHECK `status IN ('ACTIVE','SUSPENDED')`, CHECK `org_role`. | `SELECT, INSERT, UPDATE` |
+| **24** | `project_setup` | `configuracion_asistente` | Estado progresivo, persistencia `DA-04`/`DA-05` y `draft_payload JSONB` (`202611260002`, ampliado funcionalmente a 6 etapas en `project-planning.service.ts`). 1:1 con `project`. | PK `id UUID`, UQ `project_id`, CHECK `wizard_step`, indicadores `completed` / `da04_confirmed`. | `SELECT, INSERT, UPDATE` |
+| **25** | `project_team_role` | `rol_equipo_proyecto` | Roles y asignaciones operativas del equipo en el proyecto (`202611260002`). | PK `id UUID`, FK `project_id [RESTRICT]`, FK `user_id`, FK `role_id`, UQ `(project_id, user_id, role_id)`, `trg_check_project_team_role_org`. | `SELECT, INSERT, UPDATE` |
+| **26** | `project_methodology` | `metodologia_proyecto` | Adopción metodológica y puntero al snapshot vigente (`202611260002` + `202611270001` + `202611270003`). 1:1 con `project`. | PK `id UUID`, UQ `project_id [RESTRICT]`, `active_template_id`, `current_snapshot_id`, `snapshot_must_be_current`, `chk_mimcp_pointer_pair`, `fk_mimcp_template_mapping`, `fk_mimcp_current_snapshot` (`DEFERRABLE`), `trg_mimcp_methodology_requires_pointer`. | `SELECT, INSERT, UPDATE` |
+| **27** | `project_phase` | `fase_proyecto` | Fases cronológicas planificadas (`202611260002`). 1:N con `project`. | PK `id UUID`, FK `project_id [RESTRICT]`, UQ `(project_id, sequence_order)`, CHECK `end_date >= start_date`. | `SELECT, INSERT, UPDATE` |
+| **28** | `project_milestone` | `hito_proyecto` | Hitos clave de control temporal (`202611260002`). 1:N con `project`. | PK `id UUID`, FK `project_id [RESTRICT]`, FK `phase_id [RESTRICT]`, UQ `(project_id, code)`, `trg_check_milestone_project`. | `SELECT, INSERT, UPDATE` |
+| **29** | `project_deliverable` | `entregable_proyecto` | Entregables técnicos asociados a proyecto/hito/ECS (`202611260002`). 1:N con `project`. | PK `id UUID`, FK `project_id [RESTRICT]`, FK `milestone_id [RESTRICT]`, FK `associated_ecs_id [RESTRICT]`, `trg_check_deliverable_project`. | `SELECT, INSERT, UPDATE` |
+| **30** | `github_integration` | `integracion_github` | Vínculo repositorio GitHub (`VALIDATED`/`UNLINKED`/`PERMISSION_DENIED`, `DA-03`, `DA-04`, `202611260003`). 1:1 activo con `project`. | PK `id UUID`, UQ `project_id [RESTRICT]`, UQ `uq_active_github_repo_id`, UQ `uq_active_github_repo_name`, sin almacenamiento de tokens en BD. | `SELECT, INSERT, UPDATE` |
+| **31** | `organization_github_installation` | `instalacion_github_organizacion` | Instalaciones GitHub App autorizadas por organización (`202611260004`, ampliada en `0005`/`0008`). | PK `id UUID`, FK `organization_id [RESTRICT]`, UQ `(organization_id, installation_id)`, `account_login`, `target_id BIGINT`, `installed_by UUID`, CHECK `status IN ('ACTIVE','SUSPENDED','REVOKED','DELETED')`. | `SELECT, INSERT, UPDATE` (sin `DELETE`) |
+| **32** | `github_event` | `evento_github` | Buffer idempotente webhook con lease atómico `claim_token` y correlación `GIT-07` / `OUT_OF_BAND` (`202611260006`..`0008`). | PK `id UUID`, UQ `uq_github_event_delivery`, `event_type`, `installation_id BIGINT`, `github_repo_id BIGINT`, FK `project_id [SET NULL]`, `payload JSONB`, CHECK `processing_status`, `locked_by`, `claim_token UUID`, `lease_expires_at`, CHECK `correlation_status`, IDX `idx_github_event_claimable`. | `SELECT, INSERT, UPDATE` (sin `DELETE`) |
+| **33** | `config_item_path_history` | `historial_ruta_ecs` | Historial inmutable de renombres, movimientos y bajas de rutas Git respecto al catálogo ECS (`202611260006`–`0007`). | PK `id UUID`, FK `config_item_id [RESTRICT]`, FK `project_id [RESTRICT]`, `old_path`, `new_path`, CHECK `change_type IN ('RENAME','MOVE','DELETE')`, `git_commit_sha`, `applied_to_ecs`, `applied_at`, CHECK `status IN ('PENDING','APPLIED','REJECTED')`, UQ `uq_cip_history_commit_ecs_change`. | `SELECT, INSERT, UPDATE` (sin `DELETE`) |
+| **34** | `user_invitation` | `invitacion_usuario` | Invitaciones institucionales registradas por `PU-08` sin envío SMTP/OAuth automático (`202611260009`). | PK `id UUID`, CHECK `channel IN ('EMAIL','GITHUB')`, FK `organization_id/project_id/intended_role_id/invited_by [RESTRICT]`, CHECK `status IN ('PENDING','CANCELLED','EXPIRED','ACCEPTED')`, `uq_pending_invitation_email_scope`, `uq_pending_invitation_github_scope`, `trg_enforce_invitation_security` (bloquea `PU-08` y aceptación no verificada). | `SELECT, INSERT, UPDATE` (sin `DELETE`) |
+| **35** | `methodology_template` | `plantilla_metodologica` | Catálogo declarativo versionado e inmutable de metodologías `MIMCP` (`202611270001`–`0003`). | PK `id VARCHAR(100)`, UQ `(code, version)`, `uq_mimcp_template_mapping (id, historical_mapping)`, `content_hash VARCHAR(64)`, CHECK `category`, `planning_model`, `historical_mapping`, `trg_prevent_template_divergence` (inmutabilidad estricta salvo `is_active`). | `SELECT, INSERT, UPDATE` |
+| **36** | `project_methodology_snapshot` | `instantanea_metodologia_proyecto` | Snapshots deterministas e inmutables del plan metodológico por proyecto (`202611270001`, `0003`). | PK `id UUID`, FK `project_id [RESTRICT]`, FK `template_id [RESTRICT]`, UQ `(project_id, snapshot_version)`, UQ `uq_project_current_snapshot WHERE is_current`, UQ `uq_mimcp_snapshot_pointer`, `deterministic_hash VARCHAR(64)`, `trg_project_methodology_snapshot_immutability`, `trg_mimcp_snapshot_requires_pointer`. | `SELECT, INSERT, UPDATE` |
+| **37** | `project_planning_revision` | `revision_planificacion_proyecto` | Borrador único y revisiones confirmadas inmutables de actividades WBS (`202612010001`). | PK `id UUID`, FK `snapshot_id [RESTRICT]`, FK `actor_id [RESTRICT]`, `base_version`, `version CHECK (version = base_version + 1)`, `activities JSONB`, `content_hash` SHA-256, UQ `(snapshot_id, version)`, `uq_planning_one_draft WHERE version IS NULL`, `trg_preserve_confirmed_planning`. | `SELECT, INSERT, UPDATE` |
+| **38** | `project_team_revision` | `revision_equipo_proyecto` | Borrador único y revisiones confirmadas inmutables del equipo y roles asignados (`202612010002`). | PK `id UUID`, FK `project_id/snapshot_id/planning_revision_id/actor_id [RESTRICT]`, `config JSONB`, `content_hash`, UQ `(project_id, version)`, `uq_team_one_draft WHERE version IS NULL`, `trg_preserve_confirmed_team`. | `SELECT, INSERT, UPDATE` |
+| **39** | `project_deliverables_revision` | `revision_entregables_proyecto` | Borrador único y revisiones confirmadas inmutables de entregables/ECS/RACI (`202612010003`). | PK `id UUID`, FK `project_id/snapshot_id/planning_revision_id/team_revision_id/actor_id [RESTRICT]`, `config JSONB`, `content_hash`, UQ `(project_id, version)`, `uq_deliverables_one_draft WHERE version IS NULL`, `trg_preserve_confirmed_deliverables`. | `SELECT, INSERT, UPDATE` |
+| **40** | `project_github_config_revision` | `revision_config_github_proyecto` | Borrador único y revisiones confirmadas inmutables de ramas y parámetros Git vinculados (`202612020001`). | PK `id UUID`, FK `project_id/snapshot_id/github_integration_id/actor_id [RESTRICT]`, `installation_id`, `github_repo_id`, `repo_full_name`, `config JSONB`, `content_hash`, UQ `(project_id, version)`, `uq_github_config_one_draft WHERE version IS NULL`, `trg_preserve_confirmed_github_config`. | `SELECT, INSERT, UPDATE` (sin `DELETE`) |
+
+---
+
+## 21. Diferenciación entre Estructuras Implementadas, Planificadas y Pendientes
+
+| Categoría de Estructura | Detalle Exacto al Corte `fe87552` | Estado |
+|---|---|---|
+| **Estructuras implementadas (`40` tablas físicas + `23` triggers)** | Tablas `01..21` base (`202611250001`..`0003`) + tablas `22..40` (`202611260001`..`202612020001`) + privilegios `baseline`/`baseline_item` (`202612160001`). Operativas y certificadas en PostgreSQL `17.12` (`traceflow_cert` y `traceflow_mvp_dev`). | **Implementado y certificado técnicamente** *(con aceptación manual pendiente en Fase V, incluida `CU-20`)*. |
+| **Modelo objetivo normalizado al español (`REF-01.5`)** | Traducción al español (`usuario`, `solicitud_cambio`, `linea_base`, etc.) reflejada en la columna *"Tabla/Campo objetivo"* y en [`DG-ER-OBJETIVO`](assets/diagramas/render/diseno/DG-ER-OBJETIVO.svg). | **Planificado (documental)** — No desplegado en migraciones ni en código TypeScript/SQL. |
+| **Estructuras / capacidades funcionales aún pendientes** | • **`historial_subsanacion_rfc` (`AMB-04`, §18.4):** tabla dedicada para múltiples ciclos históricos de observación/subsanación RFC.<br>• **`incident_ticket` (`MOD-08` tabla #14):** tabla desplegada en DDL `0001`, pero **sin endpoints ni lógica operativa implementada** (`CU-23..25` y auto-incidencia `OUT_OF_BAND` `RN-16`).<br>• **Persistencia `RF-25` Checks API (`check-runs`):** soporte futuro de *Policy Gate* sobre Pull Requests y almacenamiento binario de adjuntos RFC (`CU-04`). | **Pendiente de implementación**. |
+
+---
+*Diccionario de Datos de TraceFlow SCM — Versión 2.1 (`DOC-MVP-03`) — Línea base `fe87552` — C-SharkTeam / ÉXODO S.A.C.*

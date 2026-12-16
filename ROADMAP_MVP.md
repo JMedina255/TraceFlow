@@ -2,7 +2,7 @@
 
 **Corte S06-PLAN-01 · 2026-12-13.** Rama `feat/mvp-integral-traceflow`, base `58eea0f`, alineada con su referencia remota local. `master` diverge. Las sesiones indican el orden previsto y pueden ajustarse según la evidencia y las dependencias.
 
-**Próximo hito.** Certificar `GIT-08` en CERT con un proyecto aislado, verificando desvinculación lógica, bloqueo, revinculación e historial en live. [HANDOFF §85](docs/evidence/mvp-h01/HANDOFF.md#85-session-08--git-07-close-2026-12-16).
+**Próximo hito.** Obtener autorización para acreditar `UPDATE_REF` en una rama temporal del sandbox y certificar `GIT-08` en un proyecto aislado de CERT. [HANDOFF §86](docs/evidence/mvp-h01/HANDOFF.md#86-session-08--git-08-2026-12-16).
 
 ## Cómo usar esta hoja de ruta
 
@@ -36,7 +36,7 @@
 - [x] GIT-06-PRE: Inspeccionar recepción y planificar exposición temporal. **COMPLETADO**. La GitHub App tenía el webhook desactivado, sin URL, secreto ni suscripciones. [HANDOFF §79](docs/evidence/mvp-h01/HANDOFF.md#79-session-07--git-06-pre).
 - [x] GIT-06: Configurar y verificar webhooks reales. **CERRADO PARA DESARROLLO**. R4 acreditó entrega y reentrega live, consulta autenticada y restauración de la App. El titular aceptó la excepción SEC-04 por la ausencia de una prueba directa con el secreto operativo retirado. El receptor temporal quedó retirado. [HANDOFF §82](docs/evidence/mvp-h01/HANDOFF.md#82-session-07--git-07-2026-12-15).
 - [x] GIT-07: Certificar eventos y sincronización. **CERRADO**. El push y el pull request se correlacionaron en live con RFC/ECN en CERT. El responsable aceptó la evidencia. Se restauró la App, se retiraron las dos ramas temporales y el commit compensatorio restableció el árbol anterior de `master` del sandbox con el historial intacto. [HANDOFF §85](docs/evidence/mvp-h01/HANDOFF.md#85-session-08--git-07-close-2026-12-16).
-- [ ] GIT-08: Validar desvinculación y recuperación. **IMPLEMENTADO**. H02-C.2.4-QA acreditó desvinculación lógica, bloqueo, revinculación e historial en `mock`. Falta verificar el ciclo en vivo.
+- [ ] GIT-08: Validar desvinculación y recuperación. **BLOQUEADO EN LIVE**. H02-C.2.4-QA acreditó el ciclo en `mock`. La instalación mantiene `Contents: write`, pero la evidencia de `UPDATE_REF` venció y la confirmación live exige acreditación vigente para la rama elegida. La Fase I sigue abierta. [HANDOFF §86](docs/evidence/mvp-h01/HANDOFF.md#86-session-08--git-08-2026-12-16).
 
 Evidencia de referencia en [H02-C.1-R a H02-C.2.3-R](CURRENT_STATE.md#h02-c1-r--conexión-real-github-en-solo-lectura-2026-12-01), [H02-C.2.4-QA](docs/evidence/mvp-h02/h02-c2.4) y [H02-C.3.2](docs/evidence/mvp-h02/h02-c3.2).
 

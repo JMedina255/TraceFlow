@@ -476,3 +476,8 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 ## SESSION-08 — GIT-07-CLOSE (2026-12-16)
 
 - **GIT-07 · CERRADO.** GitHub confirmó por JWT el webhook desactivado, suscripciones vacías y permisos originales. El commit `3f9f6a14765c` del sandbox retiró el único archivo de prueba y produjo el mismo árbol que `d8a2e143d7dd`. Los dos PR conservaron su historial, las ramas temporales quedaron ausentes y `traceflow-mvp` conservó su SHA. Las huellas de DEV y DEMO y los registros históricos de CERT coincidieron con el respaldo. [HANDOFF §85](docs/evidence/mvp-h01/HANDOFF.md#85-session-08--git-07-close-2026-12-16).
+
+## SESSION-08 — GIT-08 (2026-12-16)
+
+- **Preverificación · PASS.** Se verificaron PostgreSQL 17 local y `traceflow_cert:5433` en solo lectura, la ACL y el SHA-256 del respaldo de §84 y su lectura completa. DEV, DEMO y las filas históricas de CERT coincidieron con la línea base. Los 60 registros de auditoría siguen íntegros y el rol efímero anterior sigue retirado. `master` y `traceflow-mvp` conservaron los SHA de §85.
+- **Ciclo live · BLOQUEADO.** El evaluador devolvió `NOT_VERIFIED` y `canLink=false` para `traceflow-mvp`. La acreditación anterior venció el 15/12/2026 a las 07:34:10 de Lima. Se detuvo la certificación antes de crear el proyecto y las sesiones sintéticas. La Fase I sigue abierta a la espera de autorizar una acreditación en rama temporal. [HANDOFF §86](docs/evidence/mvp-h01/HANDOFF.md#86-session-08--git-08-2026-12-16).

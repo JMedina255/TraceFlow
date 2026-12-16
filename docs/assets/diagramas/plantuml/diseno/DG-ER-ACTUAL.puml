@@ -2,212 +2,111 @@
 skinparam shadowing false
 skinparam roundcorner 6
 skinparam defaultFontName Arial
-skinparam linetype ortho
+skinparam nodesep 14
+skinparam ranksep 24
+top to bottom direction
 hide circle
 
-title <b>DG-ER-ACTUAL: Modelo Relacional Físico Vigente (Supabase traceflow - 21 Tablas)</b>
+title <b>DG-ER-ACTUAL: Esquema Físico Vigente en PostgreSQL 17.12 (traceflow — 40 Tablas)</b>
 
-package "Seguridad e Identidad" {
-  entity "app_role" as app_role {
-    * id : INT <<PK>>
-    --
-    * code : VARCHAR(20) <<UQ>>
-    * name : VARCHAR(80)
-  }
-  entity "app_user" as app_user {
-    * id : UUID <<PK>>
-    --
-    * code : VARCHAR(20) <<UQ>>
-    * username : VARCHAR(50) <<UQ>>
-    * email : VARCHAR(120) <<UQ>>
-    * password_hash : VARCHAR(255)
-    * full_name : VARCHAR(120)
-    * status : VARCHAR(20)
-  }
-  entity "user_role_assignment" as user_role_assignment {
-    * user_id : UUID <<PK,FK>>
-    * role_id : INT <<PK,FK>>
-    --
-    * is_primary : BOOLEAN
-  }
-  entity "user_session" as user_session {
-    * id : UUID <<PK>>
-    --
-    * user_id : UUID <<FK>>
-    * active_role_id : INT <<FK>>
-    * session_token_hash : VARCHAR(64) <<UQ>>
-    * expires_at : TIMESTAMPTZ
-  }
+package "1. Seguridad, Identidad y Membresías (7)" #EBF8FF {
+  entity "app_role\n(9 roles PU-01..09)" as T01
+  entity "app_user\n(+can_create_projects, github_*)" as T02
+  entity "user_role_assignment\n(revocación lógica)" as T03
+  entity "user_session\n(+active_project_id)" as T04
+  entity "user_invitation\n(202611260009)" as T05
+  entity "organization\n(DA-02)" as T06
+  entity "organization_member\n(DA-06)" as T07
+  T06 -right- T07
+  T02 -- T07
+  T01 -- T03
+  T02 -- T03
+  T02 -- T04
+  T02 -- T05
 }
 
-package "Proyectos y Activos SCM" {
-  entity "project" as project {
-    * id : UUID <<PK>>
-    --
-    * code : VARCHAR(30) <<UQ>>
-    * project_key : VARCHAR(20) <<UQ>>
-    * name : VARCHAR(150)
-    * status : VARCHAR(20)
-  }
-  entity "user_project_assignment" as user_project_assignment {
-    * user_id : UUID <<PK,FK>>
-    * project_id : UUID <<PK,FK>>
-  }
-  entity "config_item" as config_item {
-    * id : UUID <<PK>>
-    --
-    * project_id : UUID <<FK>>
-    * code : VARCHAR(60)
-    * current_library : VARCHAR(20)
-    * current_version : VARCHAR(20)
-    * is_locked : BOOLEAN
-  }
-  entity "ecs_version" as ecs_version {
-    * id : UUID <<PK>>
-    --
-    * ecs_id : UUID <<FK>>
-    * version_number : VARCHAR(20)
-    * sha256_checksum : VARCHAR(64)
-  }
-  entity "baseline" as baseline {
-    * id : UUID <<PK>>
-    --
-    * project_id : UUID <<FK>>
-    * code : VARCHAR(40) <<UQ>>
-    * version_label : VARCHAR(20)
-    * status : VARCHAR(20)
-  }
-  entity "baseline_item" as baseline_item {
-    * baseline_id : UUID <<PK,FK>>
-    * ecs_version_id : UUID <<PK,FK>>
-  }
+package "2. Proyectos, Inicialización y MIMCP (13)" #F0FFF4 {
+  entity "project\n(8 estados, org_id)" as T08
+  entity "user_project_assignment" as T09
+  entity "project_setup\n(DA-04/05, wizard_step 1..5*)" as T10
+  entity "project_team_role" as T11
+  entity "methodology_template\n(inmutable SHA-256)" as T12
+  entity "project_methodology_snapshot" as T13
+  entity "project_methodology\n(puntero DEFERRABLE)" as T14
+  entity "project_phase" as T15
+  entity "project_milestone" as T16
+  entity "project_deliverable" as T17
+  entity "project_planning_revision" as T18
+  entity "project_team_revision" as T19A
+  entity "project_deliverables_revision" as T19B
+  T08 -- T09
+  T08 -- T10
+  T08 -- T11
+  T08 -- T14
+  T12 -- T13
+  T13 -- T14
+  T08 -- T15
+  T15 -- T16
+  T16 -- T17
+  T13 -- T18
+  T08 -- T19A
+  T08 -- T19B
 }
 
-package "Control de Cambios y Gobernanza" {
-  entity "change_request" as change_request {
-    * id : UUID <<PK>>
-    --
-    * code : VARCHAR(30) <<UQ>>
-    * project_id : UUID <<FK>>
-    * target_ecs_id : UUID <<FK>>
-    * requested_by : UUID <<FK>>
-    * priority : VARCHAR(20)
-    * classification : VARCHAR(20)
-    * status : VARCHAR(30)
-  }
-  entity "impact_assessment" as impact_assessment {
-    * id : UUID <<PK>>
-    --
-    * rfc_id : UUID <<UQ,FK>>
-    * architect_id : UUID <<FK>>
-    * classification : VARCHAR(20)
-    * technical_risk : VARCHAR(20)
-  }
-  entity "change_authorization" as change_authorization {
-    * id : UUID <<PK>>
-    --
-    * rfc_id : UUID <<FK>>
-    * authorizer_role : VARCHAR(40)
-    * authorizer_user_id : UUID <<FK>>
-    * decision : VARCHAR(20)
-  }
-  entity "ccb_resolution" as ccb_resolution {
-    * id : UUID <<PK>>
-    --
-    * rfc_id : UUID <<FK>>
-    * resolution_code : VARCHAR(50) <<UQ>>
-    * decision : VARCHAR(20)
-  }
-  entity "ccb_vote" as ccb_vote {
-    * id : UUID <<PK>>
-    --
-    * resolution_id : UUID <<FK>>
-    * rfc_id : UUID <<FK>>
-    * voter_user_id : UUID <<FK>>
-    * decision : VARCHAR(20)
-  }
-  entity "change_order" as change_order {
-    * id : UUID <<PK>>
-    --
-    * code : VARCHAR(30) <<UQ>>
-    * rfc_id : UUID <<UQ,FK>>
-    * ecs_id : UUID <<FK>>
-    * issued_by : UUID <<FK>>
-    * assigned_developer_id : UUID <<FK>>
-    * status : VARCHAR(20)
-  }
+package "3. Integración GitHub (4)" #FAF5FF {
+  entity "organization_github_installation" as T20
+  entity "github_integration" as T21
+  entity "project_github_config_revision\n(202612020001)" as T22
+  entity "github_event\n(claim_token, correlation)" as T23
+  T20 -- T21
+  T21 -- T22
+  T21 -- T23
 }
 
-package "Ejecución, Calidad y Auditoría" {
-  entity "sync_lock" as sync_lock {
-    * id : UUID <<PK>>
-    --
-    * ecs_id : UUID <<FK>>
-    * change_order_id : UUID <<FK>>
-    * locked_by : UUID <<FK>>
-    * status : VARCHAR(20)
-  }
-  entity "qa_certification" as qa_certification {
-    * id : UUID <<PK>>
-    --
-    * change_order_id : UUID <<FK>>
-    * ecs_version_id : UUID <<FK>>
-    * certified_by : UUID <<FK>>
-    * result : VARCHAR(20)
-  }
-  entity "uat_acceptance" as uat_acceptance {
-    * id : UUID <<PK>>
-    --
-    * change_order_id : UUID <<FK>>
-    * ecs_version_id : UUID <<FK>>
-    * accepted_by : UUID <<FK>>
-    * result : VARCHAR(20)
-  }
-  entity "incident_ticket" as incident_ticket {
-    * id : UUID <<PK>>
-    --
-    * code : VARCHAR(30) <<UQ>>
-    * project_id : UUID <<FK>>
-    * reported_by : UUID <<FK>>
-    * derived_rfc_id : UUID <<FK>>
-    * status : VARCHAR(30)
-  }
-  entity "audit_log" as audit_log {
-    * id : UUID <<PK>>
-    --
-    * sequence_number : BIGINT <<UQ>>
-    * actor_user_id : UUID <<FK>>
-    * event_code : VARCHAR(60)
-    * prev_log_hash : VARCHAR(64)
-    * curr_log_hash : VARCHAR(64)
-  }
+package "4. SCM Core y Líneas Base (5)" #FFFBEB {
+  entity "config_item\n(TRABAJO/SOPORTE/MAESTRA)" as T24
+  entity "ecs_version\n(SHA-256 inmutable)" as T25
+  entity "config_item_path_history\n(RENAME/MOVE/DELETE)" as T26
+  entity "baseline\n(202612160001 CU-20)" as T27
+  entity "baseline_item\n(CONGELADA trigger)" as T28
+  T24 -- T25
+  T24 -- T26
+  T27 -- T28
+  T25 -- T28
 }
 
-app_user ||--o{ user_role_assignment
-app_role ||--o{ user_role_assignment
-app_user ||--o{ user_session
-app_role ||--o{ user_session
-app_user ||--o{ user_project_assignment
-project ||--o{ user_project_assignment
-project ||--o{ config_item
-config_item ||--o{ ecs_version
-project ||--o{ baseline
-baseline ||--o{ baseline_item
-ecs_version ||--o{ baseline_item
-project ||--o{ change_request
-config_item ||--o{ change_request
-app_user ||--o{ change_request
-change_request ||--o| impact_assessment
-change_request ||--o{ change_authorization
-change_request ||--o{ ccb_resolution
-ccb_resolution ||--o{ ccb_vote
-change_request ||--o| change_order
-config_item ||--o{ change_order
-config_item ||--o{ sync_lock
-change_order ||--o{ sync_lock
-change_order ||--o{ qa_certification
-change_order ||--o{ uat_acceptance
-project ||--o{ incident_ticket
-change_request ||--o{ incident_ticket
-app_user ||--o{ audit_log
+package "5. Control de Cambios, Calidad y Auditoría (11)" #FFF5F5 {
+  entity "change_request\n(14 estados TB-07)" as T29
+  entity "impact_assessment\n(SoD-01)" as T30
+  entity "change_authorization\n(CU-30 Doble Llave)" as T31
+  entity "ccb_resolution" as T32A
+  entity "ccb_vote\n(SoD-05 irrevocable)" as T32B
+  entity "change_order (ECN)" as T33
+  entity "sync_lock\n(uq_active_sync_lock_per_ecs)" as T34
+  entity "qa_certification (CU-17/18)" as T35
+  entity "uat_acceptance (CU-29)" as T36
+  entity "incident_ticket\n(MOD-08 pendiente)" as T37
+  entity "audit_log\n(append-only SHA-256)" as T38
+  T29 -- T30
+  T29 -- T31
+  T29 -- T32A
+  T32A -- T32B
+  T29 -- T33
+  T33 -- T34
+  T33 -- T35
+  T33 -- T36
+  T29 -- T37
+  T08 -- T38
+}
+
+T06 --> T08 : agrupa (DA-02)
+T08 --> T21 : vincula (DA-04)
+T08 --> T24 : cataloga ECS
+T08 --> T27 : congela LB
+T08 --> T29 : gobierna cambios
+
+note right of T10
+  40 tablas físicas totales (18 migraciones)
+  y 23 triggers en PostgreSQL 17.12.
+end note
 @enduml

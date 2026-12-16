@@ -3,50 +3,49 @@ skinparam shadowing false
 skinparam roundcorner 8
 skinparam defaultFontName Arial
 
-title <b>DG-INIT-04: Máquina de Estados del Ciclo de Vida del Proyecto</b>
+title <b>DG-INIT-04: Máquina de Estados del Ciclo de Vida del Proyecto (CU-35)</b>
 
-[*] --> BORRADOR : Crear proyecto inicial\n(PU-09 con autorización de creación)
+[*] --> BORRADOR : Crear proyecto inicial\n(PU-09 con can_create_projects = true)
 
 state BORRADOR {
     [*] --> DatosIdentidad
-    DatosIdentidad --> AsignacionEquipo : Identidad guardada
-    AsignacionEquipo --> ConfiguracionMetodologia : Equipo asignado
+    DatosIdentidad --> EquipoYRoles : Paso 2 (DA-06 + rol único auto)
+    EquipoYRoles --> MetodologiaYWBS : Paso 3 (MIMCP snapshot)
+    MetodologiaYWBS --> EntregablesRACI : Paso 4 (Entregables confirmados)
 }
 
-BORRADOR --> EN_CONFIGURACION : Guardado parcial\n(Reanudar posterior DA-05)
+BORRADOR --> EN_CONFIGURACION : Guardado parcial (DA-05)
 EN_CONFIGURACION --> BORRADOR : Retorno al asistente
 
-BORRADOR --> PENDIENTE_VALIDACION : Enlace GitHub configurado\n(Validación por PU-09 responsable)
-EN_CONFIGURACION --> PENDIENTE_VALIDACION : Solicitud de validación\n(PU-09 responsable)
+BORRADOR --> PENDIENTE_VALIDACION : Paso 5 GitHub configurado\n(PU-09 solicita validación)
+EN_CONFIGURACION --> PENDIENTE_VALIDACION : Paso 5 GitHub configurado
 
 state PENDIENTE_VALIDACION {
-    [*] --> VerificandoGitHub
-    VerificandoGitHub --> VerificandoIntegridadEquipo : Conexión OK, permisos OK
-    VerificandoIntegridadEquipo --> RequisitosCompletos : Roles mínimos cubiertos
+    [*] --> Evaluando7Compuertas
+    Evaluando7Compuertas : 1.team  2.methodology  3.planning  4.deliverables\n5.github (UPDATE_REF)  6.branches  7.webhook (RN-12)
 }
 
-PENDIENTE_VALIDACION --> EN_CONFIGURACION : Falla validación GitHub\n(Credencial revocada o permisos insuficientes)
+PENDIENTE_VALIDACION --> EN_CONFIGURACION : Bloqueo HTTP 412 / Revocación\n(REMOTE_REJECTION o pérdida de precondiciones)
 
-PENDIENTE_VALIDACION --> ACTIVO : <b>Activación formal (PU-09 responsable)</b>\n[Equipo elegible e integración SCM según RN-12]
+PENDIENTE_VALIDACION --> ACTIVO : <b>Activación transaccional DA-04 (PU-09)</b>\n[7/7 compuertas + auditoría EVT-PRJ-SCM-ACTIVATED]
 
 state ACTIVO {
     [*] --> OperacionSCM
-    OperacionSCM : • Registro de RFC (CU-04)\n• Control de Cambios (CU-05..08)\n• Check-In/Check-Out (CU-10..12)\n• Líneas Base (CU-20)
+    OperacionSCM : • Catálogo ECS (CU-09) y Líneas Base (CU-20)\n• RFC / CCB / Doble Llave (CU-04..07, 30)\n• ECN / Check-Out / QA / UAT / Check-In (CU-08..29)\n• Custodia continua RN-13 (DA-04 + live activo)
 }
 
-ACTIVO --> SUSPENDIDO : Suspensión por PU-09 responsable\n[Bloqueo de operaciones SCM]
-SUSPENDIDO --> ACTIVO : Reactivación por PU-09 responsable\n[Elegibilidad SCM vigente y auditoría]
+ACTIVO --> SUSPENDIDO : Suspensión por PU-09\n[Bloqueo escrituras SCM RN-13]
+SUSPENDIDO --> ACTIVO : Reactivación por PU-09\n[Elegibilidad vigente + auditoría]
 
-ACTIVO --> CERRADO : Culminación contractual (PU-09 responsable)
-CERRADO --> ARCHIVADO : Archivo por PU-05 asignado\n[Consulta histórica]
+ACTIVO --> CERRADO : Cierre contractual (PU-09)
+CERRADO --> ARCHIVADO : Archivo por PU-05 asignado\n[Consulta histórica; UI pendiente]
 
 state HISTORICO_PENDIENTE_GITHUB {
     [*] --> ProyectoMigrado
-    ProyectoMigrado : Proyectos preexistentes (PRJ-001..003)\nOperaciones de consulta permitidas\nOperaciones de mutación bloqueadas
+    ProyectoMigrado : Proyectos heredados\nSolo lectura histórica
 }
 
-HISTORICO_PENDIENTE_GITHUB --> PENDIENTE_VALIDACION : Regularización explícita\n(PU-09 responsable, repositorio dedicado)
+HISTORICO_PENDIENTE_GITHUB --> PENDIENTE_VALIDACION : Regularización individual\n(PU-09 con repositorio dedicado)
 
 ARCHIVADO --> [*]
-
 @enduml

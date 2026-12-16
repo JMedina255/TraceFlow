@@ -3,65 +3,53 @@ skinparam shadowing false
 skinparam roundcorner 8
 skinparam defaultFontName Arial
 
-title <b>DG-INIT-05: Flujo de Actividades del Asistente de Inicialización (DA-05)</b>
+title <b>DG-INIT-05: Flujo de Actividades del Asistente de Inicialización en 6 Etapas (DA-05)</b>
 
-|Gestor del Proyecto (PU-02)|
+|Jefe de Proyecto (PU-09)|
 start
-:Selecciona "Nuevo Proyecto";
-:Elige Organización asignada (DA-02);
+:Selecciona "Nuevo Proyecto" (can_create_projects = true)\ny elige Organización autorizada (DA-02);
 
-partition "Paso 1: Identidad, Objetivos y Alcance" {
-    :Ingresa Código, Nombre, Clave Nemotécnica,\nCliente, Objetivos y Fechas estimadas;
-    :Guarda Borrador Inicial;
+partition "Etapa 1: Datos Generales (Identidad)" {
+    :Ingresa código, nombre, clave, cliente y descripción;
+    :Crea proyecto BORRADOR y guarda avance inicial;
 }
 
-partition "Paso 2: Equipo y Asignación de Roles (DA-06)" {
-    :Selecciona miembros registrados de la organización;
+partition "Etapa 2: Equipo y Roles (DA-06 + SoD)" {
+    :Selecciona miembros activos de la organización (DA-06);
     note right
-      <b>DA-06:</b> Solo usuarios registrados
-      con membresía activa en la organización
+      Propuesta automática de rol único elegible
+      (getSingleEligibleOperationalRole) sujeta
+      a confirmación manual del PU-09.
     end note
-    :Asigna roles canónicos por proyecto\n(Líder Gestor, Arquitecto, Bibliotecario, QA, etc.);
-    :Guarda Asignaciones;
+    :Guarda borrador y confirma project_team_revision;
 }
 
-partition "Paso 3: Metodología y Planificación" {
-    :Selecciona Metodología (Scrum / Cascada / Híbrida);
-    :Define Fases, Hitos y Entregables clave;
-    :Guarda Cronograma Base;
+partition "Etapa 3: Metodología (MIMCP) y Cronograma WBS" {
+    :Selecciona plantilla tipada MIMCP (snapshot SHA-256)\ny ajusta fases/actividades WBS (project_planning_revision);
 }
 
-partition "Paso 4: Integración GitHub (DA-03, DA-04)" {
-    if (¿Modalidad de Integración?) then (Vincular Repositorio Existente)
-        :Ingresa Owner/Repo o selecciona de lista autorizada;
-        :Proporciona credenciales / autoriza GitHub App;
-    else (Crear Nuevo Repositorio)
-        :Define nombre de repo, visibilidad (Privado/Público)\ny plantilla institucional de ramas;
-        :Solicita aprovisionamiento en GitHub;
-    endif
-    :Ejecuta prueba de diagnóstico y webhook;
+partition "Etapa 4: Entregables, ECS Sugeridos y RACI" {
+    :Confirma entregables y matriz RACI\nen project_deliverables_revision (diferenciada de GitHub/DA-04);
 }
 
-partition "Paso 5: Resumen, Auditoría y Activación" {
-    :Revisa resumen consolidado de configuración;
-    if (¿GitHub Validado y Roles Mínimos Cubiertos?) then (Sí)
-        :Confirma Activación del Proyecto;
+partition "Etapa 5: Integración GitHub (DA-03 / RN-12)" {
+    :Vincula repositorio de instalación autorizada (VALIDATED)\ny configura/confirma ramas (project_github_config_revision);
+    :Acredita UPDATE_REF por rama exacta y verifica webhook RN-12\n(refresco inmediato sin Ctrl+F5);
+}
+
+partition "Etapa 6: Validación 7 Compuertas y Activación DA-04" {
+    :Consulta GET /setup/activation-eligibility (withScmEligibilityContext);
+    if (¿7/7 Compuertas Aprobadas y sin bloqueo 412?) then (Sí)
+        :Confirma Activación (POST /projects/:id/activate);
         |Sistema TraceFlow|
-        :Transiciona estado de proyecto a ACTIVO;
-        :Inicializa las 3 bibliotecas (Trabajo, Soporte, Maestra);
-        :Registra evento inmutable en audit_log (SHA-256);
-        :Habilita operaciones SCM completas (RFC, ECN);
-        |Gestor del Proyecto (PU-02)|
-        :Recibe confirmación y accede al Panel de Control;
+        :Transición ACID a ACTIVO + da04_confirmed = true;
+        :Audita EVT-PRJ-SCM-ACTIVATED (SHA-256) y habilita ECS/LB/RFC/ECN;
     else (No)
         |Sistema TraceFlow|
-        :Mantiene en estado BORRADOR / EN_CONFIGURACION;
-        :Señala requisitos faltantes en pantalla (DA-04);
-        |Gestor del Proyecto (PU-02)|
-        :Reanuda configuración o accede al Panel de Ajustes;
+        :Diferencia TIMEOUT (PENDING) vs pérdida real (BLOCKED);
+        :Señala acción correctiva hacia la etapa correspondiente;
     endif
 }
 
 stop
-
 @enduml

@@ -4,138 +4,68 @@ skinparam roundcorner 8
 skinparam defaultFontName Arial
 skinparam packageStyle rectangle
 
-title <b>DG-INIT-11: Arquitectura Operativa GitHub-SCM (Trazabilidad ECS, Commits, PRs y Puertas de Gobernanza)</b>
+title <b>DG-INIT-11: Arquitectura Operativa GitHub-SCM (Activo vs Planificado)</b>
 
-package "GitHub (Autoridad de Contenido y Versionado Git)" as GH_ENV #EBF8FF {
-    entity "Repository\n(Repositorio Remoto)" as GH_REPO {
-        * repo_id : BIGINT
-        * full_name : VARCHAR
-        * default_branch : VARCHAR
-    }
-
-    entity "Git Commit\n(Commit Físico)" as GH_COMMIT {
-        * commit_sha : VARCHAR(64)
-        * tree_sha : VARCHAR(64)
-        * message : TEXT (Trailers: TraceFlow-RFC, ECS)
-        * author_date : TIMESTAMPTZ
-    }
-
-    entity "Pull Request\n(Propuesta de Cambio)" as GH_PR {
-        * pr_number : INT
-        * source_branch : VARCHAR
-        * target_branch : VARCHAR
-        * head_sha : VARCHAR(64)
-    }
-
-    entity "Git Tag / Release\n(Etiqueta Inmutable)" as GH_TAG {
-        * tag_name : VARCHAR(100) (ej. v1.2.0, BL-001)
-        * target_commit_sha : VARCHAR(64)
-        * tagger_date : TIMESTAMPTZ
-    }
-
-    entity "Webhooks Engine\n(Eventos Criptográficos)" as GH_HOOK {
-        * X-GitHub-Delivery : UUID/Hex
-        * X-Hub-Signature-256 : HMAC-SHA256
-        * Event Payload : JSONB
-    }
-
-    GH_REPO ||--o{ GH_COMMIT : contiene
-    GH_REPO ||--o{ GH_PR : tramita
-    GH_REPO ||--o{ GH_TAG : etiqueta
-    GH_REPO ||--o{ GH_HOOK : emite
-}
-
-package "TraceFlow SCM (Autoridad de Gobernanza, Clasificación y Auditoría)" as TF_ENV #F7FAFC {
-    entity "github_integration\n(Vínculo de Proyecto)" as TF_GH {
-        * project_id : UUID [FK]
+package "GitHub (Autoridad de Repositorios, Ramas y Eventos)" as GH_ENV #EBF8FF {
+    entity "Repository & Branch\n(Rama autorizada UPDATE_REF)" as GH_REPO {
         * github_repo_id : BIGINT
-        * installation_id : BIGINT
-        * encrypted_webhook_secret : BYTEA
+        * repo_full_name : VARCHAR
     }
-
-    entity "config_item\n(ECS Lógico)" as TF_ECS {
-        * id : UUID [PK]
-        * project_id : UUID [FK]
-        * code : VARCHAR(50) [UQ] (ej. ECS-CORE-001)
-        * file_path : VARCHAR(255) (Ruta actual en Git)
-        * current_version : VARCHAR(20)
-        * current_library : VARCHAR(20) (TRABAJO, SOPORTE, MAESTRA)
-        * status : VARCHAR(20) (ACTIVE, RETIRED)
+    entity "Git Commit & Diff\n(Lectura vía fetchGitHubRead)" as GH_COMMIT {
+        * commit_sha / tree_sha : VARCHAR(64)
+        * files / previous_filename
     }
-
-    entity "config_item_path_history\n(Historial de Rutas y Renombres)" as TF_PATH_HIST {
-        * id : UUID [PK]
-        * ecs_id : UUID [FK]
-        * previous_path : VARCHAR(255)
-        * new_path : VARCHAR(255)
-        * change_type : VARCHAR(20) (MODIFIED, RENAMED, MOVED, RETIRED)
-        * git_commit_sha : VARCHAR(64)
-        * change_order_id : UUID [FK]
+    entity "Pull Request" as GH_PR {
+        * pr_number / head_sha
     }
-
-    entity "ecs_version\n(Versión Inmutable de ECS)" as TF_VER {
-        * id : UUID [PK]
-        * ecs_id : UUID [FK]
-        * version_number : VARCHAR(20)
-        * git_commit_sha : VARCHAR(64)
-        * git_blob_sha : VARCHAR(40)
-        * sha256_checksum : VARCHAR(64)
-        * change_order_id : UUID [FK]
+    entity "Webhook HMAC-SHA256\n(push / pull_request)" as GH_HOOK {
+        * X-GitHub-Delivery
+        * X-Hub-Signature-256
     }
-
-    entity "change_request\n(Expediente RFC)" as TF_RFC {
-        * id : UUID [PK]
-        * code : VARCHAR(30) [UQ] (ej. RFC-2026-004)
-        * classification : VARCHAR(30) (MENOR, MAYOR)
-        * status : VARCHAR(30) (REGISTRADA..AUTORIZADA..CERRADA)
-    }
-
-    entity "change_order\n(Orden ECN)" as TF_ECN {
-        * id : UUID [PK]
-        * rfc_id : UUID [FK]
-        * code : VARCHAR(30) [UQ]
-        * status : VARCHAR(20) (EMITIDA, EN_EJECUCION, CERRADA)
-    }
-
-    entity "baseline\n(Línea Base SCM)" as TF_BL {
-        * id : UUID [PK]
-        * project_id : UUID [FK]
-        * code : VARCHAR(30) [UQ]
-        * git_tag_name : VARCHAR(100)
-        * git_commit_sha : VARCHAR(64)
-        * status : VARCHAR(20) (CONGELADA, OBSOLETA)
-    }
-
-    entity "incident_ticket\n(Incidencia SCM)" as TF_INC {
-        * id : UUID [PK]
-        * project_id : UUID [FK]
-        * incident_type : VARCHAR(50) (CAMBIO_NO_AUTORIZADO_GIT)
-        * git_commit_sha : VARCHAR(64)
-        * status : VARCHAR(20) (REGISTRADO, DERIVADO_A_RFC)
-    }
-
-    entity "github_event\n(Bitácora Idempotente)" as TF_EVT {
-        * github_delivery_id : VARCHAR(64) [UQ]
-        * event_type : VARCHAR(50)
-        * signature_verified : BOOLEAN
-        * processed_status : VARCHAR(20)
-    }
-
-    TF_GH ||--o{ TF_ECS : mapea
-    TF_ECS ||--o{ TF_PATH_HIST : registra
-    TF_ECS ||--o{ TF_VER : versiona
-    TF_RFC ||--o| TF_ECN : autoriza
-    TF_ECN ||--o{ TF_VER : respalda
-    TF_BL ||--o{ TF_VER : congela
+    GH_REPO ||--o{ GH_COMMIT
+    GH_REPO ||--o{ GH_PR
+    GH_REPO ||--o{ GH_HOOK
 }
 
-' Relaciones cruzadas de trazabilidad Git <-> TraceFlow
-GH_REPO .. TF_GH : Vinculación gobernada (DA-03)
-GH_COMMIT .. TF_VER : Identifica versión física (git_commit_sha)
-GH_COMMIT .. TF_PATH_HIST : Traza renombres/movimientos (git_commit_sha)
-GH_PR .. TF_RFC : Correlaciona propuesta de cambio (Check Run Policy Gate)
-GH_TAG .. TF_BL : Ancla física inmutable de línea base (git_tag_name)
-GH_HOOK .. TF_EVT : Entrega idempotente (X-GitHub-Delivery)
-GH_COMMIT .. TF_INC : Dispara incidencia ante cambio no autorizado (Out-of-band)
+package "TraceFlow SCM — Implementado en fe87552" as TF_ENV #F0FFF4 {
+    entity "github_integration &\norganization_github_installation" as TF_GH {
+        * validation_status (VALIDATED/UNLINKED)
+        * Tokens JWT RS256 en memoria
+    }
+    entity "github_event (Worker lease)" as TF_EVT {
+        * delivery_id [UQ] / claim_token
+        * correlation_status (AUTORIZADO / OUT_OF_BAND / ...)
+    }
+    entity "config_item & config_item_path_history" as TF_ECS {
+        * file_path / current_library (TRABAJO/SOPORTE/MAESTRA)
+        * RENAME / MOVE / DELETE (applied_to_ecs)
+    }
+    entity "change_request / change_order /\nsync_lock / ecs_version / baseline" as TF_SCM {
+        * Correlación RFC/ECN/ECS (GIT-07)
+        * Líneas base CONGELADA (CU-20)
+    }
+    entity "audit_log (SHA-256)" as TF_AUD {
+        * GITHUB_OUT_OF_BAND_DETECTED
+        * GITHUB_GIT_SYNC_COMPLETED
+    }
+    TF_GH ||--o{ TF_EVT
+    TF_SCM ||--o{ TF_ECS
+    TF_EVT ..> TF_AUD
+}
 
+package "Alcance Futuro Planificado (Pendiente)" as TF_PEND #FFF5F5 {
+    entity "GitHub Checks API (RF-25)" as PEND_CHK {
+        * Policy Gate automático en PR (check-runs)
+    }
+    entity "incident_ticket (MOD-08 / RN-16)" as PEND_INC {
+        * Creación automática ante OUT_OF_BAND
+    }
+}
+
+GH_REPO .. TF_GH : Vínculo DA-03/DA-04 + UPDATE_REF
+GH_HOOK --> TF_EVT : Ingesta idempotente HMAC (RN-12)
+GH_COMMIT ..> TF_ECS : Comparador / lectura commits (sin auto-autorizar ECS)
+GH_PR ..> TF_SCM : Correlación evidencia ECN
+GH_PR ..> PEND_CHK : [Pendiente de implementación]
+TF_AUD ..> PEND_INC : [Pendiente de implementación MOD-08]
 @enduml

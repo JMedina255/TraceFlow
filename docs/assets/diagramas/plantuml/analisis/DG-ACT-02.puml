@@ -1,7 +1,7 @@
 @startuml DG-ACT-02
-title <b>DG-ACT-02: Flujo de Actividades — Crear y administrar proyectos (CU-02)</b>
+title <b>DG-ACT-02: Flujo de Actividades — Crear y administrar proyectos (CU-02 / CU-35)</b>
 
-skinparam ActivityMaxWidth 230
+skinparam ActivityMaxWidth 240
 skinparam ranksep 18
 skinparam nodesep 16
 skinparam defaultFontName Arial
@@ -22,43 +22,43 @@ skinparam activity {
     FontColor #2C3E50
 }
 
-|#EBF5FB|Analista de Requerimientos / Gestor|
+|#EBF5FB|Jefe de Proyecto (PU-09) / Bibliotecario (PU-05)|
 |#EAEDED|TraceFlow SCM|
 
-|Analista de Requerimientos / Gestor|
+|Jefe de Proyecto (PU-09) / Bibliotecario (PU-05)|
 start
-:<color:white><b>FASE 1: Apertura y Selección de Acción</b></color>; <<#34495E>>
-:Acceder al módulo de Administración de Proyectos;
+:<color:white><b>FASE 1: Apertura y Control de Competencias</b></color>; <<#34495E>>
+:Acceder al catálogo /projects o ficha /projects/:id;
 
 |TraceFlow SCM|
-if (¿Usuario autenticado con perfil Gestor autorizado?) then (No)
-    :[E001] Denegar operación administrativa\nsegún control de acceso;
+if (¿Acción de creación/inicialización por PU-09 con can_create_projects\no archivo de proyecto CERRADO por PU-05?) then (No)
+    :[E001] Denegar operación (HTTP 403 RBAC/DA-06);
     stop
 else (Sí)
-    :Presentar catálogo de proyectos\ny opciones de creación/edición;
+    :Habilitar opciones según rol y estado del proyecto;
 endif
 
-|Analista de Requerimientos / Gestor|
-if (¿Acción sobre el proyecto?) then (Nuevo proyecto)
-    :<color:white><b>FASE 2: Configuración y Aislamiento</b></color>; <<#34495E>>
-    repeat
-        |Analista de Requerimientos / Gestor|
-        :Ingresar código, nombre, cliente de ÉXODO S.A.C.,\ndescripción, fechas contractuales y equipo asignado;
+|Jefe de Proyecto (PU-09) / Bibliotecario (PU-05)|
+if (¿Operación a ejecutar?) then (Nuevo proyecto e inicialización en 6 etapas [PU-09])
+    :<color:white><b>FASE 2: Registro BORRADOR e Inicialización Híbrida</b></color>; <<#34495E>>
+    :Ingresar código, nombre, cliente, organización (DA-02)\ny avanzar en las 6 etapas del asistente;
+    |TraceFlow SCM|
+    while (¿Datos válidos, unicidad y membresía DA-06?) is (No [E002/E003])
+        |Jefe de Proyecto (PU-09) / Bibliotecario (PU-05)|
+        :Corregir código duplicado u organización;
         |TraceFlow SCM|
-        :Validar unicidad de código/nombre\ny coherencia de plazos contractuales;
-    repeat while (¿Datos del proyecto válidos?) is (No [E002/E003]: Indicar duplicado o fecha inválida)
-    -> Sí;
-    :Crear proyecto con espacio lógico aislado,\nasignar participantes y habilitar las 3 bibliotecas\n(Trabajo, Soporte y Maestra);
-elseif (Actualizar parámetros o equipo [A001]) then
-    :Seleccionar proyecto existente y editar\nparámetros o integrantes asignados;
-    :Validar cambios y actualizar expediente\nconservando historial de auditoría;
-else (Archivar / cerrar proyecto [A002])
-    :Seleccionar proyecto finalizado y confirmar cierre;
-    :Cambiar estado a Archivado conservando\nLíneas Base en modo solo lectura;
+    endwhile (Sí)
+    :Crear proyecto en estado BORRADOR y habilitar\nconfiguración de equipo, MIMCP, entregables, GitHub y activación DA-04;
+elseif (Gestionar ciclo operativo: suspender / reactivar / cerrar [PU-09]) then
+    :Ejecutar transición permitida y auditar en la misma transacción;
+    :Actualizar bloqueo o habilitación SCM según estado y RN-13;
+else (Archivar proyecto cerrado [PU-05])
+    :Confirmar archivo desde estado CERRADO\n(estado UI pendiente en backlog complementario);
+    :Transicionar a ARCHIVADO preservando líneas base\ny bitácora SHA-256 en modo solo lectura;
 endif
 
 |TraceFlow SCM|
-:<color:white><b>FASE 3: Confirmación y Aviso</b></color>; <<#34495E>>
-:Registrar evento en auditoría, confirmar en pantalla\ny notificar al Bibliotecario (PU-05) para alta de ECS;
+:<color:white><b>FASE 3: Confirmación y Registro Auditable</b></color>; <<#34495E>>
+:Registrar evento en audit_log y actualizar directorio/ficha;
 stop
 @enduml

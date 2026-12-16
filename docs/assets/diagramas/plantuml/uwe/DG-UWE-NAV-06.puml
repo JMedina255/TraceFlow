@@ -4,7 +4,7 @@ skinparam roundcorner 8
 skinparam defaultFontName Arial
 skinparam packageStyle rectangle
 
-title <b>DG-UWE-NAV-06: Modelo de Navegación — Administrador de Configuración / Bibliotecario (PU-05)</b>
+title <b>DG-UWE-NAV-06: Modelo de Navegación — Bibliotecario SCM (PU-05)</b>
 
 skinparam class {
     BackgroundColor<<navClass>> #EBF8FF
@@ -13,43 +13,36 @@ skinparam class {
     BorderColor<<index>> #319795
     BackgroundColor<<process>> #FFF5F5
     BorderColor<<process>> #E53E3E
+    BackgroundColor<<placeholder>> #FEFCBF
+    BorderColor<<placeholder>> #B7791F
 }
 
 class "NAV-01: Inicio de Sesión" as NAV01 <<navClass>>
 class "NAV-02: Dashboard de Configuración (SCM)" as NAV02 <<navClass>>
 
-class "NAV-13: Catálogo de ECS" as NAV13 <<index>>
-class "NAV-14: Detalle ECS y Verificación SHA-256\n(CU-26)" as NAV14 <<navClass>>
-class "NAV-15: Explorador de Bibliotecas\n(Trabajo, Soporte, Maestra)" as NAV15 <<navClass>>
+class "NAV-03/04: Proyectos Asignados\n(/projects — Lectura + Archivo CERRADO)" as NAV03 <<index>>
+class "NAV-13/14: Catálogo, Registro, Historial\ny Comparador ECS (/projects/:id/ecs, /ecs)" as NAV13 <<index>>
 
-class "NAV-16: Consola Check-Out\n(CU-10, CU-11, RN-06)" as NAV16 <<process>>
-class "NAV-17: Consola Check-In\n(CU-12, RNF-03, RN-09)" as NAV17 <<process>>
-class "NAV-18: Historial de Versiones\n(CU-13)" as NAV18 <<index>>
+class "NAV-16: Operaciones SCM Check-Out / Check-In\n(/scm/operations, /ecns/:id — CU-10..12, RN-06)" as NAV16 <<process>>
+class "NAV-22: Líneas Base Congeladas\n(/baselines — CU-20, RN-02, RN-09)" as NAV22 <<process>>
+class "NAV-23: Rollback de Orden\n(CU-21/22, RN-08)" as NAV23 <<process>>
 
-class "NAV-22: Consola Líneas Base\n(CU-20, RN-02, RN-09)" as NAV22 <<process>>
-class "NAV-23: Consola de Rollback\n(CU-21, RN-08, RN-06)" as NAV23 <<process>>
-
-class "NAV-28: Gestión Usuarios y Roles\n(CU-01)" as NAV28 <<navClass>>
-class "NAV-26: Auditoría Inmutable (CU-27)" as NAV26 <<index>>
-class "NAV-27: Reportes de Estado (CU-28)" as NAV27 <<navClass>>
+class "NAV-26: Auditoría (/audit) [Placeholder]" as NAV26 <<placeholder>>
+class "NAV-27: Reportes (/reports) [Placeholder]" as NAV27 <<placeholder>>
 
 NAV01 -down-> NAV02 : Login exitoso
+NAV02 -down-> NAV03 : Proyectos Asignados
+NAV02 -down-> NAV13 : Inventario ECS y GitHub Sync
+NAV02 -down-> NAV16 : Check-Out / Check-In
+NAV02 -down-> NAV22 : Líneas Base CU-20
+NAV02 -down-> NAV23 : Rollback ECN
+NAV02 ..> NAV26 : Auditoría (Pend.)
+NAV02 ..> NAV27 : Reportes (Pend.)
 
-NAV02 -down-> NAV13 : Catálogo y Bibliotecas
-NAV02 -down-> NAV16 : Operaciones Check-Out
-NAV02 -down-> NAV17 : Operaciones Check-In
-NAV02 -down-> NAV22 : Líneas Base
-NAV02 -down-> NAV28 : IAM y Roles
-NAV02 -down-> NAV26 : Pistas Forenses
-NAV02 -down-> NAV27 : Generar Reportes
+NAV16 ..> NAV13 : Bloquea sync_lock y promueve TRABAJO <-> SOPORTE -> MAESTRA
+NAV22 ..> NAV13 : Congela versiones COMMITTED (sin mutación directa)
 
-NAV13 -right-> NAV14 : Inspeccionar ECS
-NAV14 -down-> NAV18 : Ver Historial
-NAV14 ..> NAV14 : [Acción: Validar Checksum SHA-256]
-
-NAV16 -down-> NAV15 : Bloquea y Transfiere a Trabajo
-NAV17 -down-> NAV15 : Custodia Permanente y Desbloqueo
-NAV22 -down-> NAV15 : Congela en Maestra (mayor.menor.parche)
-NAV23 -down-> NAV15 : Purga Trabajo y Libera sync_lock
-
+note bottom of NAV02
+  PU-05 ya no administra usuarios (/admin/users es exclusivo de PU-08).
+end note
 @enduml

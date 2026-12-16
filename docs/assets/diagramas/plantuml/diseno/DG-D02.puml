@@ -4,95 +4,76 @@ skinparam roundcorner 8
 skinparam defaultFontName Arial
 skinparam packageStyle rectangle
 
-title <b>DG-D02: Componentes del Monolito Modular Backend (MOD-01 a MOD-09)</b>
+title <b>DG-D02: Componentes del Monolito Modular NestJS (11 Módulos AppModule)</b>
 
-package "TraceFlow SCM Backend Application" {
+package "TraceFlow SCM Backend — AppModule (NestJS 11)" {
 
-    package "MOD-01: AuthModule" as M01 {
-        [AuthController] as C01
-        [AuthService] as S01
-        [UserRepositoryPort] as R01
-        C01 -down-> S01
-        S01 -down-> R01
+    package "AuthModule & UsersModule (MOD-01)" as M01 {
+        [AuthController / UsersController (PU-08)] as C01
+        [AuthService / UsersService] as S01
+        [AuthGuard / RolesGuard] as G01
+        C01 --> S01
     }
 
-    package "MOD-02: ProjectModule" as M02 {
-        [ProjectController] as C02
-        [ProjectService] as S02
-        [ProjectRepositoryPort] as R02
-        C02 -down-> S02
-        S02 -down-> R02
+    package "OrganizationsModule (MOD-10)" as M10 {
+        [OrganizationsController] as C10
+        [OrganizationsService] as S10
+        C10 --> S10
     }
 
-    package "MOD-03: ConfigItemModule" as M03 {
-        [ConfigItemController] as C03
-        [ConfigItemService] as S03
-        [ConfigItemRepositoryPort] as R03
-        C03 -down-> S03
-        S03 -down-> R03
+    package "ProjectsModule & MIMCP (MOD-02)" as M02 {
+        [ProjectsController / MethodologiesController] as C02
+        [ProjectsService / ProjectPlanningService] as S02
+        [ProjectPlanGeneratorService] as G02
+        C02 --> S02
+        S02 --> G02
     }
 
-    package "MOD-04: ChangeRequestModule" as M04 {
-        [ChangeRequestController] as C04
-        [ChangeRequestService] as S04
-        [ChangeRequestRepositoryPort] as R04
-        C04 -down-> S04
-        S04 -down-> R04
+    package "GitHubModule (MOD-11)" as M11 {
+        [GitHubController / GitHubWebhookController] as C11
+        [GitHubService / ProjectActivationService] as S11
+        [HttpGitHubApiClient / EventProcessor] as C11B
+        C11 --> S11
+        S11 --> C11B
     }
 
-    package "MOD-05: VersionControlModule" as M05 {
-        [VersionControlController] as C05
-        [VersionControlService] as S05
-        [VersionRepositoryPort] as R05
-        [SyncLockRepositoryPort] as RLock
-        C05 -down-> S05
-        S05 -down-> R05
-        S05 -down-> RLock
+    package "EcsModule (MOD-03 y CU-20)" as M03 {
+        [EcsController / BaselinesController] as C03
+        [EcsService / EcsRepository] as S03
+        C03 --> S03
     }
 
-    package "MOD-06: QualityModule" as M06 {
-        [QualityController] as C06
-        [QualityService] as S06
-        [QualityRepositoryPort] as R06
-        C06 -down-> S06
-        S06 -down-> R06
+    package "RfcsModule (MOD-04: RFC/CCB)" as M04 {
+        [RfcsController] as C04
+        [RfcsService (DA-04 + SoD)] as S04
+        C04 --> S04
     }
 
-    package "MOD-07: BaselineModule" as M07 {
-        [BaselineController] as C07
-        [BaselineService] as S07
-        [BaselineRepositoryPort] as R07
-        C07 -down-> S07
-        S07 -down-> R07
+    package "EcnsModule (MOD-04/05/06: ECN/SCM/QA/UAT)" as M05 {
+        [EcnsController] as C05
+        [EcnsService (Check-Out/In, QA, UAT, Rollback)] as S05
+        C05 --> S05
     }
 
-    package "MOD-08: IncidentModule" as M08 {
-        [IncidentController] as C08
-        [IncidentService] as S08
-        [IncidentRepositoryPort] as R08
-        C08 -down-> S08
-        S08 -down-> R08
+    package "DatabaseModule, AuditModule (MOD-07) & HealthModule" as M07 {
+        [AuditService (SHA-256)] as S07
+        [DatabaseService (pg Pool/ACID)] as DB00
+        [HealthController] as H00
     }
 
-    package "MOD-09: AuditModule" as M09 {
-        [AuditController] as C09
-        [AuditService] as S09
-        [AuditRepositoryPort] as R09
-        C09 -down-> S09
-        S09 -down-> R09
+    package "Pendientes Futuros (Sin Módulo Backend)" as MPEND #FFF5F5 {
+        [MOD-08: Incidencias (/incidents)] as M08
+        [MOD-09: Reportes exportables (/reports)] as M09
     }
 }
 
-' Relaciones públicas autorizadas entre servicios
-S04 .down.> S03 : Consulta metadatos ECS
-S04 .down.> S05 : Notifica ECN para Check-Out
-S05 .down.> S03 : Actualiza estado ECS
-S06 .down.> S05 : Verifica ECS en Soporte
-S07 .down.> S05 : Congela versión en Maestra
-S08 .down.> S04 : Deriva ticket a RFC
-S01 .up.> M09 : Emite evento de login/logout
-S04 .right.> M09 : Emite evento de cambio RFC/ECN
-S05 .right.> M09 : Emite evento de Check-In/Lock
-S07 .left.> M09 : Emite evento de congelación LB
-
+S02 ..> S11 : withScmEligibilityContext / DA-04
+S03 ..> S11 : Lectura árbol/commits/compare
+S04 ..> DB00 : assertProjectDa04Active
+S03 ..> DB00 : assertProjectActiveScm
+S05 ..> S07 : Trazabilidad Check-In/QA/UAT
+S01 ..> S07 : Auditoría acceso y admin
+S10 ..> S07 : Auditoría org/membresías
+S04 ..> S07 : Auditoría RFC/CCB
+S11 ..> S07 : Auditoría GitHub y ACTIVATED
 @enduml

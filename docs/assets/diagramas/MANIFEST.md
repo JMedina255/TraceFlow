@@ -2,8 +2,8 @@
 
 > **Proyecto:** TraceFlow SCM — Sistema de Gestión de Configuración de Software
 > **Organización:** ÉXODO S.A.C. | **Equipo:** C-SharkTeam
-> **Línea Base Documental:** Etapa 06 (Formalización Gráfica y Renderizado)<br>
-> **Fecha de Generación:** 25/11/2026 | **Total de Diagramas:** 133<br>
+> **Línea Base Documental:** `DOC-MVP-04` (Homologación Gráfica sobre línea base `fe87552`)<br>
+> **Fecha de Actualización:** 16/12/2026 | **Total de Diagramas:** 134<br>
 > **Estado Global:** 100% de especificaciones PlantUML modularizadas y renderizadas en formatos vectoriales (SVG) y rasterizados (PNG).
 
 ---
@@ -12,11 +12,11 @@
 
 | Categoría | Descripción y Dominio | Fuentes PUML | Renders SVG | Renders PNG | Documentos Destino | Estado |
 |---|---|:---:|:---:|:---:|---|:---:|
-| **Generales** | Modelos Generales del Sistema | 13 | 13 | 13 | FD03 (SRS) | ✅ 100% |
+| **Generales** | Modelos Generales del Sistema | 13 | 13 | 13 | FD03 (SRS) / SAD_FINAL | ✅ 100% |
 | **Analisis** | Modelos de Análisis y Casos de Uso (BCE/Secuencias) | 72 | 72 | 72 | FD03 (SRS) / FD04 (SAD Análisis) | ✅ 100% |
-| **Diseno** | Modelos Arquitectónicos y Secuencias de Diseño | 27 | 27 | 27 | FD05 (SAD Diseño) | ✅ 100% |
-| **Uwe** | Modelos UWE de Navegación y Presentación UI | 21 | 21 | 21 | FD05 (SAD Diseño) | ✅ 100% |
-| **TOTAL CONSOLIDADO** | **Inventario Gráfico Oficial de TraceFlow SCM** | **133** | **133** | **133** | **FD03, FD04, FD05** | **✅ 100%** |
+| **Diseno** | Modelos Arquitectónicos y Secuencias de Diseño | 28 | 28 | 28 | SAD_FINAL / DICCIONARIO / FD05 | ✅ 100% |
+| **Uwe** | Modelos UWE de Navegación y Presentación UI | 21 | 21 | 21 | SAD_FINAL / FD05 (SAD Diseño) | ✅ 100% |
+| **TOTAL CONSOLIDADO** | **Inventario Gráfico Oficial de TraceFlow SCM** | **134** | **134** | **134** | **FD03, SAD_FINAL, DICCIONARIO, FD04, FD05** | **✅ 100%** |
 
 ---
 
@@ -134,7 +134,7 @@
 | `DG-DSEQ-21` | Secuencia Técnica de Diseño | Revertir Versión de ECS - Rollback en Biblioteca de Trabajo (CU-21, RN-08) | [`DG-DSEQ-21.puml`](plantuml/diseno/DG-DSEQ-21.puml) | [SVG](render/diseno/DG-DSEQ-21.svg) | [PNG](render/diseno/DG-DSEQ-21.png) | `FD05` | ✅ Renderizado (SVG + PNG) |
 | `DG-DSEQ-29` | Secuencia Técnica de Diseño | Validar Aceptación del Cambio por el Usuario (UAT) (CU-29, RN-09) | [`DG-DSEQ-29.puml`](plantuml/diseno/DG-DSEQ-29.puml) | [SVG](render/diseno/DG-DSEQ-29.svg) | [PNG](render/diseno/DG-DSEQ-29.png) | `FD05` | ✅ Renderizado (SVG + PNG) |
 | `DG-DSEQ-30` | Secuencia Técnica de Diseño | Autorizar Cambio Menor por Autoridad Delegada Compartida (CU-30, RN-01, RN-05) | [`DG-DSEQ-30.puml`](plantuml/diseno/DG-DSEQ-30.puml) | [SVG](render/diseno/DG-DSEQ-30.svg) | [PNG](render/diseno/DG-DSEQ-30.png) | `FD05` | ✅ Renderizado (SVG + PNG) |
-| `DG-ER-ACTUAL` | Modelo Relacional Físico | Modelo Relacional Físico Vigente (Supabase traceflow - 21 Tablas) | [`DG-ER-ACTUAL.puml`](plantuml/diseno/DG-ER-ACTUAL.puml) | [SVG](render/diseno/DG-ER-ACTUAL.svg) | [PNG](render/diseno/DG-ER-ACTUAL.png) | `DICCIONARIO_DATOS / SAD_FINAL` | ✅ Renderizado (SVG + PNG) |
+| `DG-ER-ACTUAL` | Modelo Relacional Físico | Modelo Relacional Físico Vigente (traceflow — 40 Tablas) | [`DG-ER-ACTUAL.puml`](plantuml/diseno/DG-ER-ACTUAL.puml) | [SVG](render/diseno/DG-ER-ACTUAL.svg) | [PNG](render/diseno/DG-ER-ACTUAL.png) | `DICCIONARIO_DATOS / SAD_FINAL` | ✅ Homologado (SVG + PNG) |
 | `DG-ER-OBJETIVO` | Modelo Relacional Objetivo | Modelo Relacional Objetivo en Español (Esquema traceflow - 21 Tablas) | [`DG-ER-OBJETIVO.puml`](plantuml/diseno/DG-ER-OBJETIVO.puml) | [SVG](render/diseno/DG-ER-OBJETIVO.svg) | [PNG](render/diseno/DG-ER-OBJETIVO.png) | `DICCIONARIO_DATOS / SAD_FINAL` | ✅ Renderizado (SVG + PNG) |
 | `DG-INIT-01` | Modelo Arquitectónico | Diagrama de Contexto del Sistema (TraceFlow SCM TO-BE) | [`DG-INIT-01.puml`](plantuml/diseno/DG-INIT-01.puml) | [SVG](render/diseno/DG-INIT-01.svg) | [PNG](render/diseno/DG-INIT-01.png) | `FD03` | ✅ Renderizado (SVG + PNG) |
 | `DG-INIT-02` | Modelo Arquitectónico | Arquitectura por Componentes Backend TO-BE (Monolito Modular) | [`DG-INIT-02.puml`](plantuml/diseno/DG-INIT-02.puml) | [SVG](render/diseno/DG-INIT-02.svg) | [PNG](render/diseno/DG-INIT-02.png) | `FD03` | ✅ Renderizado (SVG + PNG) |

@@ -6,29 +6,36 @@ skinparam packageStyle rectangle
 
 title <b>DG-INIT-03: Modelo de Organización y Multiproyecto (DA-01, DA-02, DA-06)</b>
 
-package "Nivel Organización (DA-02: Tenant Raíz)" {
+package "Nivel Plataforma y Organización (DA-02 / DA-06)" {
     class Organization {
         +UUID id
-        +VARCHAR code (ORG-001)
-        +VARCHAR name (ÉXODO S.A.C.)
-        +VARCHAR slug (exodo-sac)
-        +VARCHAR status (ACTIVE)
+        +VARCHAR code
+        +VARCHAR name
+        +VARCHAR slug
+        +VARCHAR status (ACTIVE, SUSPENDED, ARCHIVED)
     }
 
     class OrganizationMember {
         +UUID id
         +UUID organization_id
         +UUID user_id
-        +VARCHAR role_in_org (OWNER, ADMIN, MEMBER)
-        +VARCHAR status (ACTIVE)
+        +VARCHAR org_role (OWNER, ADMIN, MEMBER, AUDITOR)
+        +VARCHAR status (ACTIVE, SUSPENDED)
     }
 
     class AppUser {
         +UUID id
-        +VARCHAR code (USR-001)
-        +VARCHAR username
+        +VARCHAR code
         +VARCHAR email
-        +VARCHAR status (ACTIVE)
+        +BOOLEAN can_create_projects
+        +VARCHAR status (ACTIVE, INACTIVE, SUSPENDED)
+    }
+
+    class UserInvitation {
+        +UUID id
+        +VARCHAR channel (EMAIL, GITHUB)
+        +INT intended_role_id (prohibido PU-08)
+        +VARCHAR status (PENDING..ACCEPTED)
     }
 }
 
@@ -36,50 +43,50 @@ package "Nivel Proyecto (DA-01: Espacio Aislado)" {
     class Project {
         +UUID id
         +UUID organization_id
-        +VARCHAR code (PRJ-001)
-        +VARCHAR project_key (EXO-CORE)
-        +VARCHAR name
-        +VARCHAR status (BORRADOR, ACTIVO, ...)
+        +VARCHAR code
+        +VARCHAR status (BORRADOR..ACTIVO..ARCHIVADO)
+        +VARCHAR active_baseline_version
     }
 
     class ProjectTeamRole {
         +UUID id
         +UUID project_id
         +UUID user_id
-        +INT role_id (PU-01..PU-07)
-        +VARCHAR functional_title
-        +BOOLEAN is_lead
+        +INT role_id (PU-01..PU-09)
+        +VARCHAR status (ACTIVE, INACTIVE)
     }
 
     class GitHubIntegration {
         +UUID id
         +UUID project_id
+        +BIGINT installation_id
+        +BIGINT github_repo_id
         +VARCHAR repo_full_name
-        +VARCHAR validation_status (VALIDATED)
-        +VARCHAR default_branch (main)
+        +VARCHAR validation_status (VALIDATED, UNLINKED, ...)
     }
 
     class ProjectMethodology {
         +UUID id
         +UUID project_id
-        +VARCHAR methodology_type (SCRUM)
-        +INT iteration_duration_weeks
+        +VARCHAR active_template_id
+        +UUID current_snapshot_id
     }
 }
 
 Organization "1" *-- "0..*" Project : agrupa (DA-02)
 Organization "1" *-- "1..*" OrganizationMember : administra
 AppUser "1" <-- "0..*" OrganizationMember : pertenece (DA-06)
+Organization "1" *-- "0..*" UserInvitation : registra
 
-Project "1" *-- "1..*" ProjectTeamRole : asigna equipo
-ProjectTeamRole --> AppUser : referencia usuario registrado
-Project "1" *-- "1" GitHubIntegration : vincula obligatoriamente (DA-04)
-Project "1" *-- "0..1" ProjectMethodology : adopta
+Project "1" *-- "1..*" ProjectTeamRole : asigna equipo (SoD)
+ProjectTeamRole --> AppUser : referencia usuario activo
+Project "1" *-- "0..1" GitHubIntegration : vincula (DA-04)
+Project "1" *-- "0..1" ProjectMethodology : adopta MIMCP
 
 note bottom of OrganizationMember
-  <b>Regla DA-06:</b> Solo usuarios registrados
-  y activos como OrganizationMember
-  pueden ser asignados a un proyecto.
+  <b>Regla DA-06 y trg_check_project_team_role_org:</b>
+  Solo usuarios con membresía ACTIVE en la organización
+  pueden incorporarse o operar en sus proyectos.
+  PU-08 no ingresa a equipos operativos SCM.
 end note
-
 @enduml

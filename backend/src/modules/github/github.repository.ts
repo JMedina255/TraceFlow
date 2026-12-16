@@ -18,6 +18,18 @@ import type {
   PersistedGitHubConfig,
 } from './github-config-context.js';
 
+interface GitHubEventInput {
+  deliveryId: string;
+  eventType: string;
+  action?: string | null;
+  installationId: number;
+  githubRepoId?: number | null;
+  projectId?: string | null;
+  payload: any;
+  status?: GitHubEventProcessingStatus;
+  correlationStatus?: GitHubEventCorrelationStatus;
+}
+
 @Injectable()
 export class GitHubRepository {
   private mockIntegrations: GitHubIntegrationEntity[] = [];
@@ -339,6 +351,38 @@ export class GitHubRepository {
     );
   }
 
+  async findWebhookProject(
+    repoId: number,
+    installationId: number,
+    targetProjectId?: string | null,
+    client?: pg.PoolClient | null,
+  ): Promise<string | null> {
+    if (this.db.getDatabaseMode() === 'postgres') {
+      const sql = `
+        SELECT p.id FROM traceflow.github_integration i
+        JOIN traceflow.project p ON p.id = i.project_id
+        JOIN traceflow.organization_github_installation a
+          ON a.organization_id = p.organization_id AND a.installation_id = i.installation_id
+        WHERE i.github_repo_id = $1 AND i.installation_id = $2
+          AND i.validation_status = 'VALIDATED' AND a.status = 'ACTIVE'
+          AND ($3::text IS NULL OR p.id::text = $3 OR p.code = $3)
+        LIMIT 1;
+      `;
+      const params = [repoId, installationId, targetProjectId ?? null];
+      const result = client ? await client.query(sql, params) : await this.db.query(sql, params);
+      return result.rows[0]?.id ?? null;
+    }
+
+    const integration = this.mockIntegrations.find((item) =>
+      item.github_repo_id === repoId && item.installation_id === installationId &&
+      item.validation_status === 'VALIDATED' && (!targetProjectId || targetProjectId === item.project_id),
+    );
+    const active = this.mockInstallations.some((item) =>
+      item.installation_id === installationId && item.status === 'ACTIVE',
+    );
+    return active ? integration?.project_id ?? null : null;
+  }
+
   async findActiveIntegrationsByRepoIds(
     repoIds: number[],
     client?: pg.PoolClient | null
@@ -604,20 +648,21 @@ export class GitHubRepository {
   // ==========================================================================
   // H04B / H04B-R — GESTIÓN DE EVENTOS DE WEBHOOKS (traceflow.github_event)
   // ==========================================================================
-  async saveEvent(
-    data: {
-      deliveryId: string;
-      eventType: string;
-      action?: string | null;
-      installationId: number;
-      githubRepoId?: number | null;
-      projectId?: string | null;
-      payload: any;
-      status?: GitHubEventProcessingStatus;
-      correlationStatus?: GitHubEventCorrelationStatus;
-    },
-    client?: pg.PoolClient | null
-  ): Promise<GitHubEventEntity> {
+  async saveEvent(data: GitHubEventInput, client?: pg.PoolClient | null): Promise<GitHubEventEntity> {
+    const event = await this.writeEvent(data, client, false);
+    if (!event) throw new Error('No se pudo guardar el evento GitHub.');
+    return event;
+  }
+
+  async insertWebhookEvent(data: GitHubEventInput, client: pg.PoolClient | null): Promise<GitHubEventEntity | null> {
+    return this.writeEvent(data, client, true);
+  }
+
+  private async writeEvent(
+    data: GitHubEventInput,
+    client: pg.PoolClient | null | undefined,
+    ignoreDuplicate: boolean,
+  ): Promise<GitHubEventEntity | null> {
     const status = data.status || 'PENDING';
     const correlationStatus = data.correlationStatus || 'NONE';
     if (this.db.getDatabaseMode() === 'postgres') {
@@ -627,8 +672,7 @@ export class GitHubRepository {
         ) VALUES (
           $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9
         )
-        ON CONFLICT (delivery_id) DO UPDATE SET
-          last_attempt_at = NOW()
+        ON CONFLICT (delivery_id) ${ignoreDuplicate ? 'DO NOTHING' : 'DO UPDATE SET last_attempt_at = NOW()'}
         RETURNING *;
       `;
       const params = [
@@ -645,11 +689,12 @@ export class GitHubRepository {
       const res = client
         ? await client.query(sql, params)
         : await this.db.query<GitHubEventEntity>(sql, params);
-      return this.mapEventRow(res.rows[0]);
+      return res.rows[0] ? this.mapEventRow(res.rows[0]) : null;
     }
 
     const existing = this.mockEvents.find((e) => e.delivery_id === data.deliveryId);
     if (existing) {
+      if (ignoreDuplicate) return null;
       existing.last_attempt_at = new Date().toISOString();
       return existing;
     }
@@ -1340,9 +1385,17 @@ export class GitHubRepository {
     reason: string;
     status: GitHubEventCorrelationStatus;
   }> {
-    const rfcMatch = commitMessage.match(/\b(RFC-\d{4}-\d{4}|RFC-\d+)\b/i);
-    const ecnMatch = commitMessage.match(/\b(ECN-\d{4}-\d{4}|ECN-\d+)\b/i);
-    const code = (rfcMatch?.[1] || ecnMatch?.[1] || '').toUpperCase();
+    const references = [...new Set(commitMessage.toUpperCase().match(
+      /\b(?:RFC|ECN)-(?:\d{4}-\d{4}|\d+)(?![\w-])/g,
+    ) ?? [])];
+    const rfcs = references.filter((reference) => reference.startsWith('RFC-'));
+    const ecns = references.filter((reference) => reference.startsWith('ECN-'));
+    if (rfcs.length > 1 || ecns.length > 1) {
+      return { authorized: false, reason: 'El cambio cita expedientes SCM ambiguos.', status: 'RECHAZADO' };
+    }
+    const [rfcCode] = rfcs;
+    const [ecnCode] = ecns;
+    const code = rfcCode ?? ecnCode;
 
     if (!code) {
       return {
@@ -1364,6 +1417,7 @@ export class GitHubRepository {
           r.target_ecs_id,
           co.id AS change_order_id,
           co.code AS change_order_code,
+          co.ecs_id AS change_order_ecs_id,
           co.status AS change_order_status,
           co.assigned_developer_id,
           ci.id AS config_item_id,
@@ -1373,15 +1427,17 @@ export class GitHubRepository {
           sl.status AS sync_lock_status
         FROM traceflow.change_request r
         JOIN traceflow.project p ON p.id = r.project_id
-        LEFT JOIN traceflow.change_order co ON co.rfc_id = r.id AND co.status IN ('EMITIDA', 'EN_EJECUCION')
-        LEFT JOIN traceflow.config_item ci ON ci.id = r.target_ecs_id
-        LEFT JOIN traceflow.sync_lock sl ON sl.change_order_id = co.id AND sl.status = 'ACTIVE'
-        WHERE (UPPER(r.code) = $1 OR UPPER(co.code) = $1)
-        LIMIT 1;
+        LEFT JOIN traceflow.change_order co ON co.rfc_id = r.id
+          AND (co.status IN ('EMITIDA', 'EN_EJECUCION') OR UPPER(co.code) = $2)
+        LEFT JOIN traceflow.config_item ci ON ci.id = r.target_ecs_id AND ci.project_id = r.project_id
+        LEFT JOIN traceflow.sync_lock sl ON sl.change_order_id = co.id
+          AND sl.ecs_id = co.ecs_id AND sl.status = 'ACTIVE'
+        WHERE (UPPER(r.code) = $1 OR UPPER(co.code) = $2);
       `;
+      const params = [rfcCode ?? null, ecnCode ?? null];
       const res = client
-        ? await client.query(sql, [code])
-        : await this.db.query(sql, [code]);
+        ? await client.query(sql, params)
+        : await this.db.query(sql, params);
 
       if (res.rows.length === 0) {
         return {
@@ -1391,7 +1447,14 @@ export class GitHubRepository {
         };
       }
 
-      const row = res.rows[0];
+      const candidates = res.rows.filter((row) =>
+        (!rfcCode || row.rfc_code.toUpperCase() === rfcCode) &&
+        (!ecnCode || row.change_order_code?.toUpperCase() === ecnCode),
+      );
+      if (candidates.length !== 1) {
+        return { authorized: false, reason: 'La RFC y la ECN citadas no identifican una orden unívoca.', status: 'RECHAZADO' };
+      }
+      const row = candidates[0];
 
       // Comprobar pertenencia al proyecto
       if (row.rfc_project_id !== projectId && row.project_code !== projectId) {
@@ -1417,7 +1480,7 @@ export class GitHubRepository {
       }
 
       // Comprobar existencia de Orden de Cambio activa
-      if (!row.change_order_id) {
+      if (!row.change_order_id || !['EMITIDA', 'EN_EJECUCION'].includes(row.change_order_status)) {
         return {
           authorized: false,
           rfcId: row.rfc_id,
@@ -1425,6 +1488,10 @@ export class GitHubRepository {
           reason: `La RFC '${row.rfc_code}' no dispone de una Orden de Cambio (ECN) válida en ejecución para habilitar cambios en el repositorio.`,
           status: 'PENDIENTE_DE_CORRELACION',
         };
+      }
+
+      if (!row.config_item_id || row.change_order_ecs_id !== row.config_item_id) {
+        return { authorized: false, reason: 'El ECS de la ECN difiere del expediente RFC.', status: 'RECHAZADO' };
       }
 
       // H04B-C: Comprobar bloqueo sync_lock activo coherente con la ECN y el ECS
@@ -1519,19 +1586,13 @@ export class GitHubRepository {
     }
 
     // Modo Mock
-    let matchedRfc = this.mockRfcs.find(
-      (r) =>
-        (r.code?.toUpperCase() === code || r.id === code) &&
-        (r.project_id === projectId || (projectId === 'b0000001-0000-0000-0000-000000000001' && r.project_id === 'PRJ-001'))
+    const explicitOrder = ecnCode && this.mockChangeOrders.find((c) => c.code?.toUpperCase() === ecnCode);
+    const matchedRfc = this.mockRfcs.find((r) => rfcCode
+      ? r.code?.toUpperCase() === rfcCode
+      : r.id === explicitOrder?.rfc_id,
     );
-    let matchedCo = this.mockChangeOrders.find((c) => c.code?.toUpperCase() === code || c.rfc_id === matchedRfc?.id);
 
-    if (!matchedRfc && !matchedCo) {
-      matchedRfc = this.mockRfcs.find((r) => r.code?.toUpperCase() === code || r.id === code);
-      matchedCo = this.mockChangeOrders.find((c) => c.code?.toUpperCase() === code || c.rfc_id === matchedRfc?.id);
-    }
-
-    if (!matchedRfc && !matchedCo) {
+    if (!matchedRfc && !explicitOrder) {
       return {
         authorized: false,
         reason: `El expediente SCM '${code}' no existe en la persistencia del sistema.`,
@@ -1539,14 +1600,11 @@ export class GitHubRepository {
       };
     }
 
-    if (!matchedRfc) {
-      matchedRfc = this.mockRfcs.find((r) => r.id === matchedCo?.rfc_id);
-    }
-    if (!matchedRfc) {
+    if (!matchedRfc || (ecnCode && (!explicitOrder || explicitOrder.rfc_id !== matchedRfc.id))) {
       return {
         authorized: false,
-        reason: `No se encontró RFC vinculada a la orden '${code}'.`,
-        status: 'OUT_OF_BAND',
+        reason: 'La RFC y la ECN citadas no identifican una orden unívoca.',
+        status: 'RECHAZADO',
       };
     }
 
@@ -1575,7 +1633,12 @@ export class GitHubRepository {
       };
     }
 
-    matchedCo = matchedCo || this.mockChangeOrders.find((c) => c.rfc_id === matchedRfc.id && ['EMITIDA', 'EN_EJECUCION'].includes(c.status));
+    const activeOrders = this.mockChangeOrders.filter((c) => c.rfc_id === matchedRfc.id &&
+      ['EMITIDA', 'EN_EJECUCION'].includes(c.status) && (!ecnCode || c === explicitOrder));
+    if (activeOrders.length > 1) {
+      return { authorized: false, reason: 'La RFC tiene más de una ECN activa.', status: 'RECHAZADO' };
+    }
+    const [matchedCo] = activeOrders;
     if (!matchedCo) {
       return {
         authorized: false,
@@ -1587,7 +1650,11 @@ export class GitHubRepository {
     }
 
     // H04B-C: Comprobar bloqueo sync_lock activo coherente con la ECN y el ECS
-    const activeLock = this.mockSyncLocks.find((l) => l.change_order_id === matchedCo.id && l.status === 'ACTIVE');
+    if (matchedCo.ecs_id !== matchedRfc.target_ecs_id) {
+      return { authorized: false, reason: 'El ECS de la ECN difiere del expediente RFC.', status: 'RECHAZADO' };
+    }
+    const activeLock = this.mockSyncLocks.find((l) => l.change_order_id === matchedCo.id &&
+      l.ecs_id === matchedCo.ecs_id && l.status === 'ACTIVE');
     if (!activeLock) {
       return {
         authorized: false,
@@ -1752,6 +1819,7 @@ export class GitHubRepository {
 
   async updateIntegrationStatusByRepoId(
     repoId: number,
+    installationId: number,
     status: GitHubValidationStatus,
     errorMessage?: string | null,
     client?: pg.PoolClient | null
@@ -1762,16 +1830,18 @@ export class GitHubRepository {
         SET validation_status = $2,
             validation_error_message = $3,
             updated_at = NOW()
-        WHERE github_repo_id = $1
+        WHERE github_repo_id = $1 AND installation_id = $4 AND validation_status <> 'UNLINKED'
         RETURNING project_id;
       `;
       const res = client
-        ? await client.query(sql, [repoId, status, errorMessage || null])
-        : await this.db.query(sql, [repoId, status, errorMessage || null]);
+        ? await client.query(sql, [repoId, status, errorMessage || null, installationId])
+        : await this.db.query(sql, [repoId, status, errorMessage || null, installationId]);
       return res.rows[0]?.project_id || null;
     }
 
-    const item = this.mockIntegrations.find((i) => i.github_repo_id === repoId);
+    const item = this.mockIntegrations.find((i) =>
+      i.github_repo_id === repoId && i.installation_id === installationId && i.validation_status !== 'UNLINKED',
+    );
     if (!item) return null;
     item.validation_status = status;
     item.validation_error_message = errorMessage || null;
@@ -2091,6 +2161,24 @@ export class GitHubRepository {
     );
     if (!confirmed) throw new Error('No fue posible confirmar la configuración Git del proyecto.');
     return this.mapGitConfigRevisionRow(confirmed);
+  }
+
+  async hasLiveGitConfigConfirmation(
+    revision: GitHubConfigRevision,
+    integrationId: string,
+    client: pg.PoolClient,
+  ): Promise<boolean> {
+    const { rows: [row] } = await client.query<{ accredited: boolean }>(
+      `SELECT EXISTS (
+        SELECT 1 FROM traceflow.audit_log
+        WHERE project_id = $1 AND entity_id = $2 AND entity_name = 'project_github_config_revision'
+          AND event_code = 'PROJECT_GIT_CONFIG_CONFIRMED' AND result_status = 'SUCCESS'
+          AND payload_diff @> jsonb_build_object('simulatedMode', false, 'realLinkAccredited', true,
+            'githubIntegrationId', $3::text, 'contentHash', $4::text)
+      ) AS accredited`,
+      [revision.projectId, revision.id, integrationId, revision.contentHash],
+    );
+    return row.accredited;
   }
 
   async findGitHubConfigContextRecords(

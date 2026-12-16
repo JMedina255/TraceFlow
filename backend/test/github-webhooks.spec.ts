@@ -68,7 +68,7 @@ describe('TraceFlow SCM — INIT-H04B-R: Cierre de Gobernanza, Idempotencia y Re
     githubRepo = new GitHubRepository(db);
     githubClient = new MockGitHubApiClient();
     eventProcessor = new GitHubEventProcessorService(githubRepo, auditService, githubClient);
-    webhookService = new GitHubWebhookService(githubRepo, auditService, eventProcessor);
+    webhookService = new GitHubWebhookService(githubRepo, auditService, eventProcessor, db);
     webhookController = new GitHubWebhookController(webhookService);
     projectWebhookController = new GitHubProjectWebhookController(webhookService);
 

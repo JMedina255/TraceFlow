@@ -19,6 +19,8 @@ import type {
 } from '../../types/deliverablesDirectory';
 import type {
   GitHubBranchesData,
+  GitHubRepositoryCapabilities,
+  GitHubCollaboratorsData,
   GitHubConfigContextData,
   GitHubDiagnosticsData,
   GitHubDirectoryData,
@@ -343,6 +345,16 @@ export const projectsApi = {
     );
   },
 
+  getGitHubRepoCapabilities: (
+    id: string, owner: string, repo: string, installationId: number, branch: string, signal?: AbortSignal,
+  ) => {
+    const query = new URLSearchParams({ installationId: String(installationId), branch });
+    return request<{ data: GitHubRepositoryCapabilities }>(
+      `/projects/${encodeURIComponent(id)}/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/capabilities?${query}`,
+      { signal },
+    );
+  },
+
   getGitHubRepoBranches: (
     id: string,
     owner: string,
@@ -357,6 +369,24 @@ export const projectsApi = {
     const qs = params.toString();
     return request<{ data: GitHubBranchesData }>(
       `/projects/${encodeURIComponent(id)}/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches${qs ? `?${qs}` : ''}`,
+      { signal },
+    );
+  },
+
+  getGitHubRepoCollaborators: (
+    id: string,
+    owner: string,
+    repo: string,
+    query: { installationId: number; page: number; pageSize: number },
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams({
+      installationId: String(query.installationId),
+      page: String(query.page),
+      pageSize: String(query.pageSize),
+    });
+    return request<{ data: GitHubCollaboratorsData }>(
+      `/projects/${encodeURIComponent(id)}/github/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/collaborators?${params}`,
       { signal },
     );
   },

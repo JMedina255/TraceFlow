@@ -3,6 +3,7 @@ import type {
   GitHubDirectoryLinkStatus,
   GitHubDirectoryRepositoryItem,
   GitHubRepoEffectiveAccess,
+  GitHubRepositoryCapabilities,
 } from '../../types/github';
 
 export const LINK_STATUS_META: Record<GitHubDirectoryLinkStatus, { label: string; badgeClass: string }> = {
@@ -22,17 +23,30 @@ export const LINK_STATUS_META: Record<GitHubDirectoryLinkStatus, { label: string
 
 export const ACCESS_META: Record<GitHubRepoEffectiveAccess, { label: string; badgeClass: string }> = {
   WRITE_PUSH: {
-    label: 'Lectura y escritura (push)',
+    label: 'Escritura acreditada',
     badgeClass: 'border-indigo-300 bg-indigo-100 text-indigo-950',
   },
   READ_ONLY: {
-    label: 'Solo lectura (sin push)',
+    label: 'Solo lectura acreditada',
     badgeClass: 'border-sky-300 bg-sky-100 text-sky-950',
   },
   NO_ACCESS: {
     label: 'Sin acceso',
     badgeClass: 'border-rose-300 bg-rose-100 text-rose-950',
   },
+  SIMULATED: {
+    label: 'Escritura simulada',
+    badgeClass: 'border-amber-300 bg-amber-100 text-amber-950',
+  },
+};
+
+export const BRANCH_WRITE_LABEL: Record<GitHubRepositoryCapabilities['writeStatus'], string> = {
+  SIMULATED: 'Simulación de escritura',
+  NOT_GRANTED: 'Token sin permiso de escritura vigente',
+  NOT_VERIFIED: 'Escritura sin acreditar en esta rama',
+  RESTRICTED: 'Escritura restringida por reglas o protección de rama',
+  UNAVAILABLE: 'GitHub no permitió verificar las reglas de rama',
+  VERIFIED: 'Escritura acreditada en esta rama',
 };
 
 export const VISIBILITY_LABELS: Record<'public' | 'private' | 'internal', string> = {

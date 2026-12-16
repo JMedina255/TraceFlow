@@ -242,6 +242,7 @@ export function validateTempGitConfig(input: {
   canConfigure: boolean;
   canReadCatalog: boolean;
   canLinkApp?: boolean;
+  canWriteSelectedBranch: boolean;
   selectedRepo: GitHubDirectoryRepositoryItem | null;
   existingBranches: string[];
   ecsReferences: GitHubConfigContextEcsReference[];
@@ -366,9 +367,9 @@ export function validateTempGitConfig(input: {
     structuralErrors.push('El repositorio ya está vinculado a otro proyecto en TraceFlow.');
     operationalBlocking.push('El repositorio ya pertenece operativamente a otro proyecto.');
   }
-  if (input.selectedRepo && !input.selectedRepo.permissions.push) {
+  if (input.selectedRepo && !input.canWriteSelectedBranch) {
     operationalBlocking.push(
-      'El repositorio seleccionado está en solo lectura (push=false): puedes guardar borrador, pero la confirmación operativa requiere push.',
+      'La confirmación operativa requiere escritura acreditada en la rama seleccionada.',
     );
   }
   if (input.canLinkApp === false) {
@@ -506,6 +507,38 @@ export function summarizeBranchSync(
   };
 }
 
+export function getConfirmedGitConfigMeta(persistence: GitHubConfigContextData['persistence'] | undefined) {
+  const revision = persistence?.confirmed;
+  if (!revision || !persistence) return null;
+
+  if (!persistence.linkedIntegration) {
+    return {
+      label: `Revisión desvinculada v${revision.version}`,
+      detail: 'vínculo local retirado',
+      badgeClass: 'border-slate-300 bg-slate-100 text-slate-950',
+    };
+  }
+  if (persistence.clientMode === 'mock') {
+    return {
+      label: `Confirmación simulada v${revision.version}`,
+      detail: 'simulación local, sin acreditación live',
+      badgeClass: 'border-amber-300 bg-amber-100 text-amber-950',
+    };
+  }
+  if (persistence.realLinkAccredited) {
+    return {
+      label: `Vinculación real v${revision.version}`,
+      detail: 'acreditada en GitHub live',
+      badgeClass: 'border-emerald-300 bg-emerald-100 text-emerald-950',
+    };
+  }
+  return {
+    label: `Vinculación live degradada v${revision.version}`,
+    detail: 'vínculo live sin acreditación vigente',
+    badgeClass: 'border-rose-300 bg-rose-100 text-rose-950',
+  };
+}
+
 export function getActiveLinkBannerMeta(persistence: GitHubConfigContextData['persistence'] | undefined): {
   kind: 'LINKED_LIVE' | 'LINKED_MOCK' | 'DEGRADED' | 'UNLINKED' | 'NONE';
   label: string;
@@ -521,6 +554,13 @@ export function getActiveLinkBannerMeta(persistence: GitHubConfigContextData['pe
         kind: 'DEGRADED',
         label: `Vínculo degradado (${linked.validationStatus})`,
         detail: linked.validationErrorMessage || `Requiere verificar acceso sobre ${linked.repoFullName}.`,
+      };
+    }
+    if (!isMock && !linked.hasAccreditedWrite) {
+      return {
+        kind: 'DEGRADED',
+        label: 'Escritura pendiente de acreditación',
+        detail: `Verifica el acceso vigente sobre ${linked.defaultBranch} en ${linked.repoFullName}.`,
       };
     }
     return isMock

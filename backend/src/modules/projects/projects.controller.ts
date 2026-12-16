@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import { ProjectsService } from './projects.service.js';
 import { ProjectPlanningService } from './project-planning.service.js';
-import { AuthGuard } from '../../common/guards/auth.guard.js';
+import { AuthGuard, ReadOnlySession } from '../../common/guards/auth.guard.js';
 import { RolesGuard } from '../../common/guards/roles.guard.js';
 import { Roles } from '../../common/decorators/roles.decorator.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
@@ -104,6 +104,22 @@ export class ProjectsController {
       total: data.length,
       data,
     };
+  }
+
+  @Get(':id/setup/team-eligibility')
+  @ReadOnlySession()
+  @UseGuards(RolesGuard)
+  @Roles('PU-09')
+  async validateScmTeamEligibility(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return { data: await this.planningService.validateScmTeamEligibility(id, user) };
+  }
+
+  @Get(':id/setup/methodology-eligibility')
+  @ReadOnlySession()
+  @UseGuards(RolesGuard)
+  @Roles('PU-09')
+  async validateScmMethodologyEligibility(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return { data: await this.planningService.validateScmMethodologyEligibility(id, user) };
   }
 
   @Get(':id/team-directory')

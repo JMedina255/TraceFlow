@@ -1,5 +1,8 @@
-import { Injectable, CanActivate, ExecutionContext, UnauthorizedException, Inject } from '@nestjs/common';
+import { Injectable, CanActivate, ExecutionContext, UnauthorizedException, Inject, SetMetadata } from '@nestjs/common';
 import { AuthService } from '../../modules/auth/auth.service.js';
+
+const readOnlySessionKey = Symbol('readOnlySession');
+export const ReadOnlySession = () => SetMetadata(readOnlySessionKey, true);
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -13,7 +16,10 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException('No se proporcionó una sesión activa válida.');
     }
 
-    const user = await this.authService.validateSessionToken(sessionToken);
+    const readOnly = Reflect.getMetadata(readOnlySessionKey, context.getHandler()) === true;
+    const user = readOnly
+      ? await this.authService.validateSessionToken(sessionToken, { readOnly })
+      : await this.authService.validateSessionToken(sessionToken);
     if (!user) {
       throw new UnauthorizedException('La sesión ha expirado, fue revocada o es inválida.');
     }

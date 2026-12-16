@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import { Injectable, Logger } from '@nestjs/common';
 import type {
   GitHubBranchSummary,
+  GitHubCollaboratorSummary,
   GitHubCommitDetails,
   GitHubInstallationDetails,
   GitHubRepoDetails,
@@ -13,13 +14,19 @@ import {
   sanitizeGitHubDiagnosticText,
 } from './github-diagnostics.js';
 
+export interface InstallationToken {
+  token: string;
+  expiresAt: string;
+  permissions?: Record<string, string>;
+}
+
 export interface IGitHubApiClient {
   readonly isMock: boolean;
   generateAppJwt(): string;
   probeAppConnection(): Promise<GitHubAppProbeResult>;
-  getInstallationAccessToken(installationId: number): Promise<{ token: string; expiresAt: string }>;
+  getInstallationAccessToken(installationId: number): Promise<InstallationToken>;
   getInstallation(installationId: number): Promise<GitHubInstallationDetails>;
-  listInstallationRepositories(installationId: number): Promise<GitHubRepoDetails[]>;
+  listInstallationRepositories(installationId: number, accessToken?: string): Promise<GitHubRepoDetails[]>;
   listBranches(
     owner: string,
     repo: string,
@@ -27,8 +34,16 @@ export interface IGitHubApiClient {
     page?: number,
     perPage?: number,
   ): Promise<{ branches: GitHubBranchSummary[]; hasMore: boolean }>;
-  getRepository(owner: string, repo: string, installationId?: number): Promise<GitHubRepoDetails>;
-  getBranch(owner: string, repo: string, branch: string, installationId?: number): Promise<{ name: string; sha: string }>;
+  listCollaborators(
+    owner: string,
+    repo: string,
+    installationId: number,
+    page: number,
+    perPage: number,
+  ): Promise<{ collaborators: GitHubCollaboratorSummary[]; hasMore: boolean }>;
+  getRepository(owner: string, repo: string, installationId?: number, accessToken?: string): Promise<GitHubRepoDetails>;
+  getBranch(owner: string, repo: string, branch: string, installationId?: number, accessToken?: string): Promise<{ name: string; sha: string; protected?: boolean }>;
+  getBranchRules(owner: string, repo: string, branch: string, installationId: number, accessToken?: string): Promise<string[]>;
   getCommit(owner: string, repo: string, commitSha: string, installationId?: number): Promise<GitHubCommitDetails>;
   validateRepoDraft(dto: { name: string; owner: string; visibility: string }): { valid: boolean; errors?: string[] };
 }
@@ -37,7 +52,7 @@ export interface IGitHubApiClient {
 export class HttpGitHubApiClient implements IGitHubApiClient {
   readonly isMock = false;
   private readonly logger = new Logger(HttpGitHubApiClient.name);
-  private readonly tokenCache = new Map<number, { token: string; expiresAt: number }>();
+  private readonly tokenCache = new Map<number, InstallationToken>();
 
   private getPrivateKey(): string | null {
     if (process.env.GITHUB_APP_PRIVATE_KEY) {
@@ -163,16 +178,11 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
     return `${encodedHeader}.${encodedPayload}.${signature}`;
   }
 
-  async getInstallationAccessToken(installationId: number): Promise<{ token: string; expiresAt: string }> {
+  async getInstallationAccessToken(installationId: number): Promise<InstallationToken> {
     // 1. Revisar caché en memoria (reutilizar si faltan más de 5 minutos para expirar)
     const cached = this.tokenCache.get(installationId);
     const nowMs = Date.now();
-    if (cached && cached.expiresAt - nowMs > 5 * 60 * 1000) {
-      return {
-        token: cached.token,
-        expiresAt: new Date(cached.expiresAt).toISOString(),
-      };
-    }
+    if (cached && Date.parse(cached.expiresAt) - nowMs > 5 * 60 * 1000) return cached;
 
     // 2. Generar JWT de GitHub App bajo demanda
     const appJwt = this.generateAppJwt();
@@ -181,6 +191,8 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
     const url = `https://api.github.com/app/installations/${installationId}/access_tokens`;
     const response = await fetch(url, {
       method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
       headers: {
         Accept: 'application/vnd.github+json',
         Authorization: `Bearer ${appJwt}`,
@@ -189,24 +201,21 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
     });
 
     if (!response.ok) {
-      const errText = await response.text();
-      this.logger.error(`Error al solicitar token de instalación ${installationId}: ${errText}`);
+      this.logger.error(`GitHub rechazó la solicitud de token de instalación con HTTP ${response.status}.`);
       throw new Error(`[GitHubApiError ${response.status}] No se pudo generar token para la instalación ${installationId}`);
     }
 
     const data: any = await response.json();
-    const expiresAtMs = new Date(data.expires_at).getTime();
-
-    // 4. Guardar exclusivamente en caché en memoria (CERO almacenamiento en PostgreSQL)
-    this.tokenCache.set(installationId, {
-      token: data.token,
-      expiresAt: expiresAtMs,
-    });
-
-    return {
+    if (typeof data.token !== 'string' || !data.token || !(Date.parse(data.expires_at) > Date.now())) {
+      throw new Error('GitHub devolvió un token de instalación inválido o vencido.');
+    }
+    const token: InstallationToken = {
       token: data.token,
       expiresAt: data.expires_at,
+      permissions: data.permissions,
     };
+    this.tokenCache.set(installationId, token);
+    return token;
   }
 
   async getInstallation(installationId: number): Promise<GitHubInstallationDetails> {
@@ -214,6 +223,8 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
     const url = `https://api.github.com/app/installations/${installationId}`;
 
     const response = await fetch(url, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
       headers: {
         Accept: 'application/vnd.github+json',
         Authorization: `Bearer ${jwt}`,
@@ -222,8 +233,7 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
     });
 
     if (!response.ok) {
-      const errText = await response.text();
-      this.logger.error(`Error al consultar instalación ${installationId}: ${errText}`);
+      this.logger.error(`Error al consultar instalación ${installationId} con HTTP ${response.status}.`);
       const error: any = new Error(`[GitHubApiError ${response.status}] Instalación ${installationId} no encontrada`);
       error.status = response.status;
       error.code = response.status === 404 ? 'INSTALLATION_NOT_FOUND' : 'GITHUB_API_ERROR';
@@ -252,13 +262,14 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
     owner: string,
     repo: string,
     branch: string,
-    installationId?: number
-  ): Promise<{ name: string; sha: string }> {
+    installationId?: number,
+    accessToken?: string,
+  ): Promise<{ name: string; sha: string; protected?: boolean }> {
     if (!installationId) {
       throw new Error('[GitHubError] installationId obligatorio para consultar ramas en repositorios.');
     }
-    const { token } = await this.getInstallationAccessToken(installationId);
-    const url = `https://api.github.com/repos/${owner}/${repo}/branches/${encodeURIComponent(branch)}`;
+    const token = accessToken ?? (await this.getInstallationAccessToken(installationId)).token;
+    const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches/${encodeURIComponent(branch)}`;
 
     const response = await fetch(url, {
       headers: {
@@ -266,11 +277,12 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
         Authorization: `token ${token}`,
         'X-GitHub-Api-Version': '2022-11-28',
       },
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
     });
 
     if (!response.ok) {
-      const errText = await response.text();
-      this.logger.error(`Rama '${branch}' no encontrada en '${owner}/${repo}': ${errText}`);
+      this.logger.error(`GitHub rechazó la consulta de rama con HTTP ${response.status}.`);
       const error: any = new Error(
         `[GitHubApiError ${response.status}] Rama '${branch}' no encontrada en '${owner}/${repo}'`
       );
@@ -280,14 +292,38 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
     }
 
     const data: any = await response.json();
+    if (data.name !== branch || !/^[a-f0-9]{40}$/i.test(data.commit?.sha ?? '')) {
+      throw new Error('GitHub devolvió metadatos de rama inválidos.');
+    }
     return {
       name: data.name,
-      sha: data.commit?.sha || '',
+      sha: data.commit.sha,
+      protected: typeof data.protected === 'boolean' ? data.protected : undefined,
     };
   }
 
-  async listInstallationRepositories(installationId: number): Promise<GitHubRepoDetails[]> {
-    const { token } = await this.getInstallationAccessToken(installationId);
+  async getBranchRules(owner: string, repo: string, branch: string, installationId: number, accessToken?: string): Promise<string[]> {
+    const token = accessToken ?? (await this.getInstallationAccessToken(installationId)).token;
+    const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/rules/branches/${encodeURIComponent(branch)}?per_page=100`;
+    const response = await fetch(url, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `token ${token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) throw new Error(`No se pudieron consultar las reglas de rama (HTTP ${response.status}).`);
+    const rules = await response.json() as Array<{ type: string }>;
+    if (!Array.isArray(rules) || rules.some(rule => typeof rule?.type !== 'string')) {
+      throw new Error('GitHub devolvió reglas de rama inválidas.');
+    }
+    return rules.map(rule => rule.type);
+  }
+
+  async listInstallationRepositories(installationId: number, accessToken?: string): Promise<GitHubRepoDetails[]> {
+    const token = accessToken ?? (await this.getInstallationAccessToken(installationId)).token;
     const allRepos: GitHubRepoDetails[] = [];
     for (let page = 1; page <= 5; page++) {
       const url = `https://api.github.com/installation/repositories?per_page=100&page=${page}`;
@@ -298,6 +334,7 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
           'X-GitHub-Api-Version': '2022-11-28',
         },
         signal: AbortSignal.timeout(8000),
+        redirect: 'error',
       });
 
       if (!response.ok) {
@@ -320,7 +357,7 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
         permissions: {
           admin: r.permissions?.admin ?? false,
           push: r.permissions?.push ?? false,
-          pull: r.permissions?.pull ?? true,
+          pull: r.permissions?.pull ?? false,
         },
         html_url: r.html_url,
         description: r.description,
@@ -372,23 +409,67 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
     return { branches, hasMore: branches.length >= safePerPage };
   }
 
-  async getRepository(owner: string, repo: string, installationId?: number): Promise<GitHubRepoDetails> {
+  async listCollaborators(
+    owner: string,
+    repo: string,
+    installationId: number,
+    page: number,
+    perPage: number,
+  ): Promise<{ collaborators: GitHubCollaboratorSummary[]; hasMore: boolean }> {
+    const { token } = await this.getInstallationAccessToken(installationId);
+    const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/collaborators?per_page=${perPage}&page=${page}`;
+    const response = await fetch(url, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `token ${token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) {
+      throw Object.assign(new Error('GitHub no permitió consultar los colaboradores.'), { status: response.status });
+    }
+
+    const data = await response.json() as Array<{
+      login: string;
+      role_name?: string;
+      permissions?: GitHubCollaboratorSummary['permissions'];
+    }>;
+    if (!Array.isArray(data) || data.some(item => typeof item?.login !== 'string' || !item.login)) {
+      throw new Error('Respuesta inválida de colaboradores GitHub.');
+    }
+    const collaborators = data.map(({ login, role_name, permissions }) => {
+      const available: GitHubCollaboratorSummary['permissions'] = {};
+      for (const key of ['pull', 'triage', 'push', 'maintain', 'admin'] as const) {
+        const value = permissions?.[key];
+        if (typeof value === 'boolean') available[key] = value;
+      }
+      return { login, roleName: typeof role_name === 'string' ? role_name : null, permissions: available };
+    });
+    const hasMore = (response.headers.get('link') ?? '').split(',').some(link => /;\s*rel="next"\s*$/i.test(link));
+    return { collaborators, hasMore };
+  }
+
+  async getRepository(owner: string, repo: string, installationId?: number, accessToken?: string): Promise<GitHubRepoDetails> {
     let authHeader = '';
     if (installationId) {
-      const { token } = await this.getInstallationAccessToken(installationId);
+      const token = accessToken ?? (await this.getInstallationAccessToken(installationId)).token;
       authHeader = `token ${token}`;
     } else {
       const appJwt = this.generateAppJwt();
       authHeader = `Bearer ${appJwt}`;
     }
 
-    const url = `https://api.github.com/repos/${owner}/${repo}`;
+    const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
     const response = await fetch(url, {
       headers: {
         Accept: 'application/vnd.github+json',
         Authorization: authHeader,
         'X-GitHub-Api-Version': '2022-11-28',
       },
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
     });
 
     if (response.status === 404) {
@@ -499,6 +580,10 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
 @Injectable()
 export class MockGitHubApiClient implements IGitHubApiClient {
   readonly isMock = true;
+
+  async getBranchRules(): Promise<string[]> {
+    return [];
+  }
 
   private mockInstallations: GitHubInstallationDetails[] = [
     {
@@ -711,6 +796,22 @@ export class MockGitHubApiClient implements IGitHubApiClient {
     const start = (safePage - 1) * safeSize;
     const branches = allBranches.slice(start, start + safeSize);
     return { branches, hasMore: start + safeSize < allBranches.length };
+  }
+
+  async listCollaborators(
+    owner: string,
+    repo: string,
+    installationId: number,
+    page: number,
+    perPage: number,
+  ): Promise<{ collaborators: GitHubCollaboratorSummary[]; hasMore: boolean }> {
+    await this.getRepository(owner, repo, installationId);
+    const collaborators: GitHubCollaboratorSummary[] = [
+      { login: 'responsable-scm', roleName: 'admin', permissions: { pull: true, push: true, admin: true } },
+      { login: 'lector-scm', roleName: 'read', permissions: { pull: true, push: false, admin: false } },
+    ];
+    const start = (page - 1) * perPage;
+    return { collaborators: collaborators.slice(start, start + perPage), hasMore: start + perPage < collaborators.length };
   }
 
   async getRepository(owner: string, repo: string, _installationId?: number): Promise<GitHubRepoDetails> {

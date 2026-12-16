@@ -1,10 +1,10 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../src/common/types/index.js';
 import { DatabaseService } from '../src/database/database.service.js';
 import { AuditService } from '../src/modules/audit/audit.service.js';
 import { AuthRepository } from '../src/modules/auth/auth.repository.js';
-import { MockGitHubApiClient } from '../src/modules/github/github-api.client.js';
+import { HttpGitHubApiClient, MockGitHubApiClient } from '../src/modules/github/github-api.client.js';
 import { GitHubRepository } from '../src/modules/github/github.repository.js';
 import { GitHubService } from '../src/modules/github/github.service.js';
 import { OrganizationsRepository } from '../src/modules/organizations/organizations.repository.js';
@@ -139,12 +139,13 @@ describe('H02-C.2.1: Directorio de repositorios reales en solo lectura', () => {
       filteredRepositories: 6,
       linkedCurrentCount: 1,
       linkedOtherCount: 1,
-      pushReadyCount: 5,
+      pushReadyCount: 0,
       readOnlyCount: 1,
     });
     expect(page1.pagination).toMatchObject({ page: 1, pageSize: 2, totalItems: 6, totalPages: 3 });
     expect(page1.items).toHaveLength(2);
     expect(page1.items[0].linkStatus).toBe('LINKED_CURRENT');
+    expect(page1.items[0]).toMatchObject({ effectiveAccess: 'SIMULATED', canLinkWithCurrentPermissions: false });
     expect(page1.items[0].linkedProjectCode).toBe('PRJ-001');
 
     const page2 = await service.getRepositoriesDirectory('PRJ-001', { page: 2, pageSize: 2 }, userJoanManager);
@@ -238,6 +239,70 @@ describe('H02-C.2.1: Directorio de repositorios reales en solo lectura', () => {
     });
     expect(JSON.stringify(lastCommit)).not.toMatch(/gh[ps]_|BEGIN .*PRIVATE KEY/i);
     expect(auditService.getAuditChain()).toHaveLength(0);
+  });
+
+  it('pagina colaboradores y aplica RBAC, DA-06, SEC-04 y alcance antes de consultar GitHub', async () => {
+    const read = (page: number, user = userDevReader) =>
+      service.getRepositoryCollaborators('PRJ-001', 'EXODO-ORG', 'pasarela-core', {
+        installationId: 12345678, page, pageSize: 1,
+      }, user);
+    const collaboratorQuery = vi.spyOn(githubClient, 'listCollaborators');
+    expect(await read(1)).toMatchObject({
+      repoFullName: 'exodo-org/pasarela-core',
+      collaborators: [{ login: 'responsable-scm', roleName: 'admin', permissions: { admin: true } }],
+      pagination: { page: 1, pageSize: 1, hasMore: true },
+    });
+    expect(await read(2)).toMatchObject({
+      collaborators: [{ login: 'lector-scm', roleName: 'read', permissions: { push: false } }],
+      pagination: { page: 2, pageSize: 1, hasMore: false },
+    });
+    expect(await read(3)).toMatchObject({ collaborators: [] });
+    expect(collaboratorQuery).toHaveBeenNthCalledWith(1, 'exodo-org', 'pasarela-core', 12345678, 1, 1);
+    collaboratorQuery.mockClear();
+
+    await expect(read(1, userPu08Admin)).rejects.toThrow(ForbiddenException);
+    await expect(read(1, userExternal)).rejects.toThrow(ForbiddenException);
+    const catalogQuery = vi.spyOn(githubClient, 'listInstallationRepositories');
+    const catalog = await githubClient.listInstallationRepositories(12345678);
+    catalogQuery.mockResolvedValueOnce(catalog.filter(item => item.name !== 'pasarela-core'));
+    await expect(read(1)).rejects.toThrow(/no está autorizado en el catálogo/);
+
+    const installation = await githubClient.getInstallation(12345678);
+    const installationQuery = vi.spyOn(githubClient, 'getInstallation');
+    installationQuery.mockResolvedValueOnce({ ...installation, account: { ...installation.account, id: 9999 } });
+    await expect(read(1)).rejects.toThrow(/SEC-04/);
+    installationQuery.mockResolvedValueOnce({ ...installation, suspended_at: '2026-12-14T18:00:00Z' });
+    await expect(read(1)).rejects.toThrow(/suspendida en GitHub/);
+    expect(collaboratorQuery).not.toHaveBeenCalled();
+    expect(auditService.getAuditChain()).toHaveLength(0);
+  });
+
+  it('proyecta solo los datos de colaboradores permitidos y usa el Link de GitHub para paginar', async () => {
+    const live = new HttpGitHubApiClient();
+    const token = vi.spyOn(live, 'getInstallationAccessToken').mockResolvedValue({ token: 'synthetic', expiresAt: '' });
+    const body = [{
+      login: 'example', role_name: 'custom-role', permissions: { pull: true, push: false, experimental: true },
+      email: 'hidden@example.test', id: 99,
+    }];
+    const githubFetch = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(body, { headers: { link: '<https://api.github.com/repositories/99/collaborators?page=3>; rel="next"' } }))
+      .mockResolvedValueOnce(Response.json([{ login: 'other' }]))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }));
+    vi.stubGlobal('fetch', githubFetch);
+    try {
+      expect(await live.listCollaborators('owner', 'repo', 7, 2, 1)).toEqual({
+        collaborators: [{ login: 'example', roleName: 'custom-role', permissions: { pull: true, push: false } }], hasMore: true,
+      });
+      expect(await live.listCollaborators('owner', 'repo', 7, 3, 1)).toEqual({
+        collaborators: [{ login: 'other', roleName: null, permissions: {} }], hasMore: false,
+      });
+      await expect(live.listCollaborators('owner', 'repo', 7, 3, 1)).rejects.toMatchObject({ status: 403 });
+      expect(token).toHaveBeenCalledWith(7);
+      expect(githubFetch).toHaveBeenNthCalledWith(1, 'https://api.github.com/repos/owner/repo/collaborators?per_page=1&page=2',
+        expect.objectContaining({ redirect: 'error', headers: expect.objectContaining({ Authorization: 'token synthetic' }) }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('maneja instalación vacía, permisos insuficientes y bloquea RBAC / DA-06', async () => {

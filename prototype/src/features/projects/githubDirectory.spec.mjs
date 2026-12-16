@@ -100,7 +100,8 @@ test('getDirectoryEmptyState distingue sin instalación, permisos insuficientes,
 
 test('metadatos y selección de repositorio preservan acceso en solo lectura sin vinculación', () => {
   const data = buildDirectoryFixture();
-  assert.equal(ACCESS_META.READ_ONLY.label, 'Solo lectura (sin push)');
+  assert.equal(ACCESS_META.READ_ONLY.label, 'Solo lectura acreditada');
+  assert.equal(ACCESS_META.WRITE_PUSH.label, 'Escritura acreditada');
   assert.equal(LINK_STATUS_META.UNLINKED.label, 'Disponible');
   assert.equal(VISIBILITY_LABELS.public, 'Público');
   const selected = resolveSelectedRepository(data.items, null);

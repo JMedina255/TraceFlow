@@ -26,6 +26,7 @@ import type {
 } from '../../types/github';
 import { ProjectGitHubConfig } from './ProjectGitHubConfig';
 import { ProjectGitHubDirectory } from './ProjectGitHubDirectory';
+import { BRANCH_WRITE_LABEL } from './githubDirectory';
 import { ProjectGitHubEvents } from './ProjectGitHubEvents';
 import {
   getGitHubCardHeadline,
@@ -618,7 +619,8 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
                 <ul className="space-y-2">
                   {GITHUB_REQUIRED_PERMISSION_ITEMS.map(perm => {
                     const missingInRead = data.installations.some(i => i.missingPermissions.includes(perm.key));
-                    const writePending = perm.level === 'write' && !data.capabilities.linkRepository.enabled;
+                    const tokenWriteGranted = data.repository.capabilities?.writeGranted === true;
+                    const writePending = perm.level === 'write' && !tokenWriteGranted;
                     return (
                       <li key={`${perm.key}-${perm.level}`} className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-xs">
                         <div>
@@ -631,11 +633,11 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
                           </span>
                         ) : writePending ? (
                           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
-                            Pendiente escritura
+                            Permiso efectivo pendiente de verificar
                           </span>
                         ) : (
                           <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">
-                            {perm.level === 'read' ? 'Lectura mínima' : 'Vinculación / push'}
+                            {perm.level === 'read' ? 'Lectura mínima' : 'Concedido al token'}
                           </span>
                         )}
                       </li>
@@ -863,6 +865,9 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
                 {data.repository.linked && data.repository.repoFullName
                   ? `${data.repository.repoFullName} (${data.repository.defaultBranch ?? 'main'} · ${data.repository.validationStatus ?? 'PENDIENTE'})`
                   : 'Ninguno. Puedes configurar y vincular un repositorio desde «Configurar y vincular Git»; los webhooks y la activación del proyecto permanecen reservados para H02-C.3.'}
+                {data.repository.capabilities && (
+                  <p className="mt-1">{BRANCH_WRITE_LABEL[data.repository.capabilities.writeStatus]}</p>
+                )}
                 {data.repository.validationErrorMessage && (
                   <p className="mt-1 text-rose-700">{data.repository.validationErrorMessage}</p>
                 )}

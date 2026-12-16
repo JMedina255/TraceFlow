@@ -216,7 +216,7 @@ describe('TraceFlow SCM — INIT-H04A: Integración Segura de Repositorios GitHu
   // ==========================================================================
   // TDD-H04A-03: Vinculación exitosa de repositorio existente
   // ==========================================================================
-  it('TDD-H04A-03: debe vincular exitosamente un repositorio existente con permisos de push y actualizar el asistente', async () => {
+  it('TDD-H04A-03: vincula en simulación sin acreditar el asistente', async () => {
     const integration = await githubService.linkExistingRepository(
       testProjectDraftId,
       {
@@ -235,9 +235,8 @@ describe('TraceFlow SCM — INIT-H04A: Integración Segura de Repositorios GitHu
     expect(integration.default_branch).toBe('main');
     expect(integration.permissions.push).toBe(true);
 
-    // Verificar que el paso 4 en el asistente de configuración se marcó como completado
     const setup = await planningRepo.findSetupByProjectId(testProjectDraftId);
-    expect(setup?.github_completed).toBe(true);
+    expect(setup?.github_completed).toBe(false);
 
     // Verificar que el estado ahora reporta configured = true
     const status = await githubService.getIntegrationStatus(testProjectDraftId, userJoanGestor);
@@ -246,9 +245,9 @@ describe('TraceFlow SCM — INIT-H04A: Integración Segura de Repositorios GitHu
   });
 
   // ==========================================================================
-  // TDD-H04A-04: Rechazo por repositorio inexistente o inaccesible (404)
+  // TDD-H04A-04: Rechazo por repositorio fuera del catálogo autorizado
   // ==========================================================================
-  it('TDD-H04A-04: debe lanzar 404 NotFoundException si el repositorio no existe en GitHub', async () => {
+  it('TDD-H04A-04: deniega un repositorio ausente del catálogo sin consultar sus metadatos', async () => {
     await expect(
       githubService.linkExistingRepository(
         testProjectDraftId,
@@ -259,13 +258,13 @@ describe('TraceFlow SCM — INIT-H04A: Integración Segura de Repositorios GitHu
         },
         userJoanGestor
       )
-    ).rejects.toThrow(NotFoundException);
+    ).rejects.toThrow(ForbiddenException);
   });
 
   // ==========================================================================
   // TDD-H04A-05: Rechazo por permisos técnicos insuficientes (push = false)
   // ==========================================================================
-  it('TDD-H04A-05: debe lanzar 400 BadRequestException si la instalación no tiene permisos de push', async () => {
+  it('TDD-H04A-05: deniega vinculación sin escritura acreditada o simulada', async () => {
     // Configurar un repositorio de sólo lectura en el cliente mock
     githubClient.addMockRepository({
       id: 999999,
@@ -289,7 +288,7 @@ describe('TraceFlow SCM — INIT-H04A: Integración Segura de Repositorios GitHu
         },
         userJoanGestor
       )
-    ).rejects.toThrow(BadRequestException);
+    ).rejects.toThrow(ForbiddenException);
   });
 
   // ==========================================================================
@@ -410,7 +409,7 @@ describe('TraceFlow SCM — INIT-H04A: Integración Segura de Repositorios GitHu
 
     const revalidated = await githubService.validateIntegrationAccess(testProjectDraftId, userJoanGestor);
     expect(revalidated.validation_status).toBe('PERMISSION_DENIED');
-    expect(revalidated.validation_error_message).toContain('Permisos revocados');
+    expect(revalidated.validation_error_message).toContain('carece de escritura acreditada');
   });
 
   // ==========================================================================
@@ -913,8 +912,8 @@ describe('TraceFlow SCM — INIT-H04A: Integración Segura de Repositorios GitHu
         userJoanGestor
       );
 
-      const setupBefore = await planningRepo.findSetupByProjectId(testProjectDraftId);
-      expect(setupBefore?.github_completed).toBe(true);
+      // Una instalación almacenada por una versión anterior puede tener el paso acreditado.
+      await planningRepo.saveSetup(testProjectDraftId, { github_completed: true, last_saved_by: userJoanGestor.id });
 
       // 2. Degradar permisos en GitHub
       githubClient.setRepoPermissions('JMedina255', 'TraceFlow', {
@@ -941,7 +940,7 @@ describe('TraceFlow SCM — INIT-H04A: Integración Segura de Repositorios GitHu
       expect(degradedEvent?.resultStatus).toBe('FAILURE');
     });
 
-    it('TDD-H04A-R04-03: debe recuperar atómicamente project_setup.github_completed a true y auditar GITHUB_INTEGRATION_VERIFIED tras revalidación exitosa', async () => {
+    it('TDD-H04A-R04-03: restaura el vínculo simulado y audita la revalidación sin acreditar el asistente', async () => {
       // 1. Vincular
       await githubService.linkExistingRepository(
         testProjectDraftId,
@@ -978,9 +977,9 @@ describe('TraceFlow SCM — INIT-H04A: Integración Segura de Repositorios GitHu
       );
       expect(restored.validation_status).toBe('VALIDATED');
 
-      // 5. Verificar que github_completed volvió a ser true
+      // 5. La simulación recupera el vínculo sin acreditar el asistente.
       setup = await planningRepo.findSetupByProjectId(testProjectDraftId);
-      expect(setup?.github_completed).toBe(true);
+      expect(setup?.github_completed).toBe(false);
 
       // 6. Verificar auditoría VERIFIED
       const auditChain = auditService.getAuditChain();

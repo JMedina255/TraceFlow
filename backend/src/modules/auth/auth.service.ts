@@ -136,7 +136,7 @@ export class AuthService {
     };
   }
 
-  async validateSessionToken(rawToken: string): Promise<AuthenticatedUser | null> {
+  async validateSessionToken(rawToken: string, { readOnly = false } = {}): Promise<AuthenticatedUser | null> {
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
     const session = await this.authRepo.findSessionByTokenHash(tokenHash);
 
@@ -155,13 +155,13 @@ export class AuthService {
     const lastActivity = new Date(session.last_activity_at).getTime();
 
     if (now.getTime() - lastActivity > maxInactivityMs) {
-      await this.authRepo.revokeSession(tokenHash);
+      if (!readOnly) await this.authRepo.revokeSession(tokenHash);
       return null;
     }
 
     const user = await this.authRepo.findById(session.user_id);
     if (!user || user.status !== 'ACTIVE') {
-      await this.authRepo.revokeSession(tokenHash);
+      if (!readOnly) await this.authRepo.revokeSession(tokenHash);
       return null;
     }
 
@@ -172,12 +172,12 @@ export class AuthService {
     const roleCode = resolvedRole?.code;
     if (!roleCode || !user.assigned_role_codes.includes(roleCode)) {
       // El perfil activo de la sesión fue revocado -> invalidar sesión inmediatamente
-      await this.authRepo.revokeSession(tokenHash);
+      if (!readOnly) await this.authRepo.revokeSession(tokenHash);
       return null;
     }
 
     // Actualizar actividad
-    await this.authRepo.updateSessionActivity(tokenHash, now);
+    if (!readOnly) await this.authRepo.updateSessionActivity(tokenHash, now);
 
     return this.mapToAuthenticatedUser(user, roleCode, session.active_project_id || null);
   }

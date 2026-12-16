@@ -51,7 +51,7 @@ export interface TeamRevalidationStatus {
   reasons: string[];
 }
 
-export function validateSodRoleCombination(roles: Iterable<CanonicalRoleId>, label: string): void {
+export function validateSodRoleCombination(roles: Iterable<string>, label: string): void {
   const roleSet = new Set(roles);
   if (roleSet.has('PU-08')) {
     throw new ForbiddenException(`Violación SoD: ${label} posee o intenta asignar PU-08 (Administración global).`);

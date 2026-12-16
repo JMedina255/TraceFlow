@@ -72,6 +72,7 @@ export interface GitHubDiagnosticsData {
     visibility: string | null;
     validationStatus: string | null;
     hasPushPermission: boolean;
+    capabilities?: GitHubRepositoryCapabilities | null;
     lastValidatedAt: string | null;
     validationErrorMessage: string | null;
   };
@@ -115,7 +116,21 @@ export const GITHUB_STATE_META: Record<GitHubConnectionState, {
   },
 };
 
-export type GitHubRepoEffectiveAccess = 'READ_ONLY' | 'WRITE_PUSH' | 'NO_ACCESS';
+export type GitHubRepoEffectiveAccess = 'READ_ONLY' | 'WRITE_PUSH' | 'NO_ACCESS' | 'SIMULATED';
+
+export interface GitHubRepositoryCapabilities {
+  branch: string;
+  read: boolean;
+  writeGranted: boolean;
+  canLink: boolean;
+  simulatedLink: boolean;
+  writeStatus: 'SIMULATED' | 'NOT_GRANTED' | 'NOT_VERIFIED' | 'RESTRICTED' | 'UNAVAILABLE' | 'VERIFIED';
+  verifiedOperations: Array<{
+    ref: string;
+    operation: 'CREATE_REF' | 'DELETE_REF' | 'UPDATE_REF';
+    expiresAt: string;
+  }>;
+}
 export type GitHubDirectoryLinkStatus = 'UNLINKED' | 'LINKED_CURRENT' | 'LINKED_OTHER';
 
 export interface GitHubDirectoryRepositoryItem {
@@ -136,6 +151,7 @@ export interface GitHubDirectoryRepositoryItem {
     admin: boolean;
   };
   effectiveAccess: GitHubRepoEffectiveAccess;
+  capabilities: GitHubRepositoryCapabilities;
   linkStatus: GitHubDirectoryLinkStatus;
   linkedProjectCode: string | null;
   canLinkWithCurrentPermissions: boolean;
@@ -188,6 +204,18 @@ export interface GitHubBranchesData {
     hasMore: boolean;
   };
   branches: Array<{ name: string; commitSha: string; protected: boolean }>;
+}
+
+export interface GitHubCollaboratorsData {
+  projectId: string;
+  installationId: number;
+  repoFullName: string;
+  pagination: GitHubBranchesData['pagination'];
+  collaborators: Array<{
+    login: string;
+    roleName: string | null;
+    permissions: Partial<Record<'pull' | 'triage' | 'push' | 'maintain' | 'admin', boolean>>;
+  }>;
 }
 
 export interface GitHubLastCommitData {
@@ -360,6 +388,7 @@ export interface GitHubConfigContextData {
       installationId: number;
       validationStatus: string;
       hasPushPermission: boolean;
+      hasAccreditedWrite: boolean;
       lastValidatedAt: string | null;
       validationErrorMessage: string | null;
     } | null;

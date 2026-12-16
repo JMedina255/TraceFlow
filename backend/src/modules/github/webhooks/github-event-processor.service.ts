@@ -9,6 +9,14 @@ import type {
   GitHubEventCorrelationStatus,
 } from '../github.entity.js';
 
+const correlationSeverity: Record<GitHubEventCorrelationStatus, number> = {
+  NONE: 0,
+  AUTORIZADO: 1,
+  PENDIENTE_DE_CORRELACION: 2,
+  OUT_OF_BAND: 3,
+  RECHAZADO: 4,
+};
+
 @Injectable()
 export class GitHubEventProcessorService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(GitHubEventProcessorService.name);
@@ -150,8 +158,7 @@ export class GitHubEventProcessorService implements OnModuleInit, OnModuleDestro
           correlationStatus = await this.handlePushEvent(event);
           break;
         case 'pull_request':
-          await this.handlePullRequestEvent(event);
-          correlationStatus = 'AUTORIZADO';
+          correlationStatus = await this.handlePullRequestEvent(event);
           break;
         case 'installation':
           await this.handleInstallationEvent(event);
@@ -215,8 +222,11 @@ export class GitHubEventProcessorService implements OnModuleInit, OnModuleDestro
   private async validateEventInstallationAuthorization(
     event: GitHubEventEntity
   ): Promise<{ authorized: boolean; reason?: string }> {
-    if (!event.github_repo_id) {
+    if (!event.github_repo_id && event.event_type !== 'push' && event.event_type !== 'pull_request') {
       return { authorized: true };
+    }
+    if (!event.github_repo_id || !event.installation_id) {
+      return { authorized: false, reason: 'El evento requiere identidad de repositorio e instalación.' };
     }
 
     // 1. Resolver integración por github_repo_id
@@ -253,7 +263,7 @@ export class GitHubEventProcessorService implements OnModuleInit, OnModuleDestro
     }
 
     // 3. Comparar installation_id del evento con el de la integración
-    if (event.installation_id && event.installation_id !== integration.installation_id) {
+    if (event.installation_id !== integration.installation_id) {
       await this.auditService.logEvent({
         eventCode: 'GITHUB_EVENT_INSTALLATION_MISMATCH',
         actorRole: 'GITHUB_WEBHOOK',
@@ -300,7 +310,12 @@ export class GitHubEventProcessorService implements OnModuleInit, OnModuleDestro
       };
     }
 
-    return { authorized: true };
+    const projectId = await this.githubRepo.findWebhookProject(
+      event.github_repo_id, event.installation_id, event.project_id,
+    );
+    return projectId
+      ? { authorized: true }
+      : { authorized: false, reason: 'El repositorio y la instalación no están autorizados para este proyecto.' };
   }
 
   /**
@@ -384,6 +399,7 @@ export class GitHubEventProcessorService implements OnModuleInit, OnModuleDestro
         const repoId = Number(repo.id);
         const affectedProjectId = await this.githubRepo.updateIntegrationStatusByRepoId(
           repoId,
+          installationId,
           'PERMISSION_DENIED',
           'Acceso al repositorio revocado en la configuración de la GitHub App.'
         );
@@ -488,12 +504,14 @@ export class GitHubEventProcessorService implements OnModuleInit, OnModuleDestro
         commitSha,
         message,
         filePaths,
-        author.email
+        author.email || 'unknown'
       );
 
       const isAuthorized = scmVerification.authorized;
       const commitCorrelationStatus = scmVerification.status;
-      overallCorrelationStatus = commitCorrelationStatus;
+      if (correlationSeverity[commitCorrelationStatus] > correlationSeverity[overallCorrelationStatus]) {
+        overallCorrelationStatus = commitCorrelationStatus;
+      }
 
       // H04B-R02 / H04B-C: Separar evidencia observada de la mutación del inventario canónico
       for (const file of files) {
@@ -641,34 +659,49 @@ export class GitHubEventProcessorService implements OnModuleInit, OnModuleDestro
   /**
    * Manejo de eventos de Pull Request de GitHub.
    */
-  private async handlePullRequestEvent(event: GitHubEventEntity): Promise<void> {
+  private async handlePullRequestEvent(event: GitHubEventEntity): Promise<GitHubEventCorrelationStatus> {
     const payload = event.payload;
     const action = payload.action || 'unknown';
-    const prNumber = payload.pull_request?.number;
-    const prTitle = payload.pull_request?.title;
-    const baseBranch = payload.pull_request?.base?.ref;
-    const headBranch = payload.pull_request?.head?.ref;
+    const pullRequest = payload.pull_request;
+    const prNumber = pullRequest?.number;
+    const prTitle = pullRequest?.title;
+    const baseBranch = pullRequest?.base?.ref;
+    const headBranch = pullRequest?.head?.ref;
+    const author = pullRequest?.user?.login;
+    const projectId = event.project_id ?? (event.github_repo_id
+      ? (await this.githubRepo.findActiveByRepoId(event.github_repo_id))?.project_id
+      : undefined);
+    if (!projectId) return 'RECHAZADO';
+
+    const correlation = await this.githubRepo.verifyScmChangeAuthorization(
+      projectId, pullRequest?.head?.sha ?? '', [prTitle, pullRequest?.body].join('\n'), [], author || 'unknown',
+    );
 
     this.logger.log(`Pull Request #${prNumber} acción: ${action} (${headBranch} -> ${baseBranch})`);
 
     await this.auditService.logEvent({
-      eventCode: 'GITHUB_PR_SYNCHRONIZED',
+      eventCode: correlation.authorized ? 'GITHUB_PR_SYNCHRONIZED' : 'GITHUB_PR_OUT_OF_BAND',
       actorRole: 'GITHUB_WEBHOOK',
       actorUserId: null,
       operation: 'SYNC_PULL_REQUEST',
       entityName: 'github_event',
       entityId: event.id,
-      projectId: event.project_id || undefined,
-      resultStatus: 'SUCCESS',
+      projectId,
+      resultStatus: correlation.authorized ? 'SUCCESS' : 'REJECTED',
       payloadDiff: {
         action,
         prNumber,
         prTitle,
         baseBranch,
         headBranch,
-        author: payload.pull_request?.user?.login,
+        author,
+        status: correlation.status,
+        rfcCode: correlation.rfcCode,
+        changeOrderId: correlation.changeOrderId,
+        reason: correlation.reason,
       },
     });
+    return correlation.status;
   }
 
   private isPathMove(oldPath: string, newPath: string): boolean {

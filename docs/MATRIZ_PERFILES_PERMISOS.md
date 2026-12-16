@@ -54,11 +54,11 @@ flowchart TB
 | **PU-02** | **Analista de Requerimientos / Gestor de Cambios** | Proyecto | Valida completitud y clasifica RFCs (`CU-05`), deriva incidencias (`CU-25`) y co-autoriza Cambios Menores con `PU-03` (`CU-30`). *(Se desacopla de crear organizaciones/proyectos salvo rol `PU-09` o compatibilidad transitoria controlada).* | **Conservado** *(acotado a Gestión de Cambios)* |
 | **PU-03** | **Arquitecto / Especialista Técnico** | Proyecto | Ejecuta análisis de impacto técnico (`CU-06`), registra/cataloga ECS (`CU-09`) y co-autoriza Cambios Menores (`CU-30`). | **Conservado** |
 | **PU-04** | **Comité de Control de Cambios (CCB)** | Proyecto | Evalúa y vota Cambios Mayores (`CU-07`), emite ECN (`CU-08`) y audita expedientes del proyecto (`CU-27`). | **Conservado** |
-| **PU-05** | **Administrador de Configuración / Bibliotecario** | Proyecto | Custodia de bibliotecas Trabajo/Soporte/Maestra, Check-Out/In y `sync_lock` (`CU-10..12`), Líneas Base (`CU-20`) y Rollback (`CU-21..22`). *(Se retira `CU-01` Administración de Usuarios hacia `PU-08`).* | **Conservado** *(acotado a Custodia SCM)* |
+| **PU-05** | **Administrador de Configuración / Bibliotecario** | Proyecto | Custodia de bibliotecas, Check-Out/In y `sync_lock` (`CU-10..12`), Líneas Base (`CU-20`), Rollback (`CU-21..22`) y archivado desde `CERRADO` cuando está asignado al proyecto (`CU-35`). | **Conservado** *(Custodia SCM)* |
 | **PU-06** | **Ingeniero de Software / Desarrollador** | Proyecto | Implementa cambios autorizados por ECN (`CU-14`, `CU-15`) y sincroniza commits correlacionados en GitHub. | **Conservado** |
 | **PU-07** | **Equipo de Calidad / Testing (QA)** | Proyecto | Ejecuta pruebas de integración (`CU-16`), certifica conformidad (`CU-17`) y reporta no conformidades/re-test (`CU-18..19`). | **Conservado** |
 | **PU-08** | **Administrador del Sistema** | Global / Plataforma | Administra cuentas `app_user` (alta, edición, suspensión/reactivación), invitaciones UI/BD, roles globales, organizaciones, membresías y **autorizaciones para crear proyectos**. No interviene en dictámenes ni operaciones SCM. | **Nuevo** |
-| **PU-09** | **Jefe de Proyecto** | Global (creación autorizada) + Proyecto | Crea e inicializa proyectos (`CU-02`/`CU-32`), configura metodología y cronograma (`CU-34`), vincula repositorios GitHub (`CU-33`), conforma equipos y asigna perfiles `PU-01..PU-07` en sus proyectos, y activa/suspende sus proyectos (`CU-35`). | **Nuevo** |
+| **PU-09** | **Jefe de Proyecto** | Global (creación autorizada) + Proyecto | Crea e inicializa proyectos (`CU-02`/`CU-32`), configura metodología y cronograma (`CU-34`), vincula GitHub (`CU-33`) y conforma equipos. Como jefe responsable, valida, activa, suspende, reactiva y cierra sus proyectos (`CU-35`). | **Nuevo** |
 
 ---
 
@@ -87,7 +87,9 @@ flowchart TB
 | **Gestionar usuarios, estados, invitaciones y orgs (`CU-01`, `CU-31`)** | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
 | **Autorizar / revocar permiso de crear proyectos** | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ |
 | **Crear proyecto en borrador (`CU-02`)** | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ *(con `can_create_projects`)* |
-| **Configurar equipo, metodología, cronograma, GitHub y activar proyecto (`CU-32..35`)** | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ *(en sus proyectos)* |
+| **Configurar equipo, metodología, cronograma y vínculo GitHub (`CU-32..34`)** | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ *(en sus proyectos)* |
+| **Validar, activar, suspender, reactivar y cerrar proyecto (`CU-35`)** | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ *(jefe responsable)* |
+| **Archivar desde `CERRADO` (`CU-35`)** | ❌ | ❌ | ❌ | ❌ | ✅ *(asignado al proyecto)* | ❌ | ❌ | ❌ | ❌ |
 | **Consultar proyecto asignado (`CU-03`)** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ *(solo metadatos admin)* | ✅ |
 | **Registrar / Subsanar RFC (`CU-04`, `CU-04.1`)** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | **Admitir / Observar / Desestimar RFC (`CU-05`)** | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |

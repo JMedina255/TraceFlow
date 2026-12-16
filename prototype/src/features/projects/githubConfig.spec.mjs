@@ -5,6 +5,7 @@ import {
   createInitialTempGitConfig,
   DEFAULT_GIT_STRATEGIES,
   getActiveLinkBannerMeta,
+  getConfirmedGitConfigMeta,
   hasTempGitConfigChanges,
   rebaseTempGitConfigPrimary,
   summarizeBranchSync,
@@ -82,6 +83,7 @@ test('validateTempGitConfig diferencia ramas existentes, vacías, duplicadas, pe
     draft,
     canConfigure: true,
     canReadCatalog: true,
+    canWriteSelectedBranch: false,
     selectedRepo: mockRepo,
     existingBranches: [],
     ecsReferences: mockContext.ecsReferences,
@@ -92,9 +94,20 @@ test('validateTempGitConfig diferencia ramas existentes, vacías, duplicadas, pe
   assert.equal(result.valid, false);
   assert.ok(result.errors.some(e => e.includes('duplica la rama principal')));
   assert.ok(result.errors.some(e => e.includes('Ruta ECS inválida')));
-  assert.ok(result.warnings.some(w => w.includes('solo lectura')));
+  assert.ok(result.warnings.some(w => w.includes('escritura acreditada')));
   assert.ok(result.warnings.some(w => w.includes('Repositorio vacío')));
   assert.ok(result.warnings.some(w => w.includes('v1 -> v2')));
+});
+
+test('validateTempGitConfig usa la capacidad de la rama aunque el flag push sea falso', () => {
+  const draft = createInitialTempGitConfig(mockContext, 187993171, mockRepo);
+  draft.proposedBranches = [];
+  const input = {
+    draft, canConfigure: true, canReadCatalog: true, canLinkApp: true, selectedRepo: mockRepo,
+    existingBranches: ['master'], ecsReferences: [], currentSnapshotId: null, currentSnapshotVersion: null,
+  };
+  assert.equal(validateTempGitConfig({ ...input, canWriteSelectedBranch: true }).dimensions.operational.canConfirmOperational, true);
+  assert.equal(validateTempGitConfig({ ...input, canWriteSelectedBranch: false }).dimensions.operational.canConfirmOperational, false);
 });
 
 test('buildGitStructurePreview distingue ramas existentes de propuestas nuevas', () => {
@@ -144,6 +157,7 @@ test('rebaseTempGitConfigPrimary elimina referencias residuales main/master y di
     canConfigure: true,
     canReadCatalog: true,
     canLinkApp: false,
+    canWriteSelectedBranch: false,
     selectedRepo: mockRepo,
     existingBranches: ['master'],
     ecsReferences: mockContext.ecsReferences,
@@ -167,6 +181,23 @@ test('rebaseTempGitConfigPrimary elimina referencias residuales main/master y di
   const extNode = previewNoAncestry.nodes.find(n => n.name === 'rama-existente-externa');
   assert.equal(extNode?.kind, 'EXISTING_REMOTE');
   assert.equal(extNode?.baseBranch, undefined);
+});
+
+test('la revisión confirmada distingue mock, live acreditado, live degradado y desvinculado', () => {
+  const base = { confirmed: { version: 1 }, linkedIntegration: { validationStatus: 'VALIDATED' } };
+  const mock = getConfirmedGitConfigMeta({ ...base, clientMode: 'mock', realLinkAccredited: false });
+  const accredited = getConfirmedGitConfigMeta({ ...base, clientMode: 'live', realLinkAccredited: true });
+  const expired = getConfirmedGitConfigMeta({ ...base, clientMode: 'live', realLinkAccredited: false,
+    revalidation: { checks: { permissionsRevoked: true } } });
+
+  assert.equal(mock.label, 'Confirmación simulada v1');
+  assert.equal(accredited.label, 'Vinculación real v1');
+  assert.equal(expired.label, 'Vinculación live degradada v1');
+  assert.equal(expired.detail, 'vínculo live sin acreditación vigente');
+  assert.equal(new Set([mock.badgeClass, accredited.badgeClass, expired.badgeClass]).size, 3);
+  assert.equal(getConfirmedGitConfigMeta({ ...base, clientMode: 'live', linkedIntegration: null }).label,
+    'Revisión desvinculada v1');
+  assert.equal(getConfirmedGitConfigMeta(undefined), null);
 });
 
 test('summarizeBranchSync y getActiveLinkBannerMeta reportan brecha de ramas y estado UNLINKED (H02-C.2.4)', () => {

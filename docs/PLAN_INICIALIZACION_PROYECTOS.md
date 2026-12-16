@@ -145,7 +145,7 @@ La inspección detallada del código fuente, esquema de base de datos, pruebas y
 | **`CU-32`** | Inicializar Proyecto mediante Asistente Híbrido | Primario | Analista / Gestor (`PU-02`), Arquitecto (`PU-03`) | RF-20, RN-11, RN-14, DG-INIT-05, DG-INIT-10 |
 | **`CU-33`** | Integrar y Validar Repositorio GitHub | Integración | Arquitecto (`PU-03`), Gestor (`PU-02`) | RF-21, RN-12, DG-INIT-07, DG-INIT-08 |
 | **`CU-34`** | Configurar Metodología, Fases y Entregables | Planificación | Gestor (`PU-02`), Arquitecto (`PU-03`) | RF-22, DG-INIT-05, DG-INIT-06 |
-| **`CU-35`** | Activar, Suspender y Archivar Proyecto con Salvaguarda SCM | Control | Gestor (`PU-02`), Comité CCB (`PU-04`) | RF-23, RN-12, RN-13, RN-15, DG-INIT-09 |
+| **`CU-35`** | Validar, activar, suspender, reactivar, cerrar y archivar proyecto con salvaguarda SCM | Control | Jefe de Proyecto responsable (`PU-09`) para validar, activar, suspender, reactivar y cerrar. Bibliotecario asignado (`PU-05`) para archivar desde `CERRADO`. | RF-23, RN-12, RN-13, RN-15, DG-INIT-09 |
 
 ---
 
@@ -203,7 +203,7 @@ Se establece como **única representación canónica del sistema** la siguiente 
 | **`EN_CONFIGURACION`** | Proyecto guardado parcialmente fuera del asistente para su posterior reanudación (DA-05). | Ninguna (Bloqueo HTTP 412) | $\rightarrow$ `BORRADOR`, $\rightarrow$ `PENDIENTE_VALIDACION` |
 | **`PENDIENTE_VALIDACION`** | Configuración completada (roles mínimos e integración GitHub asignados); verificación en curso. | Ninguna (Bloqueo HTTP 412) | $\rightarrow$ `ACTIVO` (Éxito), $\rightarrow$ `EN_CONFIGURACION` (Fallo) |
 | **`ACTIVO`** | Proyecto formalmente certificado y habilitado operacionalmente con repositorio GitHub validado (DA-04). | Total (RFC, ECN, Check-In/Out, Líneas Base) | $\rightarrow$ `SUSPENDIDO`, $\rightarrow$ `CERRADO` |
-| **`SUSPENDIDO`** | Operaciones congeladas temporalmente por decisión del Gestor (`PU-02`) por auditoría o incidente. | Solo Consulta / Lectura (Bloqueo HTTP 412) | $\rightarrow$ `ACTIVO` (Reactivación formal auditada) |
+| **`SUSPENDIDO`** | Operaciones congeladas temporalmente por decisión del Jefe de Proyecto responsable (`PU-09`). | Solo Consulta / Lectura (Bloqueo HTTP 412) | $\rightarrow$ `ACTIVO` (Reactivación con validación vigente y auditoría) |
 | **`CERRADO`** | Proyecto culminado contractualmente; no admite nuevos cambios pero preserva trazabilidad. | Solo Consulta / Lectura (Bloqueo HTTP 412) | $\rightarrow$ `ARCHIVADO` |
 | **`ARCHIVADO`** | Expediente congelado de forma permanente para custodia histórica (solo lectura inmutable). | Solo Consulta / Lectura (Bloqueo HTTP 412) | Estado terminal final |
 | **`HISTORICO_PENDIENTE_GITHUB`** | Estado de transición para proyectos preexistentes (`PRJ-001`..`PRJ-003`) previo a su regularización. | Solo Consulta / Lectura (Bloqueo HTTP 412) | $\rightarrow$ `PENDIENTE_VALIDACION` (tras configurar repo propio) |
@@ -212,19 +212,19 @@ Se establece como **única representación canónica del sistema** la siguiente 
 
 ```mermaid
 stateDiagram-v2
-    [*] --> BORRADOR : initiateProject (PU-02)
+    [*] --> BORRADOR : initiateProject (PU-09 con autorización de creación)
     BORRADOR --> EN_CONFIGURACION : saveDraft (Autosave DA-05)
     EN_CONFIGURACION --> BORRADOR : resumeWizard
-    BORRADOR --> PENDIENTE_VALIDACION : completeSetup (Paso 4)
-    EN_CONFIGURACION --> PENDIENTE_VALIDACION : requestValidation
+    BORRADOR --> PENDIENTE_VALIDACION : completeSetup (PU-09 responsable)
+    EN_CONFIGURACION --> PENDIENTE_VALIDACION : requestValidation (PU-09 responsable)
     PENDIENTE_VALIDACION --> EN_CONFIGURACION : validationFailed (Credencial/Permiso/Error)
-    PENDIENTE_VALIDACION --> ACTIVO : activateProject [GitHub VALIDATED + DA-06 OK]
-    ACTIVO --> SUSPENDIDO : suspendProject (PU-02 con justificación)
-    SUSPENDIDO --> ACTIVO : reactivateProject (PU-02 con auditoría)
-    ACTIVO --> CERRADO : closeProject (PU-02 / CCB)
-    CERRADO --> ARCHIVADO : archiveProject (PU-05 Custodio)
+    PENDIENTE_VALIDACION --> ACTIVO : activateProject (PU-09 responsable, RF-23 y RN-12)
+    ACTIVO --> SUSPENDIDO : suspendProject (PU-09 responsable)
+    SUSPENDIDO --> ACTIVO : reactivateProject (PU-09 responsable, elegibilidad vigente)
+    ACTIVO --> CERRADO : closeProject (PU-09 responsable)
+    CERRADO --> ARCHIVADO : archiveProject (PU-05 asignado)
 
-    HISTORICO_PENDIENTE_GITHUB --> PENDIENTE_VALIDACION : linkDedicatedRepo (PU-02 explícito)
+    HISTORICO_PENDIENTE_GITHUB --> PENDIENTE_VALIDACION : requestValidation (PU-09 responsable, repositorio dedicado)
     ARCHIVADO --> [*]
 ```
 
@@ -566,17 +566,19 @@ Para garantizar la exactitud terminológica y metodológica del sistema:
 - **Firmas Asimétricas RS256 (Autenticación GitHub App):**
   - Utilizadas exclusivamente para la generación de JWT con la llave privada `.pem` institucional hacia la API de GitHub.
 
-### 8.4 Matriz de Autorización para los Siete Perfiles Canónicos
+### 8.4 Matriz de autorización por perfil
 
 | Perfil Canónico | Rol en Organización | Rol en Proyecto | Permisos en Inicialización | Permisos en Integración GitHub | Permisos SCM (Activo) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **PU-01 (Solicitante)** | Miembro / Colaborador | Usuario Asignado | Solo lectura de ficha de proyecto | Ninguno | Registro y subsanación de RFCs propias (`CU-04`, `CU-04.1`) |
-| **PU-02 (Gestor / Analista)** | Administrador / Gestor | Gestor Responsable | Creación de proyectos, Asistente (Pasos 1-5), Activación, Suspensión (`CU-31`, `CU-32`, `CU-35`) | Vinculación/Creación de repositorios, prueba de conexión | Clasificación, admisión, gestión de ECNs (`CU-05`, `CU-08`) |
+| **PU-02 (Gestor / Analista)** | Según membresía | Gestor de cambios | Consulta y apoyo en sus competencias | Prueba de conexión en su ámbito | Clasificación, admisión, doble llave y gestión de ECN (`CU-05`, `CU-08`, `CU-30`) |
 | **PU-03 (Arquitecto)** | Miembro Técnico | Arquitecto Líder | Configuración de Metodología y Cronograma (Paso 3) (`CU-34`) | Configuración técnica de ramas y validación de webhooks (`CU-33`) | Análisis de impacto, co-autorización doble llave (`CU-06`, `CU-30`) |
 | **PU-04 (Comité CCB)** | Miembro / Directivo | Miembro CCB | Consulta de resumen y viabilidad técnica | Inspección de auditoría de repositorios | Deliberación colegiada, votación y resoluciones (`CU-07`) |
-| **PU-05 (Bibliotecario)** | Miembro de Custodia | Custodio SCM | Consulta de estructura de bibliotecas | Inspección de ramas protegidas | Check-In a Maestra, congelamiento de líneas base (`CU-12`, `CU-20`) |
+| **PU-05 (Bibliotecario)** | Miembro de Custodia | Custodio SCM | Consulta de estructura de bibliotecas | Inspección de ramas protegidas | Check-In, líneas base y archivado desde `CERRADO` cuando está asignado (`CU-12`, `CU-20`, `CU-35`) |
 | **PU-06 (Desarrollador)** | Miembro Operativo | Ingeniero de Software | Consulta de ficha de proyecto y metodología | Lectura/escritura de código en Git según ramas autorizadas | Check-Out a Trabajo, implementación técnica de cambios (`CU-10`) |
 | **PU-07 (Calidad / QA)** | Miembro de Control | Evaluador QA | Consulta de fases y entregables planificados | Verificación de releases y tags en Git | Pruebas de conformidad, certificación y no conformidades (`CU-16..19`) |
+| **PU-08 (Administrador del Sistema)** | Administración institucional | Administración global | Gestiona cuentas, membresías y autorización de creación | Administración de plataforma | Sin operaciones SCM de proyecto |
+| **PU-09 (Jefe de Proyecto)** | Miembro activo con creación autorizada para el alta | Jefe responsable | Crea, inicializa y valida | Gestiona el vínculo del proyecto | Activa, suspende, reactiva y cierra (`CU-35`) |
 
 ### 8.5 GitHub como Fundamento Operativo del SCM (Dualidad Git y Gobernanza)
 

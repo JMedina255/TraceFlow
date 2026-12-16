@@ -23,6 +23,7 @@ import type {
   GitHubBranchesData,
   GitHubConfigContextData,
   GitHubDirectoryData,
+  GitHubRepositoryCapabilities,
   GitStrategyCode,
 } from '../../types/github';
 import {
@@ -31,6 +32,7 @@ import {
   createInitialTempGitConfig,
   DEFAULT_GIT_STRATEGIES,
   getActiveLinkBannerMeta,
+  getConfirmedGitConfigMeta,
   hasTempGitConfigChanges,
   PURPOSE_LABELS,
   rebaseTempGitConfigPrimary,
@@ -38,6 +40,7 @@ import {
   validateTempGitConfig,
 } from './githubConfig';
 import type { ProposedBranchPurpose, TempGitConfigDraft } from './githubConfig';
+import { ACCESS_META, BRANCH_WRITE_LABEL } from './githubDirectory';
 
 interface ProjectGitHubConfigProps {
   projectId: string;
@@ -133,13 +136,37 @@ export function ProjectGitHubConfig({
   const repoInstId = selectedRepo?.installationId;
   const isMockMode = (readyContext?.persistence?.clientMode ?? readyDirectory?.mode) === 'mock';
   const canReadCatalog = Boolean(readyDirectory?.capabilities.readCatalog.enabled);
-  const selectedInstallDiag = readyDirectory?.installations.find(
-    i => i.installationId === (draft?.installationId ?? readyDirectory.selectedInstallationId),
-  );
-  const hasInstallWritePerms = Boolean(selectedInstallDiag && selectedInstallDiag.missingLinkPermissions.length === 0);
-  const canLinkApp = isMockMode
-    ? hasInstallWritePerms
-    : Boolean(readyDirectory?.capabilities.linkRepository.enabled && hasInstallWritePerms);
+  const primaryBranch = draft?.primaryBranch.trim() ?? '';
+  const scopeKey = JSON.stringify([projectId, repoInstId, repoOwner, repoName, primaryBranch, reloadTick]);
+  const [branchAccess, setBranchAccess] = useState<{ key: string; data: GitHubRepositoryCapabilities | null } | null>(null);
+  const branchCapabilities = branchAccess?.key === scopeKey ? branchAccess.data : null;
+  const canLinkApp = Boolean(branchCapabilities?.writeGranted || branchCapabilities?.simulatedLink);
+  const canWriteSelectedBranch = Boolean(branchCapabilities?.canLink || branchCapabilities?.simulatedLink);
+
+  useEffect(() => {
+    if (!canReadCatalog || !repoInstId || !repoOwner || !repoName || !primaryBranch) return;
+    const controller = new AbortController();
+    let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+    void projectsApi
+      .getGitHubRepoCapabilities(projectId, repoOwner, repoName, repoInstId, primaryBranch, controller.signal)
+      .then(({ data }) => {
+        if (controller.signal.aborted) return;
+        setBranchAccess({ key: scopeKey, data });
+        const evidence = data.verifiedOperations.find(item => item.operation === 'UPDATE_REF' &&
+          item.ref === `refs/heads/${data.branch}`);
+        if (evidence) {
+          expiryTimer = setTimeout(() => setBranchAccess({ key: scopeKey, data: null }),
+            Math.max(0, Date.parse(evidence.expiresAt) - Date.now()));
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setBranchAccess({ key: scopeKey, data: null });
+      });
+    return () => {
+      controller.abort();
+      clearTimeout(expiryTimer);
+    };
+  }, [projectId, canReadCatalog, repoInstId, repoOwner, repoName, primaryBranch, scopeKey]);
 
   // 2. Consultar ramas existentes del repositorio seleccionado en solo lectura
   useEffect(() => {
@@ -210,6 +237,7 @@ export function ProjectGitHubConfig({
       canConfigure: readyContext.canConfigure,
       canReadCatalog: readyDirectory.capabilities.readCatalog.enabled,
       canLinkApp,
+      canWriteSelectedBranch,
       selectedRepo,
       existingBranches,
       ecsReferences: readyContext.ecsReferences,
@@ -219,7 +247,7 @@ export function ProjectGitHubConfig({
       currentSnapshotVersion: readyContext.methodology.snapshotVersion,
       currentDeliverablesRevisionId: readyContext.deliverables?.revisionId ?? null,
     });
-  }, [draft, readyContext, readyDirectory, canLinkApp, selectedRepo, existingBranches]);
+  }, [draft, readyContext, readyDirectory, canLinkApp, canWriteSelectedBranch, selectedRepo, existingBranches]);
 
   const preview = useMemo(() => {
     if (!draft || !readyContext) return null;
@@ -498,7 +526,7 @@ export function ProjectGitHubConfig({
       validation.dimensions.operational.canConfirmOperational &&
       actionBusy === null,
   );
-  const realLinkAccredited = Boolean(persistence?.realLinkAccredited && !isMockMode);
+  const confirmedMeta = getConfirmedGitConfigMeta(persistence);
   const linkBanner = getActiveLinkBannerMeta(persistence);
   const branchSync =
     !dirty && persistence?.branchSyncSummary
@@ -517,17 +545,9 @@ export function ProjectGitHubConfig({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            {confirmedRev && (
-              <span
-                className={`rounded-full border px-2.5 py-0.5 font-semibold ${
-                  realLinkAccredited
-                    ? 'border-emerald-300 bg-emerald-100 text-emerald-950'
-                    : 'border-amber-300 bg-amber-100 text-amber-950'
-                }`}
-              >
-                {realLinkAccredited
-                  ? `Vinculación real v${confirmedRev.version}`
-                  : `Confirmación simulada v${confirmedRev.version}`}
+            {confirmedMeta && (
+              <span className={`rounded-full border px-2.5 py-0.5 font-semibold ${confirmedMeta.badgeClass}`}>
+                {confirmedMeta.label}
               </span>
             )}
             {savedDraft && (
@@ -550,9 +570,9 @@ export function ProjectGitHubConfig({
               {dirty ? 'Cambios sin guardar' : 'Sin cambios pendientes'}
             </span>
           </div>
-          {confirmedRev && (
+          {confirmedRev && confirmedMeta && (
             <p className="text-[11px] font-medium text-gray-800">
-              Base confirmada v{confirmedRev.version}: <strong className="font-mono">{confirmedRev.repoFullName}</strong> ({confirmedRev.config.strategy} · {realLinkAccredited ? 'acreditada en GitHub live' : 'simulación local, no acredita vinculación real'})
+              Base confirmada v{confirmedRev.version}: <strong className="font-mono">{confirmedRev.repoFullName}</strong> ({confirmedRev.config.strategy} · {confirmedMeta.detail})
             </p>
           )}
           {draftTargetsOtherRepo && confirmedRev && (
@@ -731,7 +751,7 @@ export function ProjectGitHubConfig({
                   ) : (
                     readyDirectory.items.map(item => (
                       <option key={item.id} value={item.id}>
-                        {item.fullName} ({item.permissions.push ? 'push' : 'solo lectura'})
+                        {item.fullName} ({ACCESS_META[item.effectiveAccess].label})
                       </option>
                     ))
                   )}
@@ -780,6 +800,9 @@ export function ProjectGitHubConfig({
                   ))}
                 </datalist>
               </label>
+              {branchCapabilities && (
+                <p className="text-xs text-gray-600">{BRANCH_WRITE_LABEL[branchCapabilities.writeStatus]}</p>
+              )}
             </div>
 
             <p className="rounded-lg border border-gray-100 bg-gray-50 p-2.5 text-[11px] text-gray-700">

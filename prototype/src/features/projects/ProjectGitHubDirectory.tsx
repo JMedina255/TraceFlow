@@ -8,17 +8,20 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
+  Users,
 } from 'lucide-react';
 import { projectsApi, TraceFlowApiError } from '../../services/api/apiClient';
 import { GITHUB_STATE_META } from '../../types/github';
 import type {
   GitHubBranchesData,
+  GitHubCollaboratorsData,
   GitHubDirectoryData,
   GitHubDirectoryRepositoryItem,
   GitHubLastCommitData,
 } from '../../types/github';
 import {
   ACCESS_META,
+  BRANCH_WRITE_LABEL,
   getDirectoryEmptyState,
   LINK_STATUS_META,
   resolveSelectedRepository,
@@ -39,6 +42,96 @@ function formatDate(value: string | null): string {
   if (!value) return 'Sin fecha';
   const ts = Date.parse(value);
   return Number.isNaN(ts) ? value : new Date(ts).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+function RepositoryCollaborators({ projectId, owner, repo, installationId }: {
+  projectId: string;
+  owner: string;
+  repo: string;
+  installationId: number;
+}) {
+  const [page, setPage] = useState(1);
+  const [state, setState] = useState<
+    | { kind: 'loading' }
+    | { kind: 'ready'; data: GitHubCollaboratorsData }
+    | { kind: 'error'; message: string }
+  >({ kind: 'loading' });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void projectsApi
+      .getGitHubRepoCollaborators(projectId, owner, repo, { installationId, page, pageSize: 5 }, controller.signal)
+      .then(res => {
+        if (!controller.signal.aborted) setState({ kind: 'ready', data: res.data });
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setState({
+          kind: 'error',
+          message: err instanceof TraceFlowApiError
+            ? err.message
+            : 'No se pudieron consultar los colaboradores.',
+        });
+      });
+    return () => controller.abort();
+  }, [projectId, owner, repo, installationId, page]);
+
+  const changePage = (target: number) => {
+    setState({ kind: 'loading' });
+    setPage(target);
+  };
+
+  return (
+    <section aria-label="Colaboradores" className="space-y-2 border-t border-gray-100 pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="flex items-center gap-1.5 text-xs font-bold text-gray-900">
+          <Users aria-hidden="true" className="size-3.5 text-indigo-700" /> Colaboradores
+        </h4>
+        {(page > 1 || (state.kind === 'ready' && state.data.pagination.hasMore)) && (
+          <div className="flex items-center gap-1 text-[11px]" aria-label="Paginación de colaboradores">
+            <button
+              type="button"
+              aria-label="Página anterior de colaboradores"
+              disabled={page === 1 || state.kind === 'loading'}
+              onClick={() => changePage(page - 1)}
+              className="rounded border border-gray-300 px-1.5 py-0.5 disabled:opacity-40"
+            >
+              Ant.
+            </button>
+            <span>Pág. {page}</span>
+            <button
+              type="button"
+              aria-label="Página siguiente de colaboradores"
+              disabled={state.kind !== 'ready' || !state.data.pagination.hasMore}
+              onClick={() => changePage(page + 1)}
+              className="rounded border border-gray-300 px-1.5 py-0.5 disabled:opacity-40"
+            >
+              Sig.
+            </button>
+          </div>
+        )}
+      </div>
+      {state.kind === 'loading' && <p role="status" className="text-xs text-gray-500">Cargando colaboradores…</p>}
+      {state.kind === 'error' && <p role="alert" className="text-xs text-rose-700">{state.message}</p>}
+      {state.kind === 'ready' && (state.data.collaborators.length === 0 ? (
+        <p className="text-xs text-gray-500">{page === 1 ? 'No hay colaboradores visibles.' : 'No hay colaboradores en esta página.'}</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {state.data.collaborators.map(({ login, roleName, permissions }) => {
+            const available = Object.entries(permissions)
+              .map(([permission, granted]) => `${permission}: ${granted ? 'sí' : 'no'}`);
+            return (
+              <li key={login} className="rounded-lg border border-gray-100 bg-gray-50 px-2.5 py-1.5 text-xs">
+                <p className="break-words font-mono font-semibold text-gray-900">{login}</p>
+                <p className="break-words text-gray-600">{roleName ? `Rol: ${roleName}` : 'Rol no informado'}</p>
+                <p className="text-gray-600">{available.join(' · ') || 'Permisos no informados'}</p>
+              </li>
+            );
+          })}
+        </ul>
+      ))}
+    </section>
+  );
 }
 
 export function ProjectGitHubDirectory({ projectId }: ProjectGitHubDirectoryProps) {
@@ -541,22 +634,44 @@ export function ProjectGitHubDirectory({ projectId }: ProjectGitHubDirectoryProp
                     <dd className="font-mono font-semibold text-gray-900">{selectedRepo.defaultBranch}</dd>
                   </div>
                   <div className="rounded-lg border border-gray-100 bg-gray-50 p-2">
-                    <dt className="text-[11px] text-gray-500">Permisos</dt>
+                    <dt className="text-[11px] text-gray-500">Flags de GitHub</dt>
                     <dd className="font-semibold text-gray-900">
                       pull: {selectedRepo.permissions.pull ? 'sí' : 'no'} · push: {selectedRepo.permissions.push ? 'sí' : 'no'}
                     </dd>
                   </div>
                 </dl>
 
+                {selectedRepo.capabilities && (
+                  <div className="rounded-lg border border-gray-100 bg-gray-50 p-2 text-xs">
+                    <p>Contents: escritura {selectedRepo.capabilities.writeGranted ? 'concedida' : 'sin concesión verificada'}</p>
+                    <p className="font-semibold">{BRANCH_WRITE_LABEL[selectedRepo.capabilities.writeStatus]}</p>
+                    {selectedRepo.capabilities.verifiedOperations.map(({ operation, ref }) => (
+                      <p key={`${operation}:${ref}`} className="break-words text-gray-600">
+                        {{ CREATE_REF: 'Creación', DELETE_REF: 'Eliminación', UPDATE_REF: 'Actualización' }[operation]} acreditada · {ref}
+                      </p>
+                    ))}
+                  </div>
+                )}
+
                 <div className="rounded-lg border border-gray-200 bg-gray-50 p-2.5 text-xs">
                   <strong>Estado de vinculación:</strong> {LINK_STATUS_META[selectedRepo.linkStatus].label}
                   {selectedRepo.linkedProjectCode ? ` (${selectedRepo.linkedProjectCode})` : ''}
                   {!selectedRepo.canLinkWithCurrentPermissions && selectedRepo.linkStatus === 'UNLINKED' && (
                     <span className="block mt-1 text-[11px] text-amber-800">
-                      Vinculación deshabilitada en H02-C.2.1 (solo lectura / requiere permiso push en C2.2).
+                      Vinculación operativa deshabilitada para la rama predeterminada.
                     </span>
                   )}
                 </div>
+
+                {canReadCatalog && (
+                  <RepositoryCollaborators
+                    key={JSON.stringify([projectId, selectedRepo.installationId, selectedRepo.fullName, refreshTick])}
+                    projectId={projectId}
+                    owner={selectedRepo.ownerLogin}
+                    repo={selectedRepo.name}
+                    installationId={selectedRepo.installationId}
+                  />
+                )}
 
                 {/* Ramas */}
                 <div className="space-y-2 border-t border-gray-100 pt-3">

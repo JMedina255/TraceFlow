@@ -402,3 +402,101 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 - **Servicios:** backend y frontend detenidos, sin procesos temporales de TraceFlow identificados. PostgreSQL 17 conserva su listener en 127.0.0.1:5433. El cierre documental queda local.
 
 **APTO PARA CIERRE DE SESSION-05.** El próximo incremento es H02-C.3.3, pendiente de autorización.
+
+## SESSION-06 — GIT-02 (2026-12-13)
+
+- **CERT · PASS.** Instalación `187993171` acreditada `live` para `ORG-EXODO`, con idempotencia, RBAC 403, DA-06 409, cadena SHA-256 íntegra y filas preexistentes preservadas en 40 tablas.
+- **DEV · Acceso recuperado.** GIT-02-R2 restableció la contraseña de `USR-001` en una sola transacción, revocó una sesión y preservó identidad, perfiles, membresías y proyectos. El acceso manual con la nueva credencial pasó y permitió confirmar `PU-09` en la sesión del mismo `OWNER`. [HANDOFF §§67–68](docs/evidence/mvp-h01/HANDOFF.md).
+- **DEV · PASS.** Instalación `187993171` de `JMedina255` en `ORG-EXODO`, `ACTIVE` y acreditada en modo `live`. La repetición fue idempotente. Una fila y un evento `GITHUB_INSTALLATION_REGISTERED`, con 222 entradas de auditoría SHA-256 íntegras. La UI conserva la acreditación tras recargar. No se vinculó un repositorio. [HANDOFF §68](docs/evidence/mvp-h01/HANDOFF.md).
+
+## SESSION-06 — GIT-03 / GIT-04 parcial / GIT-05-PRE (2026-12-13)
+
+- **GIT-03 · PASS.** El catálogo `live` de `PRJ-001` en API y UI mostró solo el sandbox de la instalación `187993171` (`selected`). Filtros comprobados e instalación suspendida rechazada con 403. DA-06 contrastado con H02-C.2.1.
+- **GIT-04 · Parcial.** Cero ramas, rama base declarada `master` sin publicar y sin commits. GitHub devolvió un colaborador. TraceFlow carece de endpoint e interfaz de colaboradores.
+- **GIT-05-PRE · PASS.** `metadata:read`, `contents:read`, `pull_requests:read` y `push=false`. Preparada la elevación mínima a `contents:write` con aceptación de la instalación y verificación por token nuevo. GIT-05 sigue abierto. DEV conservó 222 entradas de auditoría, la asociación activa y cero vínculos para esa instalación. [HANDOFF §69](docs/evidence/mvp-h01/HANDOFF.md).
+
+## SESSION-06 — GIT-04-R / GIT-05 (2026-12-13)
+
+- **GIT-04-R · PASS de ramas y último commit.** GitHub y la API de TraceFlow devolvieron `master` y `d8a2e143d7dd781ebf46e9bf8a142ff69afd8176` con el mismo SHA, autor, fecha y mensaje. La UI corroboró los datos después de renovar la sesión `PU-09`. Falta la consulta de colaboradores en TraceFlow.
+- **GIT-05 · FAIL para escritura.** El token nuevo mantiene `contents:read`, GitHub reporta `push=false` y el catálogo live clasifica el sandbox como `NO_ACCESS`. `selected` conserva solo ese repositorio. Las huellas de 39 tablas, incluida la auditoría previa a la renovación, permanecen iguales. La cadena SHA-256 sigue íntegra con 224 entradas, incluidas dos de inicio de sesión. [HANDOFF §70](docs/evidence/mvp-h01/HANDOFF.md).
+
+## SESSION-06-R — S06-REC-02 / SEC-03 (2026-12-14)
+
+- **Recuperación · Respaldo PASS.** Respaldo privado actualizado de `traceflow_mvp_dev` verificado por SHA-256, ACL exclusiva y lectura completa. PostgreSQL 17 permanece activo en `5433`; backend y frontend quedan detenidos.
+- **SEC-03 · Preparada, pendiente de autorización.** `traceflow_app` sirve a DEV y DEMO en el mismo PostgreSQL 17. Las copias activas de la credencial están en los `DATABASE_URL` de `backend/.env` y `credenciales.env` en custodia. CERT conserva su rol efímero. El plan valida la credencial nueva en ambas bases y el rechazo `28P01` de la anterior, con recuperación mediante otra credencial nueva si fuera necesario. [HANDOFF §71](docs/evidence/mvp-h01/HANDOFF.md).
+
+## SESSION-06-R — SEC-03 (2026-12-14)
+
+- **Rotación · PASS.** Solo cambió la credencial de `traceflow_app` en PostgreSQL 17 local `5433`. Se actualizaron los `DATABASE_URL` de `backend/.env` y la custodia privada. DEV y DEMO aceptaron la credencial nueva y rechazaron la anterior con `28P01`. Se conservaron las huellas de las 40 tablas de cada base, los privilegios del rol y las cadenas SHA-256 de 224 y 35 entradas, respectivamente.
+- **DEV · Operativo.** ECO-02 restableció backend `3001` y frontend `5173` en loopback, con GitHub `live` sin fallback. Health pasó, frontend HTTP 200 en modo API y se verificó la sesión PostgreSQL efectiva del backend en `traceflow_mvp_dev:5433`, con cero conexiones ajenas de `traceflow_app`. [HANDOFF §72](docs/evidence/mvp-h01/HANDOFF.md).
+
+## SESSION-06-R — GIT-04-C (2026-12-14)
+
+- **GIT-04 · PASS, cerrado.** El directorio expone colaboradores paginados en solo lectura. Pruebas focalizadas de backend y frontend, E2E aislado y contraste live de la API y la UI con el sandbox aprobados. DEV quedó fuera del entorno de prueba. `GIT-05` sigue bloqueado por la ampliación de Contents. [HANDOFF §73](docs/evidence/mvp-h01/HANDOFF.md#73-session-06-r--git-04-c-2026-12-14).
+
+## SESSION-06-R — GIT-05-C (2026-12-14)
+
+- **GIT-05 · PASS, cerrado.** El permiso concedido, la evidencia por referencia y operación, y las reglas de rama se evalúan por separado de los flags de GitHub. Backend, frontend y E2E aislado aprobaron los casos positivos y las denegaciones. La evidencia live de R3 acredita únicamente crear y borrar la referencia temporal. GIT-06 queda pendiente. [HANDOFF §§74–75](docs/evidence/mvp-h01/HANDOFF.md#74-session-06-r--git-05-r3-2026-12-14).
+
+## SESSION-06-R — GIT-LINK-REC (2026-12-14)
+
+- **GIT-LINK · PASS funcional en CERT.** El fast-forward sobre `traceflow-mvp` sigue acreditado hasta el 15/12/2026 a las 07:34:10 (Lima). La revisión v1 del proyecto aislado quedó `VALIDATED` tras confirmar y revalidar en Chromium live y probar la caducidad. DEV, DEMO y `master` se preservaron. El texto «Confirmación simulada» mostrado al vencer evidencia live queda registrado como defecto visual. [HANDOFF §76](docs/evidence/mvp-h01/HANDOFF.md#76-session-06-r--git-link-rec-2026-12-14).
+
+## SESSION-06-R — GIT-LINK-DEV (2026-12-14)
+
+- **Corrección visual · PASS.** La cabecera y el resumen distinguen simulación, vínculo live acreditado, vínculo live degradado y revisión desvinculada. Siete pruebas focalizadas y build de frontend aprobados.
+- **DEV · PASS, cerrado.** `USR-001` (`PU-09`) vinculó y revalidó desde la UI `PRJ-H02A-OI44A` de `ORG-EXODO` con `TraceFlow_SCM_Sandbox` en `traceflow-mvp`. PostgreSQL confirmó un vínculo `VALIDATED`, una revisión confirmada v1 y el proyecto en `BORRADOR`. El borrador coincide con v1 y la cadena SHA-256 de 241 eventos está íntegra. [HANDOFF §78](docs/evidence/mvp-h01/HANDOFF.md#78-session-06-r--git-link-dev-final-2026-12-14).
+- **QA visual.** La UI conserva el texto «Permiso push». Seguimiento registrado en [HANDOFF §78](docs/evidence/mvp-h01/HANDOFF.md#78-session-06-r--git-link-dev-final-2026-12-14).
+
+## SESSION-06-R — GIT-06 (2026-12-15)
+
+- **GIT-06-PRE · Completo.** Se revisaron RN-12, el receptor y H02-C.3.2. La consulta con JWT de la App devolvió 404 y el titular confirmó que el webhook estaba desactivado, con URL y secreto vacíos. [HANDOFF §79](docs/evidence/mvp-h01/HANDOFF.md#79-session-07--git-06-pre).
+- **GIT-06 · Seguridad previa aprobada.** La recepción valida el alcance antes de insertar y confirma la entrega y su auditoría juntas. Pasaron 36 pruebas en memoria y 3 pruebas HTTP con PostgreSQL 17 en `traceflow_cert`. El proxy temporal limita el acceso público al POST del webhook. [HANDOFF §80](docs/evidence/mvp-h01/HANDOFF.md#80-session-06-r--git-06-2026-12-15).
+
+## SESSION-07 — GIT-06-R (2026-12-15)
+
+- **R4, observabilidad y restauración · PASS.** Entrega y reentrega reales HTTP 202 con un único procesamiento y recepción auditada en DEV. La sesión `PU-09` verificó por API y Chromium el evento histórico `PROCESSED` / `OUT_OF_BAND` y el estado operativo actual `MISSING_SECRET`. GitHub confirmó por JWT el webhook desactivado, las suscripciones retiradas y la instalación vigente con los mismos permisos. [HANDOFF §81](docs/evidence/mvp-h01/HANDOFF.md#81-session-07--git-06-r-2026-12-15).
+- **Rotación y escritura Git.** Una prueba local con claves sintéticas comprobó el 401 tras sustituir la clave. El titular aceptó para desarrollo la ausencia de una prueba directa con el secreto operativo retirado y GIT-06 quedó cerrado. `UPDATE_REF` caducó a las 07:34:10 de Lima. El vínculo v1 permanece `VALIDATED` y el proyecto en `BORRADOR`. [HANDOFF §82](docs/evidence/mvp-h01/HANDOFF.md#82-session-07--git-07-2026-12-15).
+
+## SESSION-07 — GIT-07 (2026-12-15)
+
+- **CERT sintético · PASS.** El procesador valida pares RFC/ECN, rechaza referencias ambiguas o incompatibles, conserva el resultado de mayor gravedad en un push mixto y correlaciona pull requests. Pasaron 10 pruebas focalizadas en memoria y 4 pruebas físicas, incluida la correspondencia de PostgreSQL, API autenticada y Chromium. [HANDOFF §82](docs/evidence/mvp-h01/HANDOFF.md#82-session-07--git-07-2026-12-15).
+- **Alcance de la evidencia live.** R4 aporta recepción, reentrega y detección fuera de banda en vivo. Quedaron programados un push autorizado con transición ECS y un pull request correlacionado en el sandbox con un proyecto CERT aislado. [HANDOFF §82](docs/evidence/mvp-h01/HANDOFF.md#82-session-07--git-07-2026-12-15).
+
+## SESSION-07 — GIT-07-LIVE (2026-12-15)
+
+- **Preparación y retiro · PASS.** Respaldo actualizado de CERT verificado. El token de la App confirmó alcance exclusivo al sandbox y el avance se acreditó en una referencia temporal. El receptor de ensayo se conectó a CERT. Se retiraron las referencias, el rol y los secretos temporales. GitHub confirmó la App desactivada con las suscripciones vacías y los permisos originales. [HANDOFF §83](docs/evidence/mvp-h01/HANDOFF.md#83-session-07--git-07-live-2026-12-15).
+- **Certificación live · PENDIENTE.** Las dos primeras URL de Quick Tunnel quedaron inaccesibles, con NXDOMAIN confirmado en la segunda ventana. La tercera apertura devolvió HTTP 429. El push del cambio ECS y el pull request quedaron sin ejecutar. Se verificó la preservación de DEV, DEMO y los registros previos de CERT. [HANDOFF §83](docs/evidence/mvp-h01/HANDOFF.md#83-session-07--git-07-live-2026-12-15).
+
+## SESSION-08 — GIT-07-LIVE-R (2026-12-16)
+
+- **Sincronización live en CERT · PASS.** GitHub devolvió HTTP 202 para el push y la apertura del PR #1. PostgreSQL, API y Chromium con PU-09 confirmaron `PROCESSED` y `AUTORIZADO` para el mismo SHA y expediente, con una única transición ECS. Los 60 registros de auditoría pasaron SHA-256. [HANDOFF §84](docs/evidence/mvp-h01/HANDOFF.md#84-session-08--git-07-live-r-2026-12-16).
+- **Incidencia al cierre de la ventana.** El PR #1 se fusionó en su rama temporal y el PR #2 incorporó esa rama a `master` del sandbox. Al expirar el túnel se retiraron los procesos, el secreto y el acceso de CERT. La recuperación remota se completó en GIT-07-CLOSE. [HANDOFF §84](docs/evidence/mvp-h01/HANDOFF.md#84-session-08--git-07-live-r-2026-12-16).
+
+## SESSION-08 — GIT-07-CLOSE (2026-12-16)
+
+- **GIT-07 · CERRADO.** GitHub confirmó por JWT el webhook desactivado, suscripciones vacías y permisos originales. El commit `3f9f6a14765c` del sandbox retiró el único archivo de prueba y produjo el mismo árbol que `d8a2e143d7dd`. Los dos PR conservaron su historial, las ramas temporales quedaron ausentes y `traceflow-mvp` conservó su SHA. Las huellas de DEV y DEMO y los registros históricos de CERT coincidieron con el respaldo. [HANDOFF §85](docs/evidence/mvp-h01/HANDOFF.md#85-session-08--git-07-close-2026-12-16).
+
+## SESSION-08 — GIT-08 (2026-12-16)
+
+- **Preverificación · PASS.** Se verificaron PostgreSQL 17 local y `traceflow_cert:5433` en solo lectura, la ACL y el SHA-256 del respaldo de §84 y su lectura completa. DEV, DEMO y las filas históricas de CERT coincidieron con la línea base. Los 60 registros de auditoría siguen íntegros y el rol efímero anterior sigue retirado. `master` y `traceflow-mvp` conservaron los SHA de §85.
+- **Bloqueo inicial.** El evaluador devolvió `NOT_VERIFIED` y `canLink=false` para `traceflow-mvp`. La acreditación anterior venció el 15/12/2026 a las 07:34:10 de Lima. La autorización posterior permitió acreditar exclusivamente una rama temporal en GIT-08-R. [HANDOFF §86](docs/evidence/mvp-h01/HANDOFF.md#86-session-08--git-08-2026-12-16).
+
+## SESSION-08 — GIT-08-R (2026-12-16)
+
+- **GIT-08 y Fase I · CERRADOS.** En `PRJ-G8LIVE-98EA9811F4`, PU-09 confirmó v1 live, desvinculó y comprobó `OPERATIONAL_BLOCKED` y pérdida de elegibilidad. La revalidación conservó el bloqueo. La revinculación formal confirmó v2 y el historial inmutable `[v2, v1]`. Las repeticiones no duplicaron revisiones ni auditoría. PU-08 y PU-09 ajeno a la organización recibieron 403. [HANDOFF §87](docs/evidence/mvp-h01/HANDOFF.md#87-session-08--git-08-r-2026-12-16).
+- **Preservación y retiro · PASS.** Respaldo de CERT con 60 entradas previas y las tres entregas de GIT-07. La cadena final contiene 73 entradas íntegras. Se conservaron DEV, DEMO, las filas históricas de CERT y los SHA permanentes del sandbox. El expediente sintético quedó en `BORRADOR`, con vínculo `UNLINKED` e historial `[v2, v1]`. La rama, la acreditación, las sesiones y el rol de prueba quedaron retirados. [HANDOFF §87](docs/evidence/mvp-h01/HANDOFF.md#87-session-08--git-08-r-2026-12-16).
+
+## SESSION-08 — ACT-01 y ACT-02 (2026-12-16)
+
+- **ACT-01 · APROBADO.** Se homologó CU-35 en SRS, SAD, matriz RBAC, plan y diagramas de ciclo de vida. `PU-09` responsable crea en `BORRADOR`, valida, activa, suspende, reactiva y cierra. `PU-05` asignado archiva desde `CERRADO`. Autorización 403, precondiciones 412 y auditoría de transición en la misma transacción. [HANDOFF §88](docs/evidence/mvp-h01/HANDOFF.md#88-session-08--act-01-2026-12-16).
+- **ACT-02 · PASS.** `GET /api/v1/projects/:id/setup/team-eligibility` evalúa solo las revisiones confirmadas, las asignaciones y membresías vigentes, SoD, invitaciones abiertas y RACI exigible. Pasaron 13 casos físicos en CERT sin reinicio y 7 pruebas focalizadas de autenticación y equipo. Las solicitudes conservaron la sesión, el estado funcional y la auditoría. Se verificaron 81 registros SHA-256, incluidos los 73 previos, y la preservación de DEV y DEMO. Sigue pendiente la activación integral. [HANDOFF §89](docs/evidence/mvp-h01/HANDOFF.md#89-session-08--act-02-2026-12-16).
+
+## SESSION-08 — ACT-03 (2026-12-16)
+
+- **ACT-03 · PASS.** `GET /api/v1/projects/:id/setup/methodology-eligibility` exige `PU-09` responsable y comprueba el snapshot, la planificación, el equipo y los entregables confirmados bajo una misma lectura. Revalida las dependencias, las referencias a hitos y actividades, los entregables obligatorios de compuerta y línea base, la vigencia de ECS y el RACI exigible. Pasaron 16 casos físicos en CERT, lint y build. Se verificaron 85 registros SHA-256 íntegros, incluidos 81 previos. DEV, DEMO, las tres entregas de GIT-07 y las filas históricas de CERT se preservaron. [HANDOFF §90](docs/evidence/mvp-h01/HANDOFF.md#90-session-08--act-03-2026-12-16).
+
+## SESSION-08 — ACT-04 (2026-12-16)
+
+- **ACT-04 · PASS del contrato.** `GET /api/v1/projects/:id/setup/github-eligibility` exige `PU-09` responsable y verifica la confirmación live auditada, la instalación y el acceso actual al repositorio vinculado, la vigencia de revisión y la evidencia `UPDATE_REF` de su rama exacta. La consulta devuelve 412 ante pérdida de elegibilidad e indisponibilidad y 403 ante rol o ámbito indebidos. Pasaron 22 casos en CERT con cliente HTTP real y transporte GitHub controlado, además de lint y build. La verificación directa de GitHub confirmó acceso al sandbox y `NOT_VERIFIED` por evidencia vencida. [HANDOFF §91](docs/evidence/mvp-h01/HANDOFF.md#91-session-08--act-04-2026-12-16).
+- **Preservación · PASS.** Se conservaron proyectos, vínculos, revisiones, sesiones y auditoría durante las consultas. CERT conserva 95 registros SHA-256, incluidos los 85 anteriores. DEV y DEMO, el historial de CERT, la instalación y las ramas permanentes se preservaron. ACT-05 y ACT-06 quedan pendientes. [HANDOFF §91](docs/evidence/mvp-h01/HANDOFF.md#91-session-08--act-04-2026-12-16).

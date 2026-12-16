@@ -25,7 +25,7 @@ const fullCertificationSuites = [
   'test/real-postgres-mvp-h01-certification.spec.ts', ...mimcpSuites,
 ];
 const nonDestructiveModes = new Set([
-  '--git07-only', '--act02-only', '--act03-only', '--act04-only', '--act05-only', '--act06-only',
+  '--git07-only', '--act02-only', '--act03-only', '--act04-only', '--act05-only', '--act06-only', '--act0709-only',
 ]);
 const modes = new Map<string, string[]>([
   ['--http-only', [httpSuite]],
@@ -38,6 +38,7 @@ const modes = new Map<string, string[]>([
   ['--act04-only', ['test/real-postgres-act04-github-eligibility.spec.ts']],
   ['--act05-only', ['test/real-postgres-act05-branches-eligibility.spec.ts']],
   ['--act06-only', ['test/real-postgres-act06-webhook-eligibility.spec.ts']],
+  ['--act0709-only', ['test/real-postgres-act0709-activation-da04.spec.ts']],
   ['--b23-only', [httpSuite, '--testNamePattern', 'H02-B2[.]3']],
   ['--b31-only', [httpSuite, '--testNamePattern', 'H02-B3[.]1']],
   ['--b32-only', [httpSuite, '--testNamePattern', 'H02-B3[.]2']],

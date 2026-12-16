@@ -37,6 +37,9 @@ export interface ApiErrorResponse {
   path: string;
   message: string;
   error?: string;
+  code?: string;
+  reasons?: string[];
+  impediments?: ActivationImpediment[];
 }
 
 interface ApiSessionProfile {
@@ -49,13 +52,25 @@ export class TraceFlowApiError extends Error {
   statusCode: number;
   errorType?: string;
   path?: string;
+  code?: string;
+  reasons?: string[];
+  impediments?: ActivationImpediment[];
 
-  constructor(statusCode: number, message: string, errorType?: string, path?: string) {
+  constructor(
+    statusCode: number,
+    message: string,
+    errorType?: string,
+    path?: string,
+    details?: { code?: string; reasons?: string[]; impediments?: ActivationImpediment[] },
+  ) {
     super(message);
     this.name = 'TraceFlowApiError';
     this.statusCode = statusCode;
     this.errorType = errorType;
     this.path = path;
+    this.code = details?.code;
+    this.reasons = details?.reasons;
+    this.impediments = details?.impediments;
   }
 }
 
@@ -105,14 +120,14 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     }
 
     if (response.status === 401) {
-      throw new TraceFlowApiError(401, errorData.message || 'Sesión no autorizada o expirada.', 'Unauthorized', endpoint);
+      throw new TraceFlowApiError(401, errorData.message || 'Sesión no autorizada o expirada.', 'Unauthorized', endpoint, errorData);
     }
 
     if (response.status === 403) {
-      throw new TraceFlowApiError(403, errorData.message || 'Acceso prohibido por reglas SoD o aislamiento de proyecto.', 'Forbidden', endpoint);
+      throw new TraceFlowApiError(403, errorData.message || 'Acceso prohibido por reglas SoD o aislamiento de proyecto.', 'Forbidden', endpoint, errorData);
     }
 
-    throw new TraceFlowApiError(response.status, errorData.message || 'Error en servicio backend.', errorData.error, endpoint);
+    throw new TraceFlowApiError(response.status, errorData.message || 'Error en servicio backend.', errorData.error, endpoint, errorData);
   }
 
   return response.json();
@@ -159,7 +174,7 @@ export interface ProjectRecord {
   organization_id: string;
   organization_name?: string;
   organization_code?: string;
-  status: 'BORRADOR' | 'EN_CONFIGURACION' | 'ACTIVO' | 'SUSPENDIDO' | 'CERRADO';
+  status: 'BORRADOR' | 'CONFIGURACION_INICIAL' | 'EN_CONFIGURACION' | 'ACTIVO' | 'SUSPENDIDO' | 'CERRADO' | 'HISTORICO_PENDIENTE_GITHUB';
   manager_id?: string | null;
   created_by?: string | null;
   creator_name?: string;
@@ -173,11 +188,84 @@ export interface ProjectRecord {
 export interface ProjectSetupProgress {
   project_id: string;
   wizard_step: number;
+  wizard_completed?: boolean;
   identity_completed: boolean;
   team_completed: boolean;
   methodology_completed: boolean;
+  github_completed?: boolean;
   validation_completed: boolean;
   draft_payload: Record<string, unknown>;
+}
+
+export interface ActivationCheckItem {
+  key: 'team' | 'methodology' | 'planning' | 'deliverables' | 'github' | 'branches' | 'webhook';
+  label: string;
+  passed: boolean;
+  status: 'APPROVED' | 'PENDING' | 'BLOCKED';
+  summary: string;
+  errorCode: string | null;
+  correctiveAction: string | null;
+  targetStep: '2' | '3' | '4' | 'github' | null;
+  details?: Record<string, unknown>;
+}
+
+export interface ActivationImpediment {
+  key: string;
+  label: string;
+  code: string;
+  message: string;
+  correctiveAction: string;
+  targetStep: '2' | '3' | '4' | 'github' | null;
+}
+
+export interface ActivationEligibilityData {
+  project: {
+    id: string;
+    code: string;
+    name: string;
+    status: string;
+    rawStatus: string;
+  };
+  overallEligible: boolean;
+  activatableStatus: boolean;
+  alreadyActive: boolean;
+  da04Confirmed: boolean;
+  checks: ActivationCheckItem[];
+  impediments: ActivationImpediment[];
+  summary: {
+    passedCount: number;
+    totalCount: number;
+    pendingCount: number;
+    checkedAt: string;
+  };
+  references: {
+    snapshotId: string | null;
+    planningRevisionId: string | null;
+    teamRevisionId: string | null;
+    deliverablesRevisionId: string | null;
+    githubIntegrationId: string | null;
+    githubRevisionId: string | null;
+    githubRevisionVersion: number | null;
+    repositoryFullName: string | null;
+    primaryBranch: string | null;
+    webhookOperationalState: string | null;
+    historicalCertification: {
+      certified: boolean;
+      processedCount: number;
+      deliveryIds: string[];
+      eventTypes: string[];
+      latestProcessedAt: string | null;
+    } | null;
+  };
+}
+
+export interface ActivateProjectReceipt {
+  activated: boolean;
+  alreadyActive: boolean;
+  wasIdempotent: boolean;
+  project: ProjectRecord;
+  setup: ProjectSetupProgress;
+  eligibility: ActivationEligibilityData;
 }
 
 export interface ProjectSetupData {
@@ -302,6 +390,17 @@ export const projectsApi = {
   confirmTeamConfiguration: (id: string, teamConfirmation: ConfirmTeamInput, signal?: AbortSignal) =>
     request<{ data: TeamConfirmReceipt }>(`/projects/${encodeURIComponent(id)}/setup/step-2`, {
       method: 'PUT', body: JSON.stringify({ teamConfirmation }), signal,
+    }),
+
+  getActivationEligibility: (id: string, signal?: AbortSignal) =>
+    request<{ data: ActivationEligibilityData }>(`/projects/${encodeURIComponent(id)}/setup/activation-eligibility`, {
+      method: 'GET',
+      signal,
+    }),
+
+  activateProject: (id: string) =>
+    request<{ message: string; data: ActivateProjectReceipt }>(`/projects/${encodeURIComponent(id)}/activate`, {
+      method: 'POST',
     }),
 
   saveDeliverablesDraft: (id: string, deliverablesDraft: SaveDeliverablesDraftInput, signal?: AbortSignal) =>

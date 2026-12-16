@@ -15,6 +15,7 @@ import { ProjectWizardSteps } from './ProjectWizardSteps';
 import { ProjectTeamDirectory } from './ProjectTeamDirectory';
 import { ProjectDeliverablesDirectory } from './ProjectDeliverablesDirectory';
 import { ProjectGitHubDiagnostics } from './ProjectGitHubDiagnostics';
+import { ProjectActivationPanel } from './ProjectActivationPanel';
 import {
   canEditMethodology, defaultForm, fieldsForModel, formFromSnapshot, makeMethodologyDraft, normalizeTemplate,
   planFromSnapshot, restoreMethodologyDraft, serializeParameters, shortTemplateName,
@@ -54,7 +55,124 @@ export function MethodologySetupView() {
   if (projectId && step === 'github') {
     return <ProjectGitHubDiagnostics key={`${projectId}:${userId}`} projectId={projectId} wizard />;
   }
+  if (projectId && step === 'activar') {
+    return <ProjectActivationWorkspace key={`${projectId}:${userId}`} projectId={projectId} />;
+  }
   return <MethodologySetup key={`${projectId}:${userId}`} projectId={projectId ?? ''} />;
+}
+
+function ProjectActivationWorkspace({ projectId }: { projectId: string }) {
+  const refreshSession = useAuthStore((state) => state.refreshSession);
+  const [state, setState] = useState<
+    | { kind: 'loading' | 'denied' | 'expired' | 'missing' }
+    | { kind: 'error'; message: string }
+    | { kind: 'ready'; setupData: ProjectSetupData }
+  >({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const { user } = await authApi.getMe(controller.signal);
+        if (controller.signal.aborted) return;
+        if (user.activeRoleId !== 'PU-09') {
+          setState({ kind: 'denied' });
+          return;
+        }
+        const { data: setupData } = await projectsApi.getProjectSetup(projectId, controller.signal);
+        if (controller.signal.aborted) return;
+        if (!canEditMethodology(setupData.project, Boolean(setupData.methodology), user, user.activeRoleId)) {
+          setState({ kind: 'denied' });
+          return;
+        }
+        setState({ kind: 'ready', setupData });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (error instanceof TraceFlowApiError) {
+          if (error.statusCode === 401) {
+            setState({ kind: 'expired' });
+            void refreshSession();
+            return;
+          }
+          if (error.statusCode === 403) {
+            setState({ kind: 'denied' });
+            return;
+          }
+          if (error.statusCode === 404) {
+            setState({ kind: 'missing' });
+            return;
+          }
+          setState({ kind: 'error', message: error.message });
+          return;
+        }
+        setState({ kind: 'error', message: 'No fue posible cargar el panel de activación SCM.' });
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [attempt, projectId, refreshSession]);
+
+  if (state.kind === 'denied') return <AccessDeniedView />;
+  if (state.kind === 'expired') {
+    return (
+      <div className="mx-auto max-w-2xl rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-950">
+        Tu sesión expiró. <Link to="/login" className="font-semibold underline">Inicia sesión</Link> para continuar.
+      </div>
+    );
+  }
+  if (state.kind === 'missing') {
+    return (
+      <div className="mx-auto max-w-2xl rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-700">
+        Proyecto no encontrado. <Link to="/projects" className="font-semibold text-indigo-700 underline">Volver al directorio</Link>
+      </div>
+    );
+  }
+  if (state.kind === 'error') {
+    return (
+      <div className="mx-auto max-w-2xl rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-900">
+        <p className="font-semibold">{state.message}</p>
+        <button
+          type="button"
+          onClick={() => { setState({ kind: 'loading' }); setAttempt((n) => n + 1); }}
+          className="mt-3 rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800"
+        >
+          Reintentar
+        </button>
+      </div>
+    );
+  }
+  if (state.kind === 'loading') {
+    return (
+      <div className="mx-auto max-w-6xl space-y-4">
+        <div className="h-8 w-56 animate-pulse rounded bg-gray-200" />
+        <div className="h-56 animate-pulse rounded-xl border border-gray-200 bg-white" />
+      </div>
+    );
+  }
+
+  return (
+    <ProjectActivationPanel
+      wizard
+      project={state.setupData.project}
+      setup={state.setupData.setup}
+      canManageActivation
+      onActivated={(receipt) => {
+        setState((current) =>
+          current.kind === 'ready'
+            ? {
+                kind: 'ready',
+                setupData: {
+                  ...current.setupData,
+                  project: receipt.project,
+                  setup: receipt.setup,
+                },
+              }
+            : current,
+        );
+      }}
+    />
+  );
 }
 
 function preparePreview(template: MethodologyTemplateContract, form: ParameterForm) {
@@ -409,6 +527,9 @@ function Workspace({ data, onRestricted }: { data: WorkspaceData; onRestricted: 
           <Link to="?paso=4" onClick={event => {
             if (dirty && !window.confirm('Hay cambios sin guardar. ¿Abrir el directorio de entregables?')) event.preventDefault();
           }} className={button}>Paso 4 · Directorio de entregables</Link>
+          <Link to="?paso=activar" onClick={event => {
+            if (dirty && !window.confirm('Hay cambios sin guardar. ¿Ir a Aprobación Final?')) event.preventDefault();
+          }} className={primaryButton}>Aprobación Final · Activar SCM</Link>
         </div>
       </div>
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-200 pb-4">

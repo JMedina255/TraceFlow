@@ -4,12 +4,19 @@ import { AuthModule } from '../auth/auth.module.js';
 import { AuditModule } from '../audit/audit.module.js';
 import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { ProjectsModule } from '../projects/projects.module.js';
-import { GitHubController, GitHubEligibilityController, OrganizationGitHubController } from './github.controller.js';
+import { UsersModule } from '../users/users.module.js';
+import {
+  GitHubController,
+  GitHubEligibilityController,
+  OrganizationGitHubController,
+  ProjectActivationController,
+} from './github.controller.js';
 import {
   GitHubWebhookController,
   GitHubProjectWebhookController,
 } from './webhooks/github-webhook.controller.js';
 import { GitHubService } from './github.service.js';
+import { ProjectActivationService } from './project-activation.service.js';
 import { GitHubRepository } from './github.repository.js';
 import { GitHubWebhookService } from './webhooks/github-webhook.service.js';
 import { GitHubEventProcessorService } from './webhooks/github-event-processor.service.js';
@@ -99,10 +106,12 @@ export function createGitHubApiClient(): IGitHubApiClient {
     AuditModule,
     forwardRef(() => OrganizationsModule),
     forwardRef(() => ProjectsModule),
+    forwardRef(() => UsersModule),
   ],
   controllers: [
     GitHubController,
     GitHubEligibilityController,
+    ProjectActivationController,
     OrganizationGitHubController,
     GitHubWebhookController,
     GitHubProjectWebhookController,
@@ -110,6 +119,7 @@ export function createGitHubApiClient(): IGitHubApiClient {
   providers: [
     GitHubRepository,
     GitHubService,
+    ProjectActivationService,
     GitHubWebhookService,
     GitHubEventProcessorService,
     {
@@ -119,6 +129,7 @@ export function createGitHubApiClient(): IGitHubApiClient {
   ],
   exports: [
     GitHubService,
+    ProjectActivationService,
     GitHubRepository,
     'IGitHubApiClient',
     GitHubWebhookService,

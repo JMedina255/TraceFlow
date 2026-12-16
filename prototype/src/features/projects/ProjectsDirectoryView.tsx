@@ -66,7 +66,9 @@ export const ProjectsDirectoryView: React.FC = () => {
         (prj.project_key && prj.project_key.toLowerCase().includes(searchTerm.toLowerCase()));
 
       const matchesStatus =
-        statusFilter === 'TODOS' || prj.status === statusFilter;
+        statusFilter === 'TODOS' ||
+        prj.status === statusFilter ||
+        (statusFilter === 'EN_CONFIGURACION' && prj.status === 'CONFIGURACION_INICIAL');
 
       return matchesSearch && matchesStatus;
     });
@@ -76,7 +78,7 @@ export const ProjectsDirectoryView: React.FC = () => {
   const kpis = useMemo(() => {
     const total = projects.length;
     const drafts = projects.filter((p) => p.status === 'BORRADOR').length;
-    const inSetup = projects.filter((p) => p.status === 'EN_CONFIGURACION').length;
+    const inSetup = projects.filter((p) => p.status === 'EN_CONFIGURACION' || p.status === 'CONFIGURACION_INICIAL').length;
     const active = projects.filter((p) => p.status === 'ACTIVO').length;
     return { total, drafts, inSetup, active };
   }, [projects]);
@@ -90,6 +92,7 @@ export const ProjectsDirectoryView: React.FC = () => {
           </span>
         );
       case 'EN_CONFIGURACION':
+      case 'CONFIGURACION_INICIAL':
         return (
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-300">
             <Layers className="w-3 h-3" /> En Configuración

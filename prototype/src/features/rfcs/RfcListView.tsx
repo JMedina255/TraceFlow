@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Inbox,
@@ -19,6 +19,7 @@ import {
 import { useRfcStore } from '../../store/useRfcStore';
 import { useProjectStore } from '../../store/useProjectStore';
 import { useAuthStore } from '../../store/useAuthStore';
+import { traceFlowAdapter } from '../../services/api/apiAdapter';
 import {
   RFC_STATUS_CATALOG,
   type RFCStatus,
@@ -33,9 +34,16 @@ type ClassificationFilter = 'TODOS' | ChangeClassification | 'SIN_CLASIFICAR';
 const PAGE_SIZE_OPTIONS = [5, 10, 20];
 
 export const RfcListView: React.FC = () => {
-  const { activeProject } = useProjectStore();
-  const { rfcs } = useRfcStore();
+  const { activeProject, loadProjectsFromApi } = useProjectStore();
+  const { rfcs, fetchRfcsFromApi } = useRfcStore();
   const { activeRoleId, currentUser } = useAuthStore();
+
+  useEffect(() => {
+    if (traceFlowAdapter.isApiMode() && currentUser) {
+      void loadProjectsFromApi(currentUser);
+      void fetchRfcsFromApi();
+    }
+  }, [currentUser, loadProjectsFromApi, fetchRfcsFromApi, activeProject.id]);
 
   // Estados locales para filtros y paginación
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -47,12 +55,12 @@ export const RfcListView: React.FC = () => {
   // Obtener todas las RFCs pertenecientes al proyecto activo (Aislamiento Multitenant)
   // Para el rol Solicitante (PU-01), se restringe estrictamente a expedientes propios
   const projectRfcs = useMemo(() => {
-    const list = rfcs.filter((r) => r.projectId === activeProject.id);
+    const list = rfcs.filter((r) => r.projectId === activeProject.id || r.projectId === activeProject.code);
     if (activeRoleId === 'PU-01') {
-      return list.filter((r) => r.requesterId === currentUser?.id);
+      return list.filter((r) => r.requesterId === currentUser?.id || r.requesterId === currentUser?.code);
     }
     return list;
-  }, [rfcs, activeProject.id, activeRoleId, currentUser?.id]);
+  }, [rfcs, activeProject.id, activeProject.code, activeRoleId, currentUser?.id, currentUser?.code]);
 
   // Aplicar filtros de búsqueda, estado y clasificación
   const filteredRfcs = useMemo(() => {

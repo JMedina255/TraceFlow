@@ -13,15 +13,46 @@ export class HttpExceptionFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Error interno del servidor.';
     let errorType = 'InternalServerError';
+    const extraFields: Record<string, unknown> = {};
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
       const res = exception.getResponse();
       if (typeof res === 'string') {
         message = res;
+        errorType = exception.name;
       } else if (typeof res === 'object' && res !== null) {
-        message = (res as any).message || message;
-        errorType = (res as any).error || errorType;
+        const body = res as Record<string, unknown>;
+        if (typeof body.message === 'string' && body.message.trim()) {
+          message = body.message;
+        } else if (Array.isArray(body.message) && body.message.length > 0) {
+          message = body.message.map((item) => String(item)).join('; ');
+        } else if (typeof body.code === 'string') {
+          message = status === HttpStatus.PRECONDITION_FAILED
+            ? `Precondición no satisfecha (${body.code}).`
+            : exception.message || message;
+        }
+        errorType = (typeof body.error === 'string' && body.error) || exception.name || errorType;
+        const allowlistedKeys = [
+          'code',
+          'reasons',
+          'impediments',
+          'checks',
+          'summary',
+          'operationalState',
+          'historicalCertification',
+          'missingEvents',
+          'missingPermissions',
+          'deliverables',
+          'branch',
+          'missingBaseBranch',
+          'missingResponsibilities',
+        ];
+        for (const key of allowlistedKeys) {
+          if (body[key] !== undefined) {
+            extraFields[key] = body[key];
+          }
+        }
       }
     } else if (exception instanceof Error) {
       // Registrar internamente sin exponer SQL o secretos al cliente
@@ -35,6 +66,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       path: request.url,
       message,
       error: errorType,
+      ...extraFields,
     });
   }
 }

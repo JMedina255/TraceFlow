@@ -6,11 +6,14 @@ import {
   ServiceUnavailableException,
   Inject,
   Optional,
+  forwardRef,
 } from '@nestjs/common';
 import * as crypto from 'node:crypto';
 import { RfcsRepository, RfcEntity } from './rfcs.repository.js';
 import { ProjectsRepository } from '../projects/projects.repository.js';
+import { ProjectPlanningRepository } from '../projects/project-planning.repository.js';
 import { OrganizationsRepository } from '../organizations/organizations.repository.js';
+import { GitHubRepository } from '../github/github.repository.js';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../../database/database.service.js';
 import { CreateRfcDto } from './dtos/create-rfc.dto.js';
@@ -24,6 +27,8 @@ export class RfcsService {
     @Inject(AuditService) private readonly auditService: AuditService,
     @Optional() @Inject(OrganizationsRepository) private readonly orgRepo?: OrganizationsRepository,
     @Optional() @Inject(DatabaseService) private readonly db?: DatabaseService,
+    @Optional() @Inject(forwardRef(() => GitHubRepository)) private readonly githubRepo?: GitHubRepository,
+    @Optional() @Inject(ProjectPlanningRepository) private readonly planningRepo?: ProjectPlanningRepository,
   ) {}
 
   private isPostgresMode(): boolean {
@@ -197,23 +202,92 @@ export class RfcsService {
       }
     }
 
-    // 3. Salvaguarda de Gobernanza SCM (DA-04 / RN-12):
-    // Un estado 'ACTIVE' heredado o 'ACTIVO' no constituye evidencia suficiente de que el proyecto
-    // disponga de una integración GitHub validada. En modo PostgreSQL, se aplica una salvaguarda
-    // temporal fail-closed que bloquea la emisión de RFCs hasta que INIT-H04 suministre el mecanismo real.
-    // El modo mock (DATABASE_MODE=mock) preserva compatibilidad para desarrollo y prototipo.
+    // 3. Salvaguarda de Gobernanza SCM (DA-04 / RN-12 / ACT-09):
+    // En modo PostgreSQL, la creación de RFC requiere:
+    //  a) Estado formal ACTIVO (excluyendo 'ACTIVE' heredado no activado)
+    //  b) Acreditación DA-04 persistida en project_setup (wizard_completed, validation_completed, github_completed, da04Confirmed)
+    //  c) Integración GitHub vigente en estado VALIDATED + revisión live confirmada + instalación ACTIVE
+    // La ruta heredada ALLOW_MOCK_GITHUB_ACTIVATION solo existe en NODE_ENV === 'test' para pruebas de bypass históricas.
+    const statusUpper = (project.status || '').toUpperCase();
     if (isPostgres) {
-      const allowMockActivation = process.env.ALLOW_MOCK_GITHUB_ACTIVATION === 'true';
+      const allowMockActivation =
+        process.env.NODE_ENV === 'test' && process.env.ALLOW_MOCK_GITHUB_ACTIVATION === 'true';
       if (!allowMockActivation) {
-        throw new ForbiddenException(
-          `Operación rechazada (DA-04 / RN-12): El proyecto '${project.code}' no dispone de una integración GitHub validada. ` +
-            `El estado '${project.status}' heredado no autoriza operaciones SCM hasta que el mecanismo de verificación de GitHub sea activado en INIT-H04.`
+        if (!this.githubRepo || !this.planningRepo) {
+          throw new ForbiddenException(
+            `Operación rechazada (DA-04 / RN-12): El proyecto '${project.code}' no dispone de una integración GitHub validada. ` +
+              `Verificación DA-04 no disponible para estado '${project.status}'.`
+          );
+        }
+
+        if (statusUpper !== 'ACTIVO') {
+          throw new ForbiddenException({
+            code: 'DA04_PROJECT_NOT_ACTIVE',
+            message:
+              `Operación rechazada (DA-04 / RN-12): El proyecto '${project.code}' no dispone de una integración GitHub validada ` +
+              `ni activación SCM formal (estado actual: '${project.status}'). Debe activarse formalmente a ACTIVO.`,
+          });
+        }
+
+        const [setup, integration] = await Promise.all([
+          this.planningRepo.findSetupByProjectId(project.id),
+          this.githubRepo.findByProjectId(project.id),
+        ]);
+
+        if (!integration || integration.validation_status !== 'VALIDATED') {
+          throw new ForbiddenException({
+            code: 'DA04_GITHUB_UNLINKED_OR_INVALID',
+            message:
+              `Operación rechazada (DA-04 / RN-12): El proyecto '${project.code}' no dispone de una integración GitHub validada ` +
+              `(estado del vínculo: '${integration?.validation_status || 'SIN_VINCULO'}').`,
+          });
+        }
+
+        const installation = project.organization_id
+          ? await this.githubRepo.findInstallationByOrgAndId(
+              project.organization_id,
+              Number(integration.installation_id),
+            )
+          : null;
+        if (!installation || installation.status !== 'ACTIVE') {
+          throw new ForbiddenException({
+            code: 'DA04_INSTALLATION_INACTIVE',
+            message:
+              `Operación rechazada (DA-04 / RN-12): La instalación GitHub asociada al proyecto '${project.code}' no está activa.`,
+          });
+        }
+
+        const hasRevisions = await this.githubRepo.hasGitHubConfigRevisions();
+        const revisions = hasRevisions ? await this.githubRepo.findGitConfigRevisions(project.id, false) : null;
+        const confirmedGit = revisions?.confirmed;
+        const hasLiveConfirmation = confirmedGit
+          ? await this.githubRepo.hasLiveGitConfigConfirmation(confirmedGit, integration.id)
+          : false;
+        if (!confirmedGit || confirmedGit.githubIntegrationId !== integration.id || !hasLiveConfirmation) {
+          throw new ForbiddenException({
+            code: 'DA04_LIVE_CONFIRMATION_REQUIRED',
+            message:
+              `Operación rechazada (DA-04 / RN-12): El proyecto '${project.code}' no cuenta con confirmación live vigente del vínculo GitHub (anti-simulación).`,
+          });
+        }
+
+        const da04Persisted = Boolean(
+          setup?.wizard_completed &&
+            setup?.validation_completed &&
+            setup?.github_completed &&
+            setup?.draft_payload?.da04?.da04Confirmed === true,
         );
+        if (!da04Persisted) {
+          throw new ForbiddenException({
+            code: 'DA04_ACTIVATION_RECORD_REQUIRED',
+            message:
+              `Operación rechazada (DA-04 / RN-12): El proyecto '${project.code}' carece de acreditación DA-04 vigente de activación SCM.`,
+          });
+        }
       }
     }
 
     // 4. Reglas SCM de Ciclo de Vida (RN-12 / RN-13): Escritura restringida exclusivamente a proyectos ACTIVO
-    const statusUpper = (project.status || '').toUpperCase();
     if (statusUpper !== 'ACTIVE' && statusUpper !== 'ACTIVO') {
       throw new ForbiddenException(
         `Operación rechazada (RN-12 / RN-13): No se pueden crear solicitudes de cambio en proyectos con estado '${project.status}'. El proyecto debe estar ACTIVO con integración GitHub validada.`

@@ -23,6 +23,7 @@ import { ProjectMethodologyDialog } from './ProjectMethodologyDialog';
 import { ProjectTeamDirectory } from './ProjectTeamDirectory';
 import { ProjectDeliverablesDirectory } from './ProjectDeliverablesDirectory';
 import { ProjectGitHubDiagnostics } from './ProjectGitHubDiagnostics';
+import { ProjectActivationPanel } from './ProjectActivationPanel';
 import { confirmPendingEditExit } from '../../components/layout/PendingEditContext';
 import { AdminModal } from '../../components/common/AdminModal';
 import type { PlanningState } from '../../types/methodology';
@@ -123,6 +124,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
           </span>
         );
       case 'EN_CONFIGURACION':
+      case 'CONFIGURACION_INICIAL':
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-300">
             <Layers className="w-3.5 h-3.5" /> En Configuración
@@ -196,6 +198,9 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
   const canContinue = setupAvailable && canEditMethodology(project, Boolean(methodology), currentUser, activeRoleId);
   const hasMethodologyDraft = canContinue && !methodology?.current_snapshot_id && Boolean(setup?.draft_payload.mimcp);
   const activeTeamCount = new Set(team.filter(member => member.status === 'ACTIVE').map(member => member.user_id)).size;
+  const isActivated =
+    project.status === 'ACTIVO' &&
+    Boolean(setup?.wizard_completed && setup?.validation_completed && setup?.github_completed);
 
   return (
     <div className="space-y-6">
@@ -266,7 +271,7 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
           </div>
         </div>
 
-        {/* Notificación de Estado de Borrador / Inicialización Metodológica */}
+        {/* Notificación de Estado de Borrador / Activo */}
         {project.status === 'BORRADOR' && (
           <div className="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-lg flex items-start gap-3">
             <Info className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
@@ -275,9 +280,32 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
                 Proyecto en Estado BORRADOR (Paso 1 — Datos Generales Registrado)
               </p>
               <p className="text-amber-800 mt-0.5">
-                Los datos generales están registrados. Consulta el avance del equipo y de la metodología en la ficha.
+                Los datos generales están registrados. Completa equipo, metodología, entregables, GitHub y ejecuta la activación SCM para pasar a ACTIVO.
               </p>
             </div>
+          </div>
+        )}
+        {project.status === 'ACTIVO' && (
+          <div className="mt-4 p-4 bg-emerald-50 border border-emerald-200 rounded-lg flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-3 text-xs">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-semibold text-emerald-900">
+                  Proyecto Operativo ACTIVO (Gobernanza SCM y Acreditación DA-04 Habilitadas)
+                </p>
+                <p className="text-emerald-800 mt-0.5">
+                  Las líneas base, solicitudes de cambio (RFC) y operaciones sobre bibliotecas siguen las políticas de integridad y GitHub live.
+                </p>
+              </div>
+            </div>
+            {activeRoleId === 'PU-01' && (
+              <Link
+                to={`/rfcs/new?projectId=${encodeURIComponent(project.id)}`}
+                className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+              >
+                Registrar RFC <ChevronRight className="size-3.5" />
+              </Link>
+            )}
           </div>
         )}
       </div>
@@ -307,13 +335,13 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
               </div>
 
               {/* Paso 2 */}
-              <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg opacity-80">
-                <div className="flex items-center justify-between text-xs font-semibold text-gray-600">
+              <div className={`p-3 border rounded-lg ${setup?.team_completed ? 'bg-emerald-50 border-emerald-200' : 'bg-gray-50 border-gray-200 opacity-80'}`}>
+                <div className={`flex items-center justify-between text-xs font-semibold ${setup?.team_completed ? 'text-emerald-800' : 'text-gray-600'}`}>
                   <span>Paso 2</span>
-                  <Clock className="w-4 h-4 text-gray-400" />
+                  {setup?.team_completed ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <Clock className="w-4 h-4 text-gray-400" />}
                 </div>
-                <p className="text-xs font-bold text-gray-800 mt-1">Equipo y Roles</p>
-                <p className="text-[11px] text-gray-500 mt-0.5">
+                <p className={`text-xs font-bold mt-1 ${setup?.team_completed ? 'text-emerald-900' : 'text-gray-800'}`}>Equipo y Roles</p>
+                <p className={`text-[11px] mt-0.5 ${setup?.team_completed ? 'text-emerald-700' : 'text-gray-500'}`}>
                   {activeTeamCount ? `${activeTeamCount} integrantes con roles activos` : 'Pendiente'}
                 </p>
               </div>
@@ -333,16 +361,47 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
               </div>
 
               {/* Paso 4 */}
-              <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg opacity-80">
-                <div className="flex items-center justify-between text-xs font-semibold text-gray-600">
+              <div className={`p-3 border rounded-lg ${isActivated ? 'bg-emerald-50 border-emerald-200' : setup?.validation_completed && setup?.github_completed ? 'bg-indigo-50 border-indigo-200' : 'bg-gray-50 border-gray-200 opacity-80'}`}>
+                <div className={`flex items-center justify-between text-xs font-semibold ${isActivated ? 'text-emerald-800' : 'text-gray-600'}`}>
                   <span>Paso 4</span>
-                  <Clock className="w-4 h-4 text-gray-400" />
+                  {isActivated ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <Clock className="w-4 h-4 text-gray-400" />}
                 </div>
                 <p className="text-xs font-bold text-gray-800 mt-1">Aprobación Final</p>
-                <p className="text-[11px] text-gray-500 mt-0.5">Pendiente de activación</p>
+                <p className={`text-[11px] mt-0.5 ${isActivated ? 'text-emerald-700 font-medium' : 'text-gray-500'}`}>
+                  {isActivated
+                    ? 'Activado formalmente (DA-04)'
+                    : setup?.validation_completed && setup?.github_completed
+                      ? 'Listo para activación final'
+                      : 'Pendiente de activación'}
+                </p>
+                {canContinue && !isActivated && (
+                  <Link
+                    to={`/projects/${encodeURIComponent(project.code)}/setup?paso=activar`}
+                    className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-semibold text-indigo-700 hover:underline"
+                  >
+                    Ir a activación <ChevronRight className="size-3" />
+                  </Link>
+                )}
               </div>
             </div>
           </div>
+
+          {/* Tarjeta: Resumen de Activación SCM y DA-04 */}
+          {setupAvailable && (
+            <ProjectActivationPanel
+              project={project}
+              setup={setup}
+              canManageActivation={canContinue}
+              onActivated={(receipt) => {
+                setProjectData((current) =>
+                  current?.project.id === project.id
+                    ? { ...current, project: receipt.project, setup: receipt.setup }
+                    : current,
+                );
+                void fetchProjectDetails(true);
+              }}
+            />
+          )}
 
           {/* Tarjeta: Equipo de Proyecto (DA-06) */}
           <div className="bg-white border border-gray-200 rounded-lg p-5 shadow-sm">

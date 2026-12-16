@@ -95,7 +95,27 @@ export const traceFlowAdapter = {
     async getRfcs(projectId?: string): Promise<RFC[]> {
       if (SERVICE_MODE === 'api') {
         const res = await rfcsApi.getRfcs(projectId);
-        return res.data;
+        return (res.data || []).map((r: any) => ({
+          id: r.id,
+          code: r.code,
+          projectId: r.project_id || r.projectId || '',
+          projectName: r.project_name || r.project_code || r.project_id || '',
+          title: r.title,
+          description: r.description,
+          justification: r.justification,
+          proposedSolution: r.proposed_solution || undefined,
+          priority: r.priority || 'MEDIA',
+          category: r.category || 'CORRECTIVO',
+          classification: r.classification === 'PENDIENTE' ? undefined : r.classification,
+          affectedEcsId: r.target_ecs_id || r.affectedEcsId || '',
+          affectedEcsName: r.target_ecs_name || r.target_ecs_code || r.target_ecs_id || '',
+          status: r.status || 'REGISTRADA',
+          requesterId: r.requested_by || r.requesterId || '',
+          requesterName: r.requester_name || r.requesterName || r.requester_code || 'Solicitante',
+          createdAt: r.created_at || r.createdAt || new Date().toISOString(),
+          updatedAt: r.updated_at || r.updatedAt || new Date().toISOString(),
+          attachments: r.attachments || [],
+        }));
       }
       return rfcService.getAll(projectId);
     },
@@ -123,7 +143,7 @@ export const traceFlowAdapter = {
           id: serverRfc.id,
           code: serverRfc.code,
           projectId: serverRfc.project_id || serverRfc.project_code || dto.projectId,
-          projectName: dto.projectId === 'PRJ-001' || dto.projectId === 'b0000001-0000-0000-0000-000000000001' ? 'Pasarela de Pagos Core' : 'Portal Autoservicio Clientes',
+          projectName: serverRfc.project_name || dto.projectId,
           title: serverRfc.title,
           description: serverRfc.description,
           justification: serverRfc.justification,
@@ -131,7 +151,7 @@ export const traceFlowAdapter = {
           priority: serverRfc.priority,
           category: dto.category || 'CORRECTIVO',
           affectedEcsId: serverRfc.target_ecs_id,
-          affectedEcsName: 'Módulo de Autenticación y Firma JWT',
+          affectedEcsName: serverRfc.target_ecs_name || serverRfc.target_ecs_code || dto.affectedEcsId,
           status: serverRfc.status || 'REGISTRADA',
           requesterId: user.id,
           requesterName: user.fullName,

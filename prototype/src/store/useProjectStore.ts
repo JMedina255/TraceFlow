@@ -38,17 +38,20 @@ export const useProjectStore = create<ProjectState>((set) => ({
   setActiveProject: (projectId: string, user?: User) => {
     set((state) => {
       const targetUser = user || useAuthStore.getState().currentUser;
+      const selected = state.projects.find((p) => p.id === projectId || p.code === projectId);
+      if (!selected) return state;
+
       if (targetUser && targetUser.assignedProjectIds && targetUser.assignedProjectIds.length > 0) {
-        if (!targetUser.assignedProjectIds.includes(projectId)) {
+        if (
+          !targetUser.assignedProjectIds.includes(selected.id) &&
+          !targetUser.assignedProjectIds.includes(selected.code)
+        ) {
           console.warn(
             `[Multitenancy Security] Intento no autorizado de conmutar al proyecto ${projectId} por el usuario ${targetUser.fullName}.`
           );
           return state; // Rechazar conmutación no autorizada
         }
       }
-
-      const selected = state.projects.find((p) => p.id === projectId);
-      if (!selected) return state;
 
       storageService.set(STORAGE_KEY_PROJECT_ID, selected.id);
       return { activeProject: selected };
@@ -67,9 +70,13 @@ export const useProjectStore = create<ProjectState>((set) => ({
     try {
       const list = await traceFlowAdapter.projects.getAll(user);
       if (list && list.length > 0) {
+        const savedId = storageService.get<string | null>(STORAGE_KEY_PROJECT_ID, null);
         set((state) => ({
           projects: list,
-          activeProject: list.find((p) => p.id === state.activeProject?.id) || list[0],
+          activeProject:
+            (savedId ? list.find((p) => p.id === savedId || p.code === savedId) : undefined) ||
+            list.find((p) => p.id === state.activeProject?.id) ||
+            list[0],
         }));
       }
       return list;

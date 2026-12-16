@@ -9,10 +9,15 @@ import {
   Param,
   Query,
   Body,
+  Req,
   UseGuards,
   Inject,
+  Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { GitHubService } from './github.service.js';
+import { ProjectActivationService } from './project-activation.service.js';
 import { AuthGuard, ReadOnlySession } from '../../common/guards/auth.guard.js';
 import { RolesGuard } from '../../common/guards/roles.guard.js';
 import { Roles } from '../../common/decorators/roles.decorator.js';
@@ -31,6 +36,7 @@ export class GitHubEligibilityController {
   constructor(
     @Inject(ProjectPlanningService) private readonly planningService: ProjectPlanningService,
     @Inject(GitHubService) private readonly githubService: GitHubService,
+    @Optional() @Inject(ProjectActivationService) private readonly activationService?: ProjectActivationService,
   ) {}
 
   @Get('github-eligibility')
@@ -55,6 +61,43 @@ export class GitHubEligibilityController {
     const data = await this.planningService.withScmEligibilityContext(id, user, ({ client, project }) =>
       this.githubService.validateScmWebhookEligibility(project, client));
     return { data };
+  }
+
+  @Get('activation-eligibility')
+  @ReadOnlySession()
+  async getActivationEligibility(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    if (!this.activationService) {
+      throw new ServiceUnavailableException('Servicio de evaluación de activación SCM no disponible.');
+    }
+    const data = await this.activationService.evaluateActivationEligibility(id, user);
+    return { data };
+  }
+}
+
+@Controller('projects')
+@UseGuards(AuthGuard, RolesGuard)
+@Roles('PU-09')
+export class ProjectActivationController {
+  constructor(
+    @Inject(ProjectActivationService) private readonly activationService: ProjectActivationService,
+  ) {}
+
+  @Post(':id/activate')
+  @HttpCode(HttpStatus.OK)
+  async activateProject(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    const ip = req.ip || req.socket.remoteAddress || '127.0.0.1';
+    const userAgent = req.headers['user-agent'] || 'TraceFlow Client';
+    const data = await this.activationService.activateProject(id, user, ip, userAgent);
+    return {
+      message: data.wasIdempotent
+        ? 'El proyecto ya se encontraba ACTIVO con acreditación DA-04 vigente (idempotente).'
+        : 'Proyecto activado formalmente para operaciones SCM y acreditación DA-04 registrada.',
+      data,
+    };
   }
 }
 

@@ -498,6 +498,15 @@ export function ProjectActivationPanel({
               {eligibility?.references.repositoryFullName ? ` (${eligibility.references.repositoryFullName})` : ''}.
             </span>
             <div className="flex flex-wrap gap-2">
+              {activeRoleId !== 'PU-08' && activeRoleId !== 'PU-01' && (
+                <Link
+                  to={`/projects/${encodeURIComponent(project.code)}/ecs`}
+                  data-testid="btn-panel-go-ecs"
+                  className="rounded-md bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700"
+                >
+                  Gestión de Configuración (ECS)
+                </Link>
+              )}
               {canManageActivation && (
                 <Link
                   to={`/projects/${encodeURIComponent(project.code)}/setup?paso=github`}

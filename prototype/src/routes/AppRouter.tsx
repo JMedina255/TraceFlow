@@ -17,6 +17,7 @@ import { ProjectsDirectoryView } from '../features/projects/ProjectsDirectoryVie
 import { ProjectDetailView } from '../features/projects/ProjectDetailView';
 import { ProjectCreateWizard } from '../features/projects/ProjectCreateWizard';
 import { MethodologySetupView } from '../features/projects/MethodologySetupView';
+import { ProjectEcsWorkspaceView } from '../features/ecs/ProjectEcsWorkspaceView';
 import { ScreenPlaceholder } from '../components/common/ScreenPlaceholder';
 import { NotFoundView } from '../features/notFound/NotFoundView';
 import { ROUTES_METADATA, ROUTE_PERMISSIONS } from './navigation';
@@ -138,43 +139,23 @@ const router = createBrowserRouter(createRoutesFromElements(
               />
             </Route>
 
-            {/* 3. Gestión de Configuración (ECS) (PU-03, PU-05, PU-06, PU-07) */}
+            {/* 3. Gestión de Configuración (ECS — GCS-01..GCS-05) */}
+            <Route
+              element={
+                <RoleGuard
+                  allowedRoles={ROUTE_PERMISSIONS['/projects/:projectId/ecs']}
+                  moduleName="Gestión de Configuración SCM (ECS)"
+                />
+              }
+            >
+              <Route path="/projects/:projectId/ecs" element={<ProjectEcsWorkspaceView />} />
+              <Route path="/projects/:projectId/ecs/:ecsId" element={<ProjectEcsWorkspaceView />} />
+            </Route>
+
             <Route element={<RoleGuard allowedRoles={['PU-03', 'PU-05', 'PU-06', 'PU-07']} moduleName="Gestión de Configuración (ECS)" />}>
-              <Route
-                path="/ecs"
-                element={
-                  <ScreenPlaceholder
-                    meta={ROUTES_METADATA['/ecs']}
-                    relatedRoutes={[
-                      { label: 'Ver Ficha de ECS-001', path: '/ecs/ECS-001' },
-                      { label: 'Ver Historial y Diff de ECS-001', path: '/ecs/ECS-001/history' },
-                    ]}
-                  />
-                }
-              />
-              <Route
-                path="/ecs/:ecsId"
-                element={
-                  <ScreenPlaceholder
-                    meta={ROUTES_METADATA['/ecs/:ecsId']}
-                    relatedRoutes={[
-                      { label: 'Historial de Versiones y Diff', path: '/ecs/ECS-001/history' },
-                      { label: 'Volver al Catálogo de ECS', path: '/ecs' },
-                    ]}
-                  />
-                }
-              />
-              <Route
-                path="/ecs/:ecsId/history"
-                element={
-                  <ScreenPlaceholder
-                    meta={ROUTES_METADATA['/ecs/:ecsId/history']}
-                    relatedRoutes={[
-                      { label: 'Volver a Ficha del ECS', path: '/ecs/ECS-001' },
-                    ]}
-                  />
-                }
-              />
+              <Route path="/ecs" element={<ProjectEcsWorkspaceView />} />
+              <Route path="/ecs/:ecsId" element={<ProjectEcsWorkspaceView />} />
+              <Route path="/ecs/:ecsId/history" element={<ProjectEcsWorkspaceView />} />
             </Route>
 
             {/* Rutas Restringidas: Exclusivo Bibliotecario SCM (PU-05) */}

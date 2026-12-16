@@ -74,6 +74,8 @@ export const ROUTE_PERMISSIONS: Record<string, CanonicalRoleId[]> = {
   '/ecs': ['PU-03', 'PU-05', 'PU-06', 'PU-07'],
   '/ecs/:ecsId': ['PU-03', 'PU-05', 'PU-06', 'PU-07'],
   '/ecs/:ecsId/history': ['PU-03', 'PU-05', 'PU-06', 'PU-07'],
+  '/projects/:projectId/ecs': ['PU-02', 'PU-03', 'PU-04', 'PU-05', 'PU-06', 'PU-07', 'PU-09'],
+  '/projects/:projectId/ecs/:ecsId': ['PU-02', 'PU-03', 'PU-04', 'PU-05', 'PU-06', 'PU-07', 'PU-09'],
   '/scm/operations': ['PU-05'], // Exclusivo Bibliotecario SCM (RN-04)
   '/baselines': ['PU-05'], // Exclusivo Bibliotecario SCM (RN-02, RN-08)
   '/qa/validation/:rfcId': ['PU-07'], // Exclusivo Calidad (RN-09)

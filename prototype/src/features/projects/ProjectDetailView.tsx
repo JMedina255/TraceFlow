@@ -298,14 +298,25 @@ const ProjectDetail: React.FC<{ projectId?: string }> = ({ projectId }) => {
                 </p>
               </div>
             </div>
-            {activeRoleId === 'PU-01' && (
-              <Link
-                to={`/rfcs/new?projectId=${encodeURIComponent(project.id)}`}
-                className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
-              >
-                Registrar RFC <ChevronRight className="size-3.5" />
-              </Link>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {activeRoleId !== 'PU-08' && activeRoleId !== 'PU-01' && (
+                <Link
+                  to={`/projects/${encodeURIComponent(project.code || project.id)}/ecs`}
+                  data-testid="btn-go-project-ecs"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                >
+                  Gestión de Configuración (ECS) <ChevronRight className="size-3.5" />
+                </Link>
+              )}
+              {activeRoleId === 'PU-01' && (
+                <Link
+                  to={`/rfcs/new?projectId=${encodeURIComponent(project.id)}`}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                >
+                  Registrar RFC <ChevronRight className="size-3.5" />
+                </Link>
+              )}
+            </div>
           </div>
         )}
       </div>

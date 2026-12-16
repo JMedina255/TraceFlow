@@ -2,7 +2,7 @@
 
 **Corte S06-PLAN-01 · 2026-12-13.** Rama `feat/mvp-integral-traceflow`, base `58eea0f`, alineada con su referencia remota local. `master` diverge. Las sesiones indican el orden previsto y pueden ajustarse según la evidencia y las dependencias.
 
-**Próximo hito.** Fase II (`ACT-01` a `ACT-10`) queda **CERRADA**. Inicia **Fase III (`GCS-01` a `GCS-05`)** de gestión de configuración sobre ECS reales, versiones por commit SHA, ramas y líneas base. [HANDOFF §97](docs/evidence/mvp-h01/HANDOFF.md#97-session-08--eco-mvp-02--act-10-cierre-fase-ii-2026-12-16).
+**Próximo hito.** Fase II (`ACT-01` a `ACT-10`) y **Fase III parte 1 (`GCS-01` a `GCS-05`)** quedan **CERRADAS** (`33/69 · 47.8%`). Sigue **`GCS-06` a `GCS-09`** (líneas base, comparación entre versiones, trazabilidad ECS↔RFC y certificación). [HANDOFF §98](docs/evidence/mvp-h01/HANDOFF.md#98-session-08--eco-mvp-03--gcs-01-a-gcs-05-2026-12-16).
 
 ## Cómo usar esta hoja de ruta
 
@@ -61,13 +61,15 @@ Evidencia de referencia en [H02-C.1-R a H02-C.2.3-R](CURRENT_STATE.md#h02-c1-r--
 
 ## Fase III — Gestión de configuración (SESSION-09/10)
 
+**Estado · EN CURSO (`GCS-01`..`GCS-05` CERRADOS · `2026-12-16`).** [HANDOFF §98](docs/evidence/mvp-h01/HANDOFF.md#98-session-08--eco-mvp-03--gcs-01-a-gcs-05-2026-12-16).
+
 **Dependencias y aceptación.** Reutilizar las referencias a ECS de entregables, la lectura básica y el historial de rutas. Con Fases I y II acreditadas, demostrar que inventario, versiones, líneas base y cambios se pueden rastrear desde el proyecto y la RFC hasta el repositorio, ruta y commit SHA autorizados. [SRS, CU-09/CU-20/CU-26](docs/FD03-EPIS-Informe_SRS.md) · [SAD §§19–21](docs/SAD_FINAL.md#19-gestión-de-configuración-y-bibliotecas-dg-d04).
 
-- [ ] GCS-01: Revisar inventario ECS. **PENDIENTE**. Reutilizar la lectura básica existente.
-- [ ] GCS-02: Vincular ECS con recursos y rutas GitHub. **PENDIENTE**. Reutilizar las referencias de entregables y el historial de rutas.
-- [ ] GCS-03: Identificar versiones mediante commit SHA. **PENDIENTE**.
-- [ ] GCS-04: Consultar ramas relacionadas. **PENDIENTE**. Reutilizar `GIT-04`.
-- [ ] GCS-05: Gestionar responsables y permisos internos. **PENDIENTE**.
+- [x] GCS-01: Revisar inventario ECS. **IMPLEMENTADO Y CERTIFICADO EN CERT**. `GET /api/v1/projects/:id/ecs` ([EcsModule](backend/src/modules/ecs/ecs.module.ts)) y [ProjectEcsWorkspaceView.tsx](prototype/src/features/ecs/ProjectEcsWorkspaceView.tsx) exponen inventario real PostgreSQL (`config_item`), resumen por librerías (`TRABAJO`, `SOPORTE`, `MAESTRA`, bloqueados), búsqueda y filtros, con RBAC, SoD (`!PU-08`/`!PU-01`) y `DA-06`.
+- [x] GCS-02: Vincular ECS con recursos y rutas GitHub. **IMPLEMENTADO Y CERTIFICADO EN CERT**. `POST /api/v1/projects/:id/ecs`, `PATCH /api/v1/projects/:id/ecs/:ecsId`, `GET /github-resources` y [EcsGitHubResourcePicker.tsx](prototype/src/features/ecs/EcsGitHubResourcePicker.tsx) permiten registrar y vincular archivos/carpetas/ramas GitHub bajo `DA-04` (`ACTIVO` + `VALIDATED`), registrando `MOVE` en `config_item_path_history` y eventos SHA-256 (`EVT-ECS-REGISTERED`, `EVT-ECS-GITHUB-LINKED`).
+- [x] GCS-03: Identificar versiones mediante commit SHA. **IMPLEMENTADO Y CERTIFICADO EN CERT**. `GET /api/v1/projects/:id/ecs/:ecsId` y [EcsDetailPanel.tsx](prototype/src/features/ecs/EcsDetailPanel.tsx) diferencian versión registrada (`config_item.current_version`), versión autorizada (`ecs_version` `COMMITTED`) y último commit SHA remoto (solo lectura GitHub sin fallback silencioso), bloqueando edición directa de versión/librería (`403`) y ECS con `sync_lock` (`409`).
+- [x] GCS-04: Consultar ramas relacionadas. **IMPLEMENTADO Y CERTIFICADO EN CERT**. Reutiliza `listBranches`, `getBranch` y `project_github_config_revision.config.proposedBranches` (`ecsPathPrefix`) con enlaces directos a GitHub.
+- [x] GCS-05: Gestionar responsables y permisos internos. **IMPLEMENTADO Y CERTIFICADO EN CERT**. `GET /api/v1/projects/:id/ecs/governance` y la pestaña `Librerías y Permisos Internos SCM` gestionan `authorId` (`DA-06`, asignación de proyecto, `!PU-08`) y diferencian explícitamente permisos internos SCM (`PU-01..PU-09`) de permisos remotos GitHub.
 - [ ] GCS-06: Gestionar líneas base. **PENDIENTE**. Reutilizar tablas y guardas de inmutabilidad.
 - [ ] GCS-07: Identificar cambios entre versiones. **PENDIENTE**.
 - [ ] GCS-08: Vincular ECS con RFC. **PENDIENTE**. Verificar el vínculo y el aislamiento en el flujo completo.

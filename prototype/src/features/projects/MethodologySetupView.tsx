@@ -142,7 +142,7 @@ function ProjectActivationWorkspace({ projectId }: { projectId: string }) {
       </div>
     );
   }
-  if (state.kind === 'loading') {
+  if (state.kind === 'loading' || state.kind !== 'ready') {
     return (
       <div className="mx-auto max-w-6xl space-y-4">
         <div className="h-8 w-56 animate-pulse rounded bg-gray-200" />

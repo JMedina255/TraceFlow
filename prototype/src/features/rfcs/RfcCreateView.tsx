@@ -108,19 +108,26 @@ export const RfcCreateView: React.FC = () => {
       .then((res) => {
         if (cancelled) return;
         const rawEcs = Array.isArray(res.data?.ecs) ? res.data.ecs : [];
-        const mapped: ECS[] = rawEcs.map((item: any) => ({
+        const mapped: ECS[] = rawEcs.map((item) => ({
           id: String(item.id),
           code: String(item.code || item.name || item.id),
           projectId: String(res.data.id || selectedProjectId),
           name: String(item.name || item.code || 'ECS'),
           description: String(item.description || ''),
-          type: (item.item_type || 'DOCUMENTO') as ECS['type'],
+          type: (item.item_type || 'DOCUMENTO_TECNICO') as ECS['type'],
           currentLibrary: (item.current_library || 'TRABAJO') as ECS['currentLibrary'],
           currentVersion: String(item.current_version || '1.0.0'),
-          ownerId: String(item.owner_id || ''),
-          ownerName: String(item.owner_name || 'Responsable'),
-          lastModifiedAt: String(item.updated_at || item.created_at || ''),
-          repositoryPath: item.repository_path ? String(item.repository_path) : undefined,
+          filePath: String(item.file_path || ''),
+          sha256Checksum: String(item.sha256_checksum || ''),
+          lock: {
+            isLocked: Boolean(item.is_locked),
+            lockedByUserId: item.locked_by ? String(item.locked_by) : undefined,
+            lockedAt: item.locked_at ? String(item.locked_at) : undefined,
+          },
+          authorId: String(item.author_id || ''),
+          authorName: String(item.author_name || 'Responsable'),
+          createdAt: String(item.created_at || ''),
+          updatedAt: String(item.updated_at || item.created_at || ''),
         }));
         setApiProjectEcsList(mapped);
       })

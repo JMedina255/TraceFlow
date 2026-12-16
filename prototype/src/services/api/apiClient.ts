@@ -183,6 +183,7 @@ export interface ProjectRecord {
   methodology_type?: string | null;
   setup_status?: 'INCOMPLETE' | 'COMPLETED';
   setup_completed?: boolean;
+  ecs?: EcsInventoryItem[];
 }
 
 export interface ProjectSetupProgress {
@@ -674,6 +675,232 @@ export const rfcsApi = {
       body: JSON.stringify(dto),
     });
   },
+};
+
+export interface EcsInventoryItem {
+  id: string;
+  project_id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  item_type: string;
+  current_library: 'TRABAJO' | 'SOPORTE' | 'MAESTRA';
+  current_version: string;
+  registered_version: string;
+  authorized_version: string | null;
+  authorized_checksum?: string | null;
+  authorized_at?: string | null;
+  file_path: string;
+  sha256_checksum: string;
+  is_locked: boolean;
+  locked_by?: string | null;
+  locked_at?: string | null;
+  author_id: string | null;
+  author_name?: string | null;
+  author_code?: string | null;
+  target_branch: string | null;
+  resource_kind: 'FILE' | 'DIRECTORY';
+  github_repo_full_name: string | null;
+  github_url: string | null;
+  version_count?: number;
+  path_history_count?: number;
+  related_rfc_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EcsGovernanceMember {
+  userId: string;
+  code: string;
+  name: string;
+  accountActive: boolean;
+  membershipActive: boolean;
+  projectAssigned: boolean;
+  profiles: string[];
+  projectRoles: Array<{ roleCode: string; title: string | null; isLead: boolean }>;
+  internalPermissions: {
+    canReadEcs: boolean;
+    canRegisterOrBindEcs: boolean;
+    canOperateLibrariesCheckOutIn: boolean;
+    canFreezeBaseline: boolean;
+    canAssessImpact: boolean;
+    canSubmitRfc: boolean;
+  };
+}
+
+export interface EcsInventoryResponse {
+  project: { id: string; code: string; name: string; status: string; rawStatus: string };
+  permissions: {
+    activeRoleId: CanonicalRoleId;
+    canRegisterOrEdit: boolean;
+    directVersionEditAllowed: boolean;
+    internalMemberSummary: EcsGovernanceMember | null;
+  };
+  librarySummary: { total: number; TRABAJO: number; SOPORTE: number; MAESTRA: number; locked: number };
+  githubContext: {
+    linked: boolean;
+    validationStatus: string;
+    repositoryFullName: string | null;
+    primaryBranch: string | null;
+    strategy: string | null;
+    proposedBranches: Array<{ name: string; purpose?: string; baseBranch?: string; protected?: boolean; ecsPathPrefix?: string }>;
+  };
+  governance: {
+    scope: 'INTERNAL_SCM_TRACEFLOW';
+    note: string;
+    members: EcsGovernanceMember[];
+  };
+  items: EcsInventoryItem[];
+}
+
+export interface EcsGitHubResourcesData {
+  linked: boolean;
+  remoteStatus: 'AVAILABLE' | 'DEGRADED' | 'UNLINKED';
+  warning: string | null;
+  repositoryFullName: string | null;
+  primaryBranch: string | null;
+  selectedBranch: string | null;
+  branches: Array<{ name: string; commitSha: string; protected: boolean }>;
+  proposedBranches: Array<{ name: string; purpose?: string; baseBranch?: string; protected?: boolean; ecsPathPrefix?: string }>;
+  truncated?: boolean;
+  resources: Array<{ path: string; type: 'blob' | 'tree'; sha: string; size: number | null }>;
+}
+
+export interface EcsDetailData {
+  project: { id: string; code: string; name: string; status: string };
+  item: EcsInventoryItem;
+  versionSummary: {
+    registeredVersion: string;
+    registeredChecksum: string;
+    authorizedVersion: string | null;
+    authorizedChecksum: string | null;
+    authorizedAt: string | null;
+    latestRemoteCommitSha: string | null;
+    latestRemoteCommitShortSha: string | null;
+    latestRemoteCommitMessage: string | null;
+    latestRemoteCommitAuthor: string | null;
+    latestRemoteCommitDate: string | null;
+    latestRemoteCommitUrl: string | null;
+    hasControlledVersionRecord: boolean;
+    versionMismatchWarning: string | null;
+  };
+  versions: Array<{
+    id: string;
+    version_number: string;
+    sha256_checksum: string;
+    storage_path: string;
+    storage_status: string;
+    check_in_by_name?: string | null;
+    check_in_by_code?: string | null;
+    change_order_code?: string | null;
+    commit_message: string;
+    created_at: string;
+  }>;
+  pathHistory: Array<{
+    id: string;
+    old_path: string;
+    new_path: string;
+    change_type: string;
+    git_commit_sha: string;
+    status?: string;
+    detected_at: string;
+  }>;
+  relatedRfcs: Array<{
+    id: string;
+    code: string;
+    title: string;
+    status: string;
+    priority: string;
+    classification: string;
+    requester_name?: string | null;
+    created_at: string;
+  }>;
+  remoteStatus: 'AVAILABLE' | 'DEGRADED' | 'UNLINKED';
+  remoteError: string | null;
+  remoteCommits: Array<{
+    sha: string;
+    shortSha: string;
+    message: string;
+    authorName: string;
+    authorLogin: string | null;
+    date: string;
+    htmlUrl: string | null;
+  }>;
+  branchContext: {
+    targetBranch: string | null;
+    branchState: { name: string; sha: string; protected: boolean | null } | null;
+    strategy: string | null;
+    proposedBranches: Array<{ name: string; purpose?: string; baseBranch?: string; protected?: boolean; ecsPathPrefix?: string }>;
+  };
+  governance: EcsInventoryResponse['governance'];
+}
+
+export const ecsApi = {
+  list: (projectId: string, signal?: AbortSignal) =>
+    request<{ message: string; data: EcsInventoryResponse }>(
+      `/projects/${encodeURIComponent(projectId)}/ecs`,
+      { method: 'GET', signal },
+    ),
+
+  getGitHubResources: (projectId: string, params: { branch?: string; q?: string } = {}, signal?: AbortSignal) => {
+    const query = new URLSearchParams();
+    if (params.branch) query.set('branch', params.branch);
+    if (params.q) query.set('q', params.q);
+    const qs = query.toString();
+    return request<{ message: string; data: EcsGitHubResourcesData }>(
+      `/projects/${encodeURIComponent(projectId)}/ecs/github-resources${qs ? `?${qs}` : ''}`,
+      { method: 'GET', signal },
+    );
+  },
+
+  getGovernance: (projectId: string, signal?: AbortSignal) =>
+    request<{ message: string; data: { librarySummary: EcsInventoryResponse['librarySummary']; libraryPolicies: Array<{ library: string; label: string; custodian: string; mutableDirect: boolean; description: string }>; governance: EcsInventoryResponse['governance'] } }>(
+      `/projects/${encodeURIComponent(projectId)}/ecs/governance`,
+      { method: 'GET', signal },
+    ),
+
+  getDetail: (projectId: string, ecsId: string, signal?: AbortSignal) =>
+    request<{ message: string; data: EcsDetailData }>(
+      `/projects/${encodeURIComponent(projectId)}/ecs/${encodeURIComponent(ecsId)}`,
+      { method: 'GET', signal },
+    ),
+
+  create: (
+    projectId: string,
+    payload: {
+      code: string;
+      name: string;
+      description?: string;
+      itemType: string;
+      currentLibrary?: 'TRABAJO' | 'SOPORTE' | 'MAESTRA';
+      filePath: string;
+      targetBranch?: string;
+      resourceKind?: 'FILE' | 'DIRECTORY';
+      authorId?: string;
+    },
+  ) =>
+    request<{ message: string; data: EcsInventoryItem }>(
+      `/projects/${encodeURIComponent(projectId)}/ecs`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+
+  update: (
+    projectId: string,
+    ecsId: string,
+    payload: {
+      name?: string;
+      description?: string;
+      itemType?: string;
+      filePath?: string;
+      targetBranch?: string;
+      resourceKind?: 'FILE' | 'DIRECTORY';
+      authorId?: string | null;
+    },
+  ) =>
+    request<{ message: string; data: EcsInventoryItem }>(
+      `/projects/${encodeURIComponent(projectId)}/ecs/${encodeURIComponent(ecsId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+    ),
 };
 
 export interface AdminUserRecord {

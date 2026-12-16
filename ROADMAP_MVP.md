@@ -2,7 +2,7 @@
 
 **Corte S06-PLAN-01 · 2026-12-13.** Rama `feat/mvp-integral-traceflow`, base `58eea0f`, alineada con su referencia remota local. `master` diverge. Las sesiones indican el orden previsto y pueden ajustarse según la evidencia y las dependencias.
 
-**Próximo hito.** Fase II (`ACT-01` a `ACT-10`) y **Fase III parte 1 (`GCS-01` a `GCS-05`)** quedan **CERRADAS** (`33/69 · 47.8%`). Sigue **`GCS-06` a `GCS-09`** (líneas base, comparación entre versiones, trazabilidad ECS↔RFC y certificación). [HANDOFF §98](docs/evidence/mvp-h01/HANDOFF.md#98-session-08--eco-mvp-03--gcs-01-a-gcs-05-2026-12-16).
+**Próximo hito.** Fase II (`ACT-01` a `ACT-10`) y **Fase III (`GCS-01` a `GCS-09`)** quedan **CERRADAS** (`37/69 · 53.6%`). Inicia **Fase IV — Control de cambios (`RFC-01` a `RFC-06`)** sobre expedientes RFC, análisis de impacto, doble llave, CCB y órdenes ECN. [HANDOFF §99](docs/evidence/mvp-h01/HANDOFF.md#99-session-08--eco-mvp-04--gcs-06-a-gcs-09-cierre-fase-iii-2026-12-16).
 
 ## Cómo usar esta hoja de ruta
 
@@ -61,7 +61,7 @@ Evidencia de referencia en [H02-C.1-R a H02-C.2.3-R](CURRENT_STATE.md#h02-c1-r--
 
 ## Fase III — Gestión de configuración (SESSION-09/10)
 
-**Estado · EN CURSO (`GCS-01`..`GCS-05` CERRADOS · `2026-12-16`).** [HANDOFF §98](docs/evidence/mvp-h01/HANDOFF.md#98-session-08--eco-mvp-03--gcs-01-a-gcs-05-2026-12-16).
+**Estado · CERRADA (`2026-12-16`).** `GCS-01` a `GCS-09` implementados y certificados en `traceflow_cert`. Próximo paso: **Fase IV (`RFC-01` a `RFC-06`)**. [HANDOFF §99](docs/evidence/mvp-h01/HANDOFF.md#99-session-08--eco-mvp-04--gcs-06-a-gcs-09-cierre-fase-iii-2026-12-16).
 
 **Dependencias y aceptación.** Reutilizar las referencias a ECS de entregables, la lectura básica y el historial de rutas. Con Fases I y II acreditadas, demostrar que inventario, versiones, líneas base y cambios se pueden rastrear desde el proyecto y la RFC hasta el repositorio, ruta y commit SHA autorizados. [SRS, CU-09/CU-20/CU-26](docs/FD03-EPIS-Informe_SRS.md) · [SAD §§19–21](docs/SAD_FINAL.md#19-gestión-de-configuración-y-bibliotecas-dg-d04).
 
@@ -70,10 +70,10 @@ Evidencia de referencia en [H02-C.1-R a H02-C.2.3-R](CURRENT_STATE.md#h02-c1-r--
 - [x] GCS-03: Identificar versiones mediante commit SHA. **IMPLEMENTADO Y CERTIFICADO EN CERT**. `GET /api/v1/projects/:id/ecs/:ecsId` y [EcsDetailPanel.tsx](prototype/src/features/ecs/EcsDetailPanel.tsx) diferencian versión registrada (`config_item.current_version`), versión autorizada (`ecs_version` `COMMITTED`) y último commit SHA remoto (solo lectura GitHub sin fallback silencioso), bloqueando edición directa de versión/librería (`403`) y ECS con `sync_lock` (`409`).
 - [x] GCS-04: Consultar ramas relacionadas. **IMPLEMENTADO Y CERTIFICADO EN CERT**. Reutiliza `listBranches`, `getBranch` y `project_github_config_revision.config.proposedBranches` (`ecsPathPrefix`) con enlaces directos a GitHub.
 - [x] GCS-05: Gestionar responsables y permisos internos. **IMPLEMENTADO Y CERTIFICADO EN CERT**. `GET /api/v1/projects/:id/ecs/governance` y la pestaña `Librerías y Permisos Internos SCM` gestionan `authorId` (`DA-06`, asignación de proyecto, `!PU-08`) y diferencian explícitamente permisos internos SCM (`PU-01..PU-09`) de permisos remotos GitHub.
-- [ ] GCS-06: Gestionar líneas base. **PENDIENTE**. Reutilizar tablas y guardas de inmutabilidad.
-- [ ] GCS-07: Identificar cambios entre versiones. **PENDIENTE**.
-- [ ] GCS-08: Vincular ECS con RFC. **PENDIENTE**. Verificar el vínculo y el aislamiento en el flujo completo.
-- [ ] GCS-09: Certificar historial y trazabilidad. **PENDIENTE**.
+- [x] GCS-06: Gestionar líneas base. **IMPLEMENTADO Y CERTIFICADO EN CERT (CU-20)**. `GET/POST /projects/:id/baselines` y `PATCH /baselines/:id/obsolete` ([ProjectBaselinesPanel.tsx](prototype/src/features/ecs/ProjectBaselinesPanel.tsx)) congelan versiones `COMMITTED` en `MAESTRA`/`SOPORTE` exclusivamente por `PU-05` con `DA-04`, bloquean duplicados/no autorizados (`409`/`412`) y validan triggers PostgreSQL de inmutabilidad (`trg_baseline_frozen_guard`, `trg_baseline_item_frozen_guard`).
+- [x] GCS-07: Identificar cambios entre versiones. **IMPLEMENTADO Y CERTIFICADO EN CERT**. `GET /projects/:id/ecs/compare` ([VersionComparePanel.tsx](prototype/src/features/ecs/VersionComparePanel.tsx)) consume GitHub Compare API en solo lectura, diferencia `added`, `modified`, `removed` y `renamed` junto con `ecs_version` locales e impide la auto-autorización de versiones desde commits remotos.
+- [x] GCS-08: Vincular ECS con RFC. **IMPLEMENTADO Y CERTIFICADO EN CERT**. `GET /projects/:id/ecs/traceability`, [TraceabilityMatrixPanel.tsx](prototype/src/features/ecs/TraceabilityMatrixPanel.tsx) y [RfcDetailView.tsx](prototype/src/features/rfcs/RfcDetailView.tsx) habilitan navegación bidireccional `ECS ↔ Línea Base ↔ RFC ↔ ECN` con aislamiento multitenant y `DA-06`.
+- [x] GCS-09: Certificar historial y trazabilidad. **CERRADO EN CERT**. Aprobadas `4/4` pruebas unitarias [ecs-gcs0609.spec.ts](backend/test/ecs-gcs0609.spec.ts), `4/4` físicas `--gcs0609-only` en `traceflow_cert`, recorrido Chromium E2E (`5` capturas en [gcs-06-09](docs/evidence/mvp-h03/gcs-06-09)), cadena SHA-256 íntegra (`217` entradas) y preservación de `DEV`/`DEMO`. [HANDOFF §99](docs/evidence/mvp-h01/HANDOFF.md#99-session-08--eco-mvp-04--gcs-06-a-gcs-09-cierre-fase-iii-2026-12-16).
 
 ## Fase IV — Control de cambios (SESSION-11)
 

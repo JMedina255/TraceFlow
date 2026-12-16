@@ -14,17 +14,20 @@ import { normalizeProjectStatus } from '../../common/types/index.js';
 import { DatabaseService } from '../../database/database.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type {
+  GitHubCommitDiffFile,
   GitHubCommitHistoryItem,
+  GitHubCompareCommitsResult,
   GitHubRepoTreeEntry,
   IGitHubApiClient,
 } from '../github/github-api.client.js';
+import type { GitHubBranchSummary } from '../github/github.entity.js';
 import type { GitHubConfigRevision } from '../github/github-config-context.js';
 import { GitHubRepository } from '../github/github.repository.js';
 import { OrganizationsRepository } from '../organizations/organizations.repository.js';
 import { ProjectPlanningRepository } from '../projects/project-planning.repository.js';
 import { ProjectsRepository, type ProjectEntity } from '../projects/projects.repository.js';
 import { UsersRepository, type ProjectDirectoryAccount } from '../users/users.repository.js';
-import type { CreateEcsDto, UpdateEcsDto } from './dtos/ecs.dto.js';
+import type { CreateBaselineDto, CreateEcsDto, MarkBaselineObsoleteDto, UpdateEcsDto } from './dtos/ecs.dto.js';
 import { EcsRepository, type EcsInventoryRow } from './ecs.repository.js';
 
 const READ_ALLOWED_ROLES = new Set(['PU-02', 'PU-03', 'PU-04', 'PU-05', 'PU-06', 'PU-07', 'PU-09']);
@@ -880,6 +883,491 @@ export class EcsService {
       ...updated,
       target_branch: nextBranch,
       resource_kind: nextKind,
+    };
+  }
+
+  // =========================================================================
+  // GCS-06 · GESTIÓN DE LÍNEAS BASE CONGELADAS E INMUTABILIDAD (CU-20, RN-02)
+  // =========================================================================
+
+  private async assertBaselineCustodyAndDa04(projectIdOrCode: string, caller: AuthenticatedUser) {
+    const project = await this.assertReadAccess(projectIdOrCode, caller);
+    if (caller.activeRoleId !== 'PU-05') {
+      throw new ForbiddenException({
+        code: 'BASELINE_CUSTODY_PU05_REQUIRED',
+        message: `Violación RBAC/SoD (CU-20): Solo el Bibliotecario SCM (PU-05) puede crear, congelar o marcar obsoleta una Línea Base. Rol activo: '${caller.activeRoleId}'.`,
+      });
+    }
+
+    const rawStatus = (project.status || '').trim().toUpperCase();
+    const isPg = this.db.getDatabaseMode() === 'postgres';
+    if (isPg) {
+      if (rawStatus !== 'ACTIVO') {
+        throw new PreconditionFailedException({
+          code: 'DA04_PROJECT_NOT_ACTIVE',
+          message: `Operación bloqueada (DA-04): El proyecto '${project.code}' debe estar ACTIVO para congelar líneas base.`,
+        });
+      }
+      const [setup, integration] = await Promise.all([
+        this.planningRepo.findSetupByProjectId(project.id),
+        this.githubRepo.findByProjectId(project.id),
+      ]);
+      const da04Persisted = Boolean(
+        setup?.wizard_completed &&
+          setup?.validation_completed &&
+          setup?.github_completed &&
+          setup?.draft_payload?.da04?.da04Confirmed === true,
+      );
+      if (!da04Persisted || !integration || integration.validation_status !== 'VALIDATED') {
+        throw new PreconditionFailedException({
+          code: 'DA04_GITHUB_UNLINKED_OR_INVALID',
+          message: `Operación bloqueada (DA-04): El proyecto '${project.code}' requiere acreditación DA-04 e integración GitHub VALIDATED.`,
+        });
+      }
+    }
+
+    return project;
+  }
+
+  async getProjectBaselines(projectIdOrCode: string, caller: AuthenticatedUser) {
+    const project = await this.assertReadAccess(projectIdOrCode, caller);
+    const [baselines, eligibleVersions, ghCtx] = await Promise.all([
+      this.ecsRepo.findBaselinesByProject(project.id),
+      this.ecsRepo.findEligibleVersionsForBaseline(project.id),
+      this.loadGitHubContext(project),
+    ]);
+
+    const itemsByBaseline = new Map<string, Awaited<ReturnType<EcsRepository['findBaselineItems']>>>();
+    await Promise.all(
+      baselines.map(async (b) => {
+        const items = await this.ecsRepo.findBaselineItems(b.id);
+        itemsByBaseline.set(b.id, items);
+      }),
+    );
+
+    const isProjectActive = (project.status || '').trim().toUpperCase() === 'ACTIVO';
+    const eligibleForFreeze = eligibleVersions.filter(
+      (v) => v.storage_status === 'COMMITTED' && (v.current_library === 'MAESTRA' || v.current_library === 'SOPORTE'),
+    );
+
+    return {
+      project: {
+        id: project.id,
+        code: project.code,
+        name: project.name,
+        status: normalizeProjectStatus(project.status),
+        rawStatus: project.status,
+      },
+      permissions: {
+        activeRoleId: caller.activeRoleId,
+        canManageBaselines: caller.activeRoleId === 'PU-05' && isProjectActive && ghCtx.linked,
+        frozenBaselinesImmutable: true,
+      },
+      baselines: baselines.map((b) => ({
+        ...b,
+        items: itemsByBaseline.get(b.id) ?? [],
+      })),
+      eligibleVersions: eligibleForFreeze,
+      allVersionsCount: eligibleVersions.length,
+    };
+  }
+
+  async getBaselineDetail(projectIdOrCode: string, baselineIdOrCode: string, caller: AuthenticatedUser) {
+    const project = await this.assertReadAccess(projectIdOrCode, caller);
+    const baseline = await this.ecsRepo.findBaselineByIdOrCodeInProject(project.id, baselineIdOrCode);
+    if (!baseline) {
+      throw new NotFoundException(`Línea base '${baselineIdOrCode}' no encontrada en el proyecto '${project.code}'.`);
+    }
+    const items = await this.ecsRepo.findBaselineItems(baseline.id);
+    return {
+      project: {
+        id: project.id,
+        code: project.code,
+        name: project.name,
+        status: normalizeProjectStatus(project.status),
+      },
+      baseline: {
+        ...baseline,
+        items,
+      },
+    };
+  }
+
+  async createBaseline(
+    projectIdOrCode: string,
+    dto: CreateBaselineDto,
+    caller: AuthenticatedUser,
+    ipAddress?: string,
+    userAgent?: string,
+  ) {
+    const project = await this.assertBaselineCustodyAndDa04(projectIdOrCode, caller);
+    const code = this.normalizeCode(dto.code);
+    const versionLabel = dto.versionLabel.trim();
+    const uniqueVersionIds = [...new Set(dto.ecsVersionIds)];
+
+    const [existingBaselines, allProjectVersions] = await Promise.all([
+      this.ecsRepo.findBaselinesByProject(project.id),
+      this.ecsRepo.findEligibleVersionsForBaseline(project.id),
+    ]);
+
+    if (existingBaselines.some((b) => b.code.toUpperCase() === code.toUpperCase())) {
+      throw new ConflictException(`Ya existe una línea base con el código '${code}' en el proyecto '${project.code}'.`);
+    }
+    if (existingBaselines.some((b) => b.version_label.toLowerCase() === versionLabel.toLowerCase())) {
+      throw new ConflictException(`La etiqueta de versión '${versionLabel}' ya está asignada a otra línea base del proyecto.`);
+    }
+
+    const versionMap = new Map(allProjectVersions.map((v) => [v.version_id, v]));
+    const selectedVersions = uniqueVersionIds.map((vid) => {
+      const found = versionMap.get(vid);
+      if (!found) {
+        throw new BadRequestException(`La versión ECS '${vid}' no pertenece al proyecto '${project.code}' o no existe.`);
+      }
+      if (found.storage_status !== 'COMMITTED') {
+        throw new PreconditionFailedException({
+          code: 'BASELINE_VERSION_NOT_COMMITTED',
+          message: `El ECS '${found.ecs_code}' (${found.version_number}) no posee almacenamiento COMMITTED autorizado para congelar Línea Base.`,
+        });
+      }
+      if (found.current_library !== 'MAESTRA' && found.current_library !== 'SOPORTE') {
+        throw new PreconditionFailedException({
+          code: 'BASELINE_LIBRARY_ELIGIBILITY_REQUIRED',
+          message: `CU-20 / RN-09: El ECS '${found.ecs_code}' está en biblioteca '${found.current_library}' y debe promoverse a SOPORTE o MAESTRA mediante Check-In antes de congelarse en Línea Base.`,
+        });
+      }
+      return found;
+    });
+
+    const seenEcsIds = new Set<string>();
+    for (const ver of selectedVersions) {
+      if (seenEcsIds.has(ver.ecs_id)) {
+        throw new ConflictException(`No se pueden incluir dos versiones distintas del mismo ECS ('${ver.ecs_code}') en la misma Línea Base.`);
+      }
+      seenEcsIds.add(ver.ecs_id);
+    }
+
+    const baselineId = crypto.randomUUID();
+    const saved = await this.db.transaction(async (client) => {
+      const created = await this.ecsRepo.createBaselineWithItems(
+        {
+          id: baselineId,
+          projectId: project.id,
+          code,
+          name: dto.name.trim(),
+          versionLabel,
+          frozenBy: caller.id,
+          ecsVersionIds: uniqueVersionIds,
+        },
+        client,
+      );
+
+      await this.auditService.logEvent(
+        {
+          eventCode: 'EVT-BSL-FROZEN',
+          actorUserId: caller.id,
+          actorRole: caller.activeRoleId,
+          operation: 'FREEZE_BASELINE_CU20',
+          entityName: 'baseline',
+          entityId: created.id,
+          projectId: project.id,
+          resultStatus: 'SUCCESS',
+          payloadDiff: {
+            code: created.code,
+            name: created.name,
+            versionLabel: created.version_label,
+            status: created.status,
+            itemCount: selectedVersions.length,
+            ecsVersions: selectedVersions.map((v) => ({
+              ecsId: v.ecs_id,
+              ecsCode: v.ecs_code,
+              versionId: v.version_id,
+              versionNumber: v.version_number,
+              checksum: v.sha256_checksum,
+            })),
+          },
+          ipAddress,
+          userAgent,
+        },
+        client,
+      );
+
+      return created;
+    });
+
+    const items = await this.ecsRepo.findBaselineItems(saved.id);
+    return {
+      ...saved,
+      items,
+    };
+  }
+
+  async markBaselineObsolete(
+    projectIdOrCode: string,
+    baselineIdOrCode: string,
+    dto: MarkBaselineObsoleteDto,
+    caller: AuthenticatedUser,
+    ipAddress?: string,
+    userAgent?: string,
+  ) {
+    const project = await this.assertBaselineCustodyAndDa04(projectIdOrCode, caller);
+    const existing = await this.ecsRepo.findBaselineByIdOrCodeInProject(project.id, baselineIdOrCode);
+    if (!existing) {
+      throw new NotFoundException(`Línea base '${baselineIdOrCode}' no encontrada en el proyecto '${project.code}'.`);
+    }
+    if (existing.status === 'OBSOLETA') {
+      throw new ConflictException(`La línea base '${existing.code}' ya se encuentra marcada como OBSOLETA.`);
+    }
+
+    const updated = await this.db.transaction(async (client) => {
+      const res = await this.ecsRepo.markBaselineObsolete(existing.id, client);
+      await this.auditService.logEvent(
+        {
+          eventCode: 'EVT-BSL-OBSOLETED',
+          actorUserId: caller.id,
+          actorRole: caller.activeRoleId,
+          operation: 'OBSOLETE_BASELINE_CU20',
+          entityName: 'baseline',
+          entityId: existing.id,
+          projectId: project.id,
+          resultStatus: 'SUCCESS',
+          payloadDiff: {
+            code: existing.code,
+            versionLabel: existing.version_label,
+            previousStatus: existing.status,
+            newStatus: res.status,
+            reason: dto.reason?.trim() || 'Superada por nueva línea base',
+          },
+          ipAddress,
+          userAgent,
+        },
+        client,
+      );
+      return res;
+    });
+
+    return updated;
+  }
+
+  // =========================================================================
+  // GCS-07 · COMPARACIÓN ENTRE VERSIONES Y COMMITS (SOLO LECTURA GITHUB)
+  // =========================================================================
+
+  async compareVersionsAndCommits(
+    projectIdOrCode: string,
+    caller: AuthenticatedUser,
+    params: { baseRef?: string; headRef?: string; ecsId?: string },
+  ) {
+    const project = await this.assertReadAccess(projectIdOrCode, caller);
+    const [ghCtx, inventory] = await Promise.all([
+      this.loadGitHubContext(project),
+      this.ecsRepo.findInventoryByProject(project.id),
+    ]);
+
+    const selectedEcs = params.ecsId
+      ? inventory.find((i) => i.id === params.ecsId || i.code === params.ecsId) ?? null
+      : null;
+
+    const [controlledVersions, pathHistory] = selectedEcs
+      ? await Promise.all([this.ecsRepo.findVersions(selectedEcs.id), this.ecsRepo.findPathHistory(selectedEcs.id)])
+      : [[], []];
+
+    let remoteStatus: 'AVAILABLE' | 'DEGRADED' | 'UNLINKED' = ghCtx.linked ? 'AVAILABLE' : 'UNLINKED';
+    let remoteError: string | null = ghCtx.linked
+      ? null
+      : 'Proyecto sin vínculo GitHub VALIDATED activo para comparar commits o ramas.';
+    let branches: GitHubBranchSummary[] = [];
+    let commits: GitHubCommitHistoryItem[] = [];
+    let comparison: GitHubCompareCommitsResult | null = null;
+    let resolvedBase = params.baseRef?.trim() || '';
+    let resolvedHead = params.headRef?.trim() || '';
+
+    if (ghCtx.linked && ghCtx.repoOwner && ghCtx.repoName && ghCtx.installationId) {
+      try {
+        const branchList = await this.githubClient.listBranches(
+          ghCtx.repoOwner,
+          ghCtx.repoName,
+          ghCtx.installationId,
+          1,
+          50,
+        );
+        branches = branchList.branches;
+
+        const queryBranch = resolvedHead || ghCtx.primaryBranch || branches[0]?.name || 'main';
+        if (this.githubClient.listCommits) {
+          commits = await this.githubClient.listCommits(
+            ghCtx.repoOwner,
+            ghCtx.repoName,
+            queryBranch,
+            ghCtx.installationId,
+            selectedEcs?.file_path,
+            20,
+          );
+        }
+
+        if (!resolvedHead) {
+          resolvedHead = commits[0]?.sha || ghCtx.primaryBranch || '';
+        }
+        if (!resolvedBase) {
+          resolvedBase = commits[1]?.sha || commits[0]?.sha || ghCtx.primaryBranch || '';
+        }
+
+        if (resolvedBase && resolvedHead && this.githubClient.compareRefs) {
+          comparison = await this.githubClient.compareRefs(
+            ghCtx.repoOwner,
+            ghCtx.repoName,
+            resolvedBase,
+            resolvedHead,
+            ghCtx.installationId,
+          );
+        }
+      } catch (error) {
+        remoteStatus = 'DEGRADED';
+        remoteError =
+          error instanceof Error
+            ? `No fue posible ejecutar la comparación remota en GitHub: ${error.message}`
+            : 'Conexión degradada al comparar referencias en GitHub.';
+      }
+    }
+
+    const diffFiles: GitHubCommitDiffFile[] = comparison?.files ?? [];
+    const summary = {
+      added: diffFiles.filter((f) => f.status === 'added').length,
+      modified: diffFiles.filter((f) => f.status === 'modified' || f.status === 'changed').length,
+      removed: diffFiles.filter((f) => f.status === 'removed').length,
+      renamed: diffFiles.filter((f) => f.status === 'renamed' || f.status === 'copied').length,
+      totalFiles: diffFiles.length,
+    };
+
+    return {
+      project: {
+        id: project.id,
+        code: project.code,
+        name: project.name,
+        status: normalizeProjectStatus(project.status),
+      },
+      policyInvariant: {
+        remoteCommitsAutoAuthorizeVersions: false,
+        message:
+          'Los commits remotos son evidencia técnica de solo lectura; ninguna diferencia o commit se convierte automáticamente en versión autorizada sin RFC/ECN y Check-In formal.',
+      },
+      githubContext: {
+        linked: ghCtx.linked,
+        repositoryFullName: ghCtx.repositoryFullName,
+        primaryBranch: ghCtx.primaryBranch,
+      },
+      selectedEcs: selectedEcs
+        ? {
+            id: selectedEcs.id,
+            code: selectedEcs.code,
+            name: selectedEcs.name,
+            filePath: selectedEcs.file_path,
+            registeredVersion: selectedEcs.current_version,
+            authorizedVersion: selectedEcs.authorized_version ?? null,
+          }
+        : null,
+      remoteStatus,
+      remoteError,
+      branches,
+      recentCommits: commits,
+      baseRef: resolvedBase || null,
+      headRef: resolvedHead || null,
+      summary,
+      comparison,
+      controlledVersions,
+      pathHistory,
+    };
+  }
+
+  // =========================================================================
+  // GCS-08 / GCS-09 · TRAZABILIDAD BIDIRECCIONAL ECS ↔ RFC ↔ ECN ↔ BASELINE
+  // =========================================================================
+
+  async getProjectTraceability(
+    projectIdOrCode: string,
+    caller: AuthenticatedUser,
+    filters: { ecsId?: string; rfcId?: string } = {},
+  ) {
+    const project = await this.assertReadAccess(projectIdOrCode, caller);
+    const [inventory, baselines, traceData, ghCtx] = await Promise.all([
+      this.ecsRepo.findInventoryByProject(project.id),
+      this.ecsRepo.findBaselinesByProject(project.id),
+      this.ecsRepo.findProjectTraceabilityData(project.id),
+      this.loadGitHubContext(project),
+    ]);
+
+    const filterEcs = filters.ecsId?.trim();
+    const filterRfc = filters.rfcId?.trim();
+
+    const matchedEcs = filterEcs
+      ? inventory.find((i) => i.id === filterEcs || i.code.toUpperCase() === filterEcs.toUpperCase()) ?? null
+      : null;
+
+    const filteredRfcs = traceData.rfcs.filter((r: any) => {
+      if (filterRfc && r.id !== filterRfc && r.code.toUpperCase() !== filterRfc.toUpperCase()) return false;
+      if (matchedEcs && r.target_ecs_id !== matchedEcs.id) return false;
+      return true;
+    });
+
+    const filteredOrders = traceData.changeOrders.filter((co: any) => {
+      if (matchedEcs && co.ecs_id !== matchedEcs.id) return false;
+      if (filterRfc && co.rfc_id !== filterRfc && co.rfc_code.toUpperCase() !== filterRfc.toUpperCase()) return false;
+      return true;
+    });
+
+    const filteredBaselineLinks = traceData.baselineLinks.filter((bl: any) => {
+      if (matchedEcs && bl.ecs_id !== matchedEcs.id) return false;
+      return true;
+    });
+
+    const matrices = inventory
+      .filter((item) => !matchedEcs || item.id === matchedEcs.id)
+      .map((item) => {
+        const itemRfcs = filteredRfcs.filter((r: any) => r.target_ecs_id === item.id);
+        const itemEcns = filteredOrders.filter((co: any) => co.ecs_id === item.id);
+        const itemBaselines = filteredBaselineLinks.filter((bl: any) => bl.ecs_id === item.id);
+        return {
+          ecsId: item.id,
+          ecsCode: item.code,
+          ecsName: item.name,
+          currentLibrary: item.current_library,
+          registeredVersion: item.current_version,
+          authorizedVersion: item.authorized_version ?? null,
+          filePath: item.file_path,
+          targetBranch: item.bound_branch ?? ghCtx.primaryBranch ?? null,
+          rfcs: itemRfcs,
+          changeOrders: itemEcns,
+          baselines: itemBaselines,
+        };
+      })
+      .filter((row) => !filterRfc || row.rfcs.length > 0 || row.changeOrders.length > 0);
+
+    return {
+      project: {
+        id: project.id,
+        code: project.code,
+        name: project.name,
+        status: normalizeProjectStatus(project.status),
+      },
+      githubContext: {
+        linked: ghCtx.linked,
+        repositoryFullName: ghCtx.repositoryFullName,
+        primaryBranch: ghCtx.primaryBranch,
+      },
+      summary: {
+        totalEcs: inventory.length,
+        totalBaselines: baselines.length,
+        frozenBaselines: baselines.filter((b) => b.status === 'CONGELADA').length,
+        totalRfcs: traceData.rfcs.length,
+        totalChangeOrders: traceData.changeOrders.length,
+        totalGitHubEvents: traceData.githubEvents.length,
+        totalAuditEntries: traceData.audits.length,
+      },
+      matrices,
+      rfcs: filteredRfcs,
+      changeOrders: filteredOrders,
+      baselines,
+      githubEvents: traceData.githubEvents,
+      audits: traceData.audits,
     };
   }
 }

@@ -48,6 +48,28 @@ export interface GitHubCommitHistoryItem {
   htmlUrl: string | null;
 }
 
+export interface GitHubCommitDiffFile {
+  filename: string;
+  previousFilename: string | null;
+  status: 'added' | 'modified' | 'removed' | 'renamed' | 'copied' | 'changed';
+  additions: number;
+  deletions: number;
+  changes: number;
+  patch?: string | null;
+}
+
+export interface GitHubCompareCommitsResult {
+  baseRef: string;
+  headRef: string;
+  status: 'identical' | 'ahead' | 'behind' | 'diverged';
+  aheadBy: number;
+  behindBy: number;
+  totalCommits: number;
+  htmlUrl: string | null;
+  files: GitHubCommitDiffFile[];
+  commits: GitHubCommitHistoryItem[];
+}
+
 export interface IGitHubApiClient {
   readonly isMock: boolean;
   generateAppJwt(): string;
@@ -88,6 +110,13 @@ export interface IGitHubApiClient {
     filePath?: string,
     perPage?: number,
   ): Promise<GitHubCommitHistoryItem[]>;
+  compareRefs?(
+    owner: string,
+    repo: string,
+    baseRef: string,
+    headRef: string,
+    installationId: number,
+  ): Promise<GitHubCompareCommitsResult>;
   validateRepoDraft(dto: { name: string; owner: string; visibility: string }): { valid: boolean; errors?: string[] };
 }
 
@@ -781,6 +810,120 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
       }));
   }
 
+  async compareRefs(
+    owner: string,
+    repo: string,
+    baseRef: string,
+    headRef: string,
+    installationId: number,
+  ): Promise<GitHubCompareCommitsResult> {
+    if (!installationId) {
+      throw new Error('[GitHubError] installationId obligatorio para comparar versiones en repositorio.');
+    }
+    const { token } = await this.getInstallationAccessToken(installationId);
+    const url = `https://api.github.com/repos/${owner}/${repo}/compare/${encodeURIComponent(baseRef)}...${encodeURIComponent(headRef)}`;
+
+    const response = await fetch(url, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `token ${token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (!response.ok) {
+      throw Object.assign(
+        new Error(`[GitHubApiError ${response.status}] No fue posible comparar '${baseRef}...${headRef}' en '${owner}/${repo}'.`),
+        { status: response.status },
+      );
+    }
+
+    const data = (await response.json()) as {
+      status?: string;
+      ahead_by?: number;
+      behind_by?: number;
+      total_commits?: number;
+      html_url?: string;
+      files?: Array<{
+        filename?: string;
+        previous_filename?: string;
+        status?: string;
+        additions?: number;
+        deletions?: number;
+        changes?: number;
+        patch?: string;
+      }>;
+      commits?: Array<{
+        sha?: string;
+        html_url?: string;
+        author?: { login?: string } | null;
+        commit?: {
+          message?: string;
+          author?: { name?: string; email?: string; date?: string };
+        };
+      }>;
+    };
+
+    const normalizeFileStatus = (raw?: string): GitHubCommitDiffFile['status'] => {
+      switch (raw) {
+        case 'added':
+        case 'modified':
+        case 'removed':
+        case 'renamed':
+        case 'copied':
+          return raw;
+        default:
+          return 'changed';
+      }
+    };
+
+    const normalizeCompareStatus = (raw?: string): GitHubCompareCommitsResult['status'] => {
+      switch (raw) {
+        case 'identical':
+        case 'ahead':
+        case 'behind':
+          return raw;
+        default:
+          return 'diverged';
+      }
+    };
+
+    return {
+      baseRef,
+      headRef,
+      status: normalizeCompareStatus(data.status),
+      aheadBy: Number(data.ahead_by ?? 0),
+      behindBy: Number(data.behind_by ?? 0),
+      totalCommits: Number(data.total_commits ?? (data.commits?.length ?? 0)),
+      htmlUrl: data.html_url ? String(data.html_url) : null,
+      files: (Array.isArray(data.files) ? data.files : [])
+        .filter((f) => typeof f.filename === 'string' && f.filename.length > 0)
+        .map((f) => ({
+          filename: String(f.filename),
+          previousFilename: f.previous_filename ? String(f.previous_filename) : null,
+          status: normalizeFileStatus(f.status),
+          additions: Number(f.additions ?? 0),
+          deletions: Number(f.deletions ?? 0),
+          changes: Number(f.changes ?? 0),
+          patch: f.patch ? String(f.patch).slice(0, 4000) : null,
+        })),
+      commits: (Array.isArray(data.commits) ? data.commits : [])
+        .filter((item) => typeof item.sha === 'string' && item.sha.length > 0)
+        .map((item) => ({
+          sha: item.sha!,
+          shortSha: item.sha!.slice(0, 8),
+          message: String(item.commit?.message || '').split('\n')[0],
+          authorName: String(item.commit?.author?.name || 'Desconocido'),
+          authorLogin: item.author?.login ? String(item.author.login) : null,
+          authorEmail: item.commit?.author?.email ? String(item.commit.author.email) : null,
+          date: String(item.commit?.author?.date || new Date().toISOString()),
+          htmlUrl: item.html_url ? String(item.html_url) : null,
+        })),
+    };
+  }
+
   validateRepoDraft(dto: { name: string; owner: string; visibility: string }): { valid: boolean; errors?: string[] } {
     const errors: string[] = [];
     if (!dto.name || !/^[a-zA-Z0-9_.-]+$/.test(dto.name)) {
@@ -1142,6 +1285,51 @@ export class MockGitHubApiClient implements IGitHubApiClient {
         htmlUrl: `https://github.com/${owner}/${repo}/commit/${shaVal}`,
       },
     ];
+  }
+
+  async compareRefs(
+    owner: string,
+    repo: string,
+    baseRef: string,
+    headRef: string,
+  ): Promise<GitHubCompareCommitsResult> {
+    const identical = baseRef === headRef;
+    return {
+      baseRef,
+      headRef,
+      status: identical ? 'identical' : 'ahead',
+      aheadBy: identical ? 0 : 1,
+      behindBy: 0,
+      totalCommits: identical ? 0 : 1,
+      htmlUrl: `https://github.com/${owner}/${repo}/compare/${encodeURIComponent(baseRef)}...${encodeURIComponent(headRef)}`,
+      files: identical
+        ? []
+        : [
+            {
+              filename: 'src/auth/jwt.service.ts',
+              previousFilename: null,
+              status: 'modified',
+              additions: 14,
+              deletions: 3,
+              changes: 17,
+              patch: '@@ -10,3 +10,14 @@ export function verifyToken() {}',
+            },
+          ],
+      commits: identical
+        ? []
+        : [
+            {
+              sha: 'a'.repeat(40),
+              shortSha: 'aaaaaaaa',
+              message: `feat: cambios entre ${baseRef} y ${headRef}`,
+              authorName: 'Joan Medina',
+              authorLogin: 'JMedina255',
+              authorEmail: 'jmedina@exodo.pe',
+              date: new Date().toISOString(),
+              htmlUrl: `https://github.com/${owner}/${repo}/commit/${'a'.repeat(40)}`,
+            },
+          ],
+    };
   }
 
   validateRepoDraft(dto: { name: string; owner: string; visibility: string }): { valid: boolean; errors?: string[] } {

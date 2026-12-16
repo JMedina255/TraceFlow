@@ -174,14 +174,7 @@ const router = createBrowserRouter(createRoutesFromElements(
               />
               <Route
                 path="/baselines"
-                element={
-                  <ScreenPlaceholder
-                    meta={ROUTES_METADATA['/baselines']}
-                    relatedRoutes={[
-                      { label: 'Operaciones Check-Out / Check-In', path: '/scm/operations' },
-                    ]}
-                  />
-                }
+                element={<ProjectEcsWorkspaceView initialTab="baselines" />}
               />
             </Route>
 

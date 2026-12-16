@@ -835,6 +835,215 @@ export interface EcsDetailData {
   governance: EcsInventoryResponse['governance'];
 }
 
+export interface ProjectBaselineItemRecord {
+  baseline_id: string;
+  ecs_version_id: string;
+  added_at: string;
+  ecs_id: string;
+  ecs_code: string;
+  ecs_name: string;
+  item_type: string;
+  current_library: 'TRABAJO' | 'SOPORTE' | 'MAESTRA';
+  file_path: string;
+  version_number: string;
+  sha256_checksum: string;
+  storage_status: string;
+  commit_message: string;
+  change_order_id: string | null;
+  change_order_code: string | null;
+  rfc_id: string | null;
+  rfc_code: string | null;
+}
+
+export interface ProjectBaselineRecord {
+  id: string;
+  project_id: string;
+  code: string;
+  name: string;
+  version_label: string;
+  status: 'CONGELADA' | 'OBSOLETA';
+  frozen_by: string;
+  frozen_by_name?: string | null;
+  frozen_by_code?: string | null;
+  frozen_at: string;
+  item_count?: number;
+  items: ProjectBaselineItemRecord[];
+}
+
+export interface EligibleBaselineVersionRecord {
+  version_id: string;
+  ecs_id: string;
+  ecs_code: string;
+  ecs_name: string;
+  item_type: string;
+  current_library: 'TRABAJO' | 'SOPORTE' | 'MAESTRA';
+  file_path: string;
+  version_number: string;
+  sha256_checksum: string;
+  storage_status: string;
+  commit_message: string;
+  change_order_id: string | null;
+  change_order_code: string | null;
+  created_at: string;
+}
+
+export interface ProjectBaselinesResponse {
+  project: {
+    id: string;
+    code: string;
+    name: string;
+    status: string;
+    rawStatus?: string;
+  };
+  permissions: {
+    activeRoleId: string;
+    canManageBaselines: boolean;
+    frozenBaselinesImmutable: boolean;
+  };
+  baselines: ProjectBaselineRecord[];
+  eligibleVersions: EligibleBaselineVersionRecord[];
+  allVersionsCount: number;
+}
+
+export interface CompareFileDiffItem {
+  filename: string;
+  previousFilename: string | null;
+  status: 'added' | 'modified' | 'removed' | 'renamed' | 'copied' | 'changed';
+  additions: number;
+  deletions: number;
+  changes: number;
+  patch?: string | null;
+}
+
+export interface VersionCompareResponse {
+  project: { id: string; code: string; name: string; status: string };
+  policyInvariant: {
+    remoteCommitsAutoAuthorizeVersions: boolean;
+    message: string;
+  };
+  githubContext: {
+    linked: boolean;
+    repositoryFullName: string | null;
+    primaryBranch: string | null;
+  };
+  selectedEcs: {
+    id: string;
+    code: string;
+    name: string;
+    filePath: string;
+    registeredVersion: string;
+    authorizedVersion: string | null;
+  } | null;
+  remoteStatus: 'AVAILABLE' | 'DEGRADED' | 'UNLINKED';
+  remoteError: string | null;
+  branches: Array<{ name: string; protected: boolean }>;
+  recentCommits: EcsDetailData['remoteCommits'];
+  baseRef: string | null;
+  headRef: string | null;
+  summary: {
+    added: number;
+    modified: number;
+    removed: number;
+    renamed: number;
+    totalFiles: number;
+  };
+  comparison: {
+    baseRef: string;
+    headRef: string;
+    status: 'identical' | 'ahead' | 'behind' | 'diverged';
+    aheadBy: number;
+    behindBy: number;
+    totalCommits: number;
+    htmlUrl: string | null;
+    files: CompareFileDiffItem[];
+    commits: EcsDetailData['remoteCommits'];
+  } | null;
+  controlledVersions: EcsDetailData['versions'];
+  pathHistory: EcsDetailData['pathHistory'];
+}
+
+export interface ProjectTraceabilityResponse {
+  project: { id: string; code: string; name: string; status: string };
+  githubContext: {
+    linked: boolean;
+    repositoryFullName: string | null;
+    primaryBranch: string | null;
+  };
+  summary: {
+    totalEcs: number;
+    totalBaselines: number;
+    frozenBaselines: number;
+    totalRfcs: number;
+    totalChangeOrders: number;
+    totalGitHubEvents: number;
+    totalAuditEntries: number;
+  };
+  matrices: Array<{
+    ecsId: string;
+    ecsCode: string;
+    ecsName: string;
+    currentLibrary: 'TRABAJO' | 'SOPORTE' | 'MAESTRA';
+    registeredVersion: string;
+    authorizedVersion: string | null;
+    filePath: string;
+    targetBranch: string | null;
+    rfcs: Array<{
+      id: string;
+      code: string;
+      title: string;
+      status: string;
+      priority: string;
+      classification: string;
+      requester_name?: string | null;
+      created_at: string;
+    }>;
+    changeOrders: Array<{
+      id: string;
+      code: string;
+      rfc_id: string;
+      rfc_code: string;
+      ecs_id: string;
+      status: string;
+      qa_result?: string | null;
+      uat_result?: string | null;
+      version_number?: string | null;
+    }>;
+    baselines: Array<{
+      baseline_id: string;
+      baseline_code: string;
+      baseline_name: string;
+      version_label: string;
+      baseline_status: 'CONGELADA' | 'OBSOLETA';
+      version_number: string;
+      frozen_at: string;
+    }>;
+  }>;
+  githubEvents: Array<{
+    id: string;
+    delivery_id: string;
+    event_type: string;
+    processing_status: string;
+    correlation_status: string;
+    received_at: string;
+    after_sha: string | null;
+    before_sha: string | null;
+    git_ref: string | null;
+    head_commit_message: string | null;
+  }>;
+  audits: Array<{
+    id: string;
+    sequence_number: number;
+    event_code: string | null;
+    timestamp: string;
+    actor_role: string;
+    operation: string;
+    entity_name: string;
+    entity_id: string;
+    result_status: string;
+    curr_log_hash: string;
+  }>;
+}
+
 export const ecsApi = {
   list: (projectId: string, signal?: AbortSignal) =>
     request<{ message: string; data: EcsInventoryResponse }>(
@@ -901,6 +1110,64 @@ export const ecsApi = {
       `/projects/${encodeURIComponent(projectId)}/ecs/${encodeURIComponent(ecsId)}`,
       { method: 'PATCH', body: JSON.stringify(payload) },
     ),
+
+  getBaselines: (projectId: string, signal?: AbortSignal) =>
+    request<{ message: string; data: ProjectBaselinesResponse }>(
+      `/projects/${encodeURIComponent(projectId)}/baselines`,
+      { method: 'GET', signal },
+    ),
+
+  getBaselineDetail: (projectId: string, baselineId: string, signal?: AbortSignal) =>
+    request<{ message: string; data: { project: ProjectBaselinesResponse['project']; baseline: ProjectBaselineRecord } }>(
+      `/projects/${encodeURIComponent(projectId)}/baselines/${encodeURIComponent(baselineId)}`,
+      { method: 'GET', signal },
+    ),
+
+  createBaseline: (
+    projectId: string,
+    payload: { code: string; name: string; versionLabel: string; ecsVersionIds: string[] },
+  ) =>
+    request<{ message: string; data: ProjectBaselineRecord }>(
+      `/projects/${encodeURIComponent(projectId)}/baselines`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+
+  markBaselineObsolete: (projectId: string, baselineId: string, reason?: string) =>
+    request<{ message: string; data: ProjectBaselineRecord }>(
+      `/projects/${encodeURIComponent(projectId)}/baselines/${encodeURIComponent(baselineId)}/obsolete`,
+      { method: 'PATCH', body: JSON.stringify({ reason }) },
+    ),
+
+  compareVersions: (
+    projectId: string,
+    params: { baseRef?: string; headRef?: string; ecsId?: string } = {},
+    signal?: AbortSignal,
+  ) => {
+    const query = new URLSearchParams();
+    if (params.baseRef) query.set('baseRef', params.baseRef);
+    if (params.headRef) query.set('headRef', params.headRef);
+    if (params.ecsId) query.set('ecsId', params.ecsId);
+    const qs = query.toString();
+    return request<{ message: string; data: VersionCompareResponse }>(
+      `/projects/${encodeURIComponent(projectId)}/ecs/compare${qs ? `?${qs}` : ''}`,
+      { method: 'GET', signal },
+    );
+  },
+
+  getTraceability: (
+    projectId: string,
+    params: { ecsId?: string; rfcId?: string } = {},
+    signal?: AbortSignal,
+  ) => {
+    const query = new URLSearchParams();
+    if (params.ecsId) query.set('ecsId', params.ecsId);
+    if (params.rfcId) query.set('rfcId', params.rfcId);
+    const qs = query.toString();
+    return request<{ message: string; data: ProjectTraceabilityResponse }>(
+      `/projects/${encodeURIComponent(projectId)}/ecs/traceability${qs ? `?${qs}` : ''}`,
+      { method: 'GET', signal },
+    );
+  },
 };
 
 export interface AdminUserRecord {

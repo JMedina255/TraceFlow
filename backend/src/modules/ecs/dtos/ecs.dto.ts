@@ -1,8 +1,12 @@
 import {
+  ArrayMinSize,
+  IsArray,
   IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
+  Matches,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -114,4 +118,39 @@ export class UpdateEcsDto {
   @IsOptional()
   @IsString()
   currentLibrary?: string;
+}
+
+export class CreateBaselineDto {
+  @IsString()
+  @IsNotEmpty({ message: 'El código de la línea base es obligatorio.' })
+  @MinLength(3)
+  @MaxLength(30)
+  code!: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'El nombre descriptivo de la línea base es obligatorio.' })
+  @MinLength(3)
+  @MaxLength(120)
+  name!: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'La etiqueta de versión (RN-02) es obligatoria.' })
+  @Matches(/^v?\d+\.\d+\.\d+$/, {
+    message: 'La versión de línea base debe cumplir el formato mayor.menor.parche (ej. v1.0.0 o 1.0.0).',
+  })
+  @MaxLength(30)
+  versionLabel!: string;
+
+  @IsArray({ message: 'Debe seleccionar al menos una versión autorizada de ECS.' })
+  @ArrayMinSize(1, { message: 'La línea base requiere al menos un ECS congelado.' })
+  @IsUUID('4', { each: true, message: 'Cada versión ECS seleccionada debe ser un UUID válido.' })
+  ecsVersionIds!: string[];
+}
+
+export class MarkBaselineObsoleteDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(5, { message: 'El motivo debe tener al menos 5 caracteres.' })
+  @MaxLength(400)
+  reason?: string;
 }

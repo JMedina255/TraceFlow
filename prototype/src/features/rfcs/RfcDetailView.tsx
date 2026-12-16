@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   Sparkles,
@@ -31,6 +31,7 @@ import { ecsService } from '../../services/ecs.service';
 import { auditService } from '../../services/audit.service';
 import { minorApprovalService } from '../../services/minorApproval.service';
 import { ccbService } from '../../services/ccb.service';
+import { traceFlowAdapter } from '../../services/api/apiAdapter';
 import { INITIAL_ECNS } from '../../data/initialEcns';
 import {
   RFC_STATUS_CATALOG,
@@ -45,10 +46,17 @@ type DetailTab = 'resumen' | 'ecs' | 'impacto' | 'dictamen' | 'ecn' | 'qa' | 'au
 export const RfcDetailView: React.FC = () => {
   const { rfcId } = useParams<{ rfcId: string }>();
 
-  const { admitRfc, observeRfc, dismissRfc } = useRfcStore();
+  const { admitRfc, observeRfc, dismissRfc, fetchRfcsFromApi } = useRfcStore();
   const rfcs = useRfcStore((state) => state.rfcs);
-  const { activeProject, setActiveProject } = useProjectStore();
+  const { activeProject, projects, setActiveProject, loadProjectsFromApi } = useProjectStore();
   const { currentUser, activeRoleId } = useAuthStore();
+
+  useEffect(() => {
+    if (traceFlowAdapter.isApiMode() && currentUser) {
+      void loadProjectsFromApi(currentUser);
+      void fetchRfcsFromApi();
+    }
+  }, [currentUser, loadProjectsFromApi, fetchRfcsFromApi]);
 
   const [activeTab, setActiveTab] = useState<DetailTab>('resumen');
 
@@ -68,6 +76,17 @@ export const RfcDetailView: React.FC = () => {
     if (!rfcId) return undefined;
     return rfcs.find((r) => r.id === rfcId || r.code === rfcId);
   }, [rfcId, rfcs]);
+
+  useEffect(() => {
+    if (
+      traceFlowAdapter.isApiMode() &&
+      rfc &&
+      rfc.projectId !== activeProject.id &&
+      projects.some((p) => p.id === rfc.projectId)
+    ) {
+      setActiveProject(rfc.projectId);
+    }
+  }, [rfc, activeProject.id, projects, setActiveProject]);
 
   // Estado del flujo de autorización delegada (CU-30: Cambio Menor)
   const delegatedStatus = useMemo(() => {
@@ -387,11 +406,12 @@ export const RfcDetailView: React.FC = () => {
   const isVariantA = ['REGISTRADA', 'EN_SUBSANACION', 'CLASIFICADA', 'DESESTIMADA'].includes(rfc.status);
   const isVariantB = ['EN_ANALISIS_TECNICO', 'EN_EVALUACION'].includes(rfc.status);
   const isVariantC = ['AUTORIZADA', 'ORDEN_EMITIDA', 'EN_IMPLEMENTACION', 'EN_PRUEBAS', 'EN_ACEPTACION', 'IMPLEMENTADA', 'RECHAZADA', 'CANCELADA'].includes(rfc.status);
+  const resolvedProjectSlug = projects.find((p) => p.id === rfc.projectId)?.code || rfc.projectId;
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 pb-16">
       {/* Barra de Navegación Superior y Retorno */}
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <Link
           to="/rfcs"
           className="inline-flex items-center gap-2 text-xs font-semibold text-upt-secondary hover:text-upt-primary transition-colors cursor-pointer"
@@ -400,7 +420,16 @@ export const RfcDetailView: React.FC = () => {
           <span>Volver a la Bandeja de Solicitudes</span>
         </Link>
 
-        
+        {rfc.affectedEcsId && activeRoleId !== 'PU-01' && activeRoleId !== 'PU-08' && (
+          <Link
+            to={`/projects/${encodeURIComponent(resolvedProjectSlug)}/ecs/${encodeURIComponent(rfc.affectedEcsId)}`}
+            data-testid="btn-rfc-go-ecs"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
+          >
+            <FolderGit2 className="w-4 h-4" />
+            <span>Ver ECS afectado en Gestión de Configuración</span>
+          </Link>
+        )}
       </div>
 
       {/* Cabecera Principal del Expediente 360° */}

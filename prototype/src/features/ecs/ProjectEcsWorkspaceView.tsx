@@ -7,8 +7,10 @@ import {
   Boxes,
   ExternalLink,
   FileCode2,
+  FileDiff,
   FolderGit2,
   GitBranch,
+  Link2,
   Lock,
   Plus,
   RefreshCw,
@@ -26,8 +28,11 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { useProjectStore } from '../../store/useProjectStore';
 import { EcsDetailPanel } from './EcsDetailPanel';
 import { EcsFormModal } from './EcsFormModal';
+import { ProjectBaselinesPanel } from './ProjectBaselinesPanel';
+import { TraceabilityMatrixPanel } from './TraceabilityMatrixPanel';
+import { VersionComparePanel } from './VersionComparePanel';
 
-type TabKey = 'directory' | 'governance';
+type TabKey = 'directory' | 'baselines' | 'compare' | 'traceability' | 'governance';
 
 const LIBRARY_BADGE: Record<'TRABAJO' | 'SOPORTE' | 'MAESTRA', string> = {
   TRABAJO: 'bg-amber-50 text-amber-800 border-amber-200',
@@ -35,7 +40,7 @@ const LIBRARY_BADGE: Record<'TRABAJO' | 'SOPORTE' | 'MAESTRA', string> = {
   MAESTRA: 'bg-emerald-50 text-emerald-800 border-emerald-200',
 };
 
-export function ProjectEcsWorkspaceView() {
+export function ProjectEcsWorkspaceView({ initialTab = 'directory' }: { initialTab?: TabKey } = {}) {
   const { projectId: routeProjectId, ecsId: routeEcsId } = useParams<{
     projectId?: string;
     ecsId?: string;
@@ -46,7 +51,8 @@ export function ProjectEcsWorkspaceView() {
 
   const resolvedProjectId = routeProjectId || activeProject.id;
 
-  const [tab, setTab] = useState<TabKey>('directory');
+  const [tab, setTab] = useState<TabKey>(initialTab);
+  const [selectedBaselineId, setSelectedBaselineId] = useState<string | null>(null);
   const [data, setData] = useState<EcsInventoryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -312,32 +318,71 @@ export function ProjectEcsWorkspaceView() {
       </div>
 
       {/* Pestañas */}
-      <div className="flex border-b border-gray-200 gap-2">
+      <div className="flex flex-wrap border-b border-gray-200 gap-1">
         <button
           type="button"
           data-testid="tab-ecs-directory"
           onClick={() => setTab('directory')}
-          className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold border-b-2 transition-colors ${
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors ${
             tab === 'directory'
               ? 'border-indigo-600 text-indigo-700'
               : 'border-transparent text-gray-500 hover:text-gray-800'
           }`}
         >
           <Boxes className="size-4" />
-          Directorio e Historial de ECS ({data.items.length})
+          Directorio ECS ({data.items.length})
+        </button>
+        <button
+          type="button"
+          data-testid="tab-ecs-baselines"
+          onClick={() => setTab('baselines')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors ${
+            tab === 'baselines'
+              ? 'border-indigo-600 text-indigo-700'
+              : 'border-transparent text-gray-500 hover:text-gray-800'
+          }`}
+        >
+          <Lock className="size-4" />
+          Líneas Base (CU-20)
+        </button>
+        <button
+          type="button"
+          data-testid="tab-ecs-compare"
+          onClick={() => setTab('compare')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors ${
+            tab === 'compare'
+              ? 'border-indigo-600 text-indigo-700'
+              : 'border-transparent text-gray-500 hover:text-gray-800'
+          }`}
+        >
+          <FileDiff className="size-4" />
+          Comparador
+        </button>
+        <button
+          type="button"
+          data-testid="tab-ecs-traceability"
+          onClick={() => setTab('traceability')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors ${
+            tab === 'traceability'
+              ? 'border-indigo-600 text-indigo-700'
+              : 'border-transparent text-gray-500 hover:text-gray-800'
+          }`}
+        >
+          <Link2 className="size-4" />
+          Trazabilidad ECS ↔ RFC
         </button>
         <button
           type="button"
           data-testid="tab-ecs-governance"
           onClick={() => setTab('governance')}
-          className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold border-b-2 transition-colors ${
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors ${
             tab === 'governance'
               ? 'border-indigo-600 text-indigo-700'
               : 'border-transparent text-gray-500 hover:text-gray-800'
           }`}
         >
           <Users className="size-4" />
-          Librerías y Permisos Internos SCM ({governance.members.length})
+          Librerías y Permisos ({governance.members.length})
         </button>
       </div>
 
@@ -522,6 +567,30 @@ export function ProjectEcsWorkspaceView() {
             />
           )}
         </div>
+      ) : tab === 'baselines' ? (
+        <ProjectBaselinesPanel
+          projectId={project.id}
+          initialBaselineId={selectedBaselineId}
+          onSelectEcs={(ecsId) => {
+            setSelectedEcsId(ecsId);
+            setTab('directory');
+          }}
+        />
+      ) : tab === 'compare' ? (
+        <VersionComparePanel projectId={project.id} inventory={data.items} />
+      ) : tab === 'traceability' ? (
+        <TraceabilityMatrixPanel
+          projectId={project.id}
+          inventory={data.items}
+          onSelectEcs={(ecsId) => {
+            setSelectedEcsId(ecsId);
+            setTab('directory');
+          }}
+          onSelectBaseline={(baselineId) => {
+            setSelectedBaselineId(baselineId);
+            setTab('baselines');
+          }}
+        />
       ) : (
         /* Pestaña: Librerías y Permisos Internos SCM */
         <div data-testid="ecs-governance-panel" className="space-y-4">

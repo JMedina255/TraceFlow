@@ -6,7 +6,7 @@ import { GitHubModule } from '../github/github.module.js';
 import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { ProjectsModule } from '../projects/projects.module.js';
 import { UsersModule } from '../users/users.module.js';
-import { EcsController } from './ecs.controller.js';
+import { BaselinesController, EcsController } from './ecs.controller.js';
 import { EcsRepository } from './ecs.repository.js';
 import { EcsService } from './ecs.service.js';
 
@@ -20,7 +20,7 @@ import { EcsService } from './ecs.service.js';
     forwardRef(() => UsersModule),
     forwardRef(() => GitHubModule),
   ],
-  controllers: [EcsController],
+  controllers: [EcsController, BaselinesController],
   providers: [EcsRepository, EcsService],
   exports: [EcsRepository, EcsService],
 })

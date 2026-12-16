@@ -2,7 +2,7 @@
 
 **Corte S06-PLAN-01 · 2026-12-13.** Rama `feat/mvp-integral-traceflow`, base `58eea0f`, alineada con su referencia remota local. `master` diverge. Las sesiones indican el orden previsto y pueden ajustarse según la evidencia y las dependencias.
 
-**Próximo hito.** Retomar el ensayo live de `GIT-07` cuando Cloudflare Quick Tunnel publique un endpoint alcanzable. La certificación sintética en CERT está aprobada. [HANDOFF §83](docs/evidence/mvp-h01/HANDOFF.md#83-session-07--git-07-live-2026-12-15).
+**Próximo hito.** Completar la restauración de la GitHub App y resolver la incidencia de `master` del sandbox antes de cerrar `GIT-07`. Las pruebas de sincronización live en CERT están aprobadas. [HANDOFF §84](docs/evidence/mvp-h01/HANDOFF.md#84-session-08--git-07-live-r-2026-12-16).
 
 ## Cómo usar esta hoja de ruta
 
@@ -35,7 +35,7 @@
 - [x] GIT-LINK-DEV: Vinculación manual en DEV. **CERTIFICADO**. `PRJ-H02A-OI44A` conserva un único vínculo live con el sandbox en `traceflow-mvp` y una única revisión confirmada v1. La revalidación por `PU-09` fue válida y el proyecto sigue en `BORRADOR`. [HANDOFF §78](docs/evidence/mvp-h01/HANDOFF.md#78-session-06-r--git-link-dev-final-2026-12-14).
 - [x] GIT-06-PRE: Inspeccionar recepción y planificar exposición temporal. **COMPLETADO**. La GitHub App tenía el webhook desactivado, sin URL, secreto ni suscripciones. [HANDOFF §79](docs/evidence/mvp-h01/HANDOFF.md#79-session-07--git-06-pre).
 - [x] GIT-06: Configurar y verificar webhooks reales. **CERRADO PARA DESARROLLO**. R4 acreditó entrega y reentrega live, consulta autenticada y restauración de la App. El titular aceptó la excepción SEC-04 por la ausencia de una prueba directa con el secreto operativo retirado. El receptor temporal quedó retirado. [HANDOFF §82](docs/evidence/mvp-h01/HANDOFF.md#82-session-07--git-07-2026-12-15).
-- [ ] GIT-07: Certificar eventos y sincronización. **PASS SINTÉTICO EN CERT · LIVE PENDIENTE**. R4 aporta recepción, reentrega y detección fuera de banda. En el ensayo siguiente los dos primeros hostnames de Cloudflare quedaron inaccesibles y la tercera apertura devolvió HTTP 429. Quedan pendientes el push autorizado con transición ECS y el pull request correlacionado en vivo. [HANDOFF §83](docs/evidence/mvp-h01/HANDOFF.md#83-session-07--git-07-live-2026-12-15).
+- [ ] GIT-07: Certificar eventos y sincronización. **PASS TÉCNICO EN CERT · CIERRE BLOQUEADO**. El push y la apertura del pull request se correlacionaron en vivo con RFC/ECN, con una transición ECS y auditoría íntegra. Quedaron pendientes la restauración de la App y la resolución del cambio a `master` del sandbox introducido por el PR #2 fuera del alcance autorizado. [HANDOFF §84](docs/evidence/mvp-h01/HANDOFF.md#84-session-08--git-07-live-r-2026-12-16).
 - [ ] GIT-08: Validar desvinculación y recuperación. **IMPLEMENTADO**. H02-C.2.4-QA acreditó desvinculación lógica, bloqueo, revinculación e historial en `mock`. Falta verificar el ciclo en vivo.
 
 Evidencia de referencia en [H02-C.1-R a H02-C.2.3-R](CURRENT_STATE.md#h02-c1-r--conexión-real-github-en-solo-lectura-2026-12-01), [H02-C.2.4-QA](docs/evidence/mvp-h02/h02-c2.4) y [H02-C.3.2](docs/evidence/mvp-h02/h02-c3.2).

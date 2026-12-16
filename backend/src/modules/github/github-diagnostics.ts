@@ -322,6 +322,11 @@ export const LINK_GITHUB_APP_PERMISSIONS: Record<string, 'read' | 'write'> = {
   contents: 'write',
 };
 
+export const ACTIVATION_GITHUB_APP_PERMISSIONS: Record<string, 'read' | 'write'> = {
+  ...LINK_GITHUB_APP_PERMISSIONS,
+  pull_requests: 'read',
+};
+
 export const REQUIRED_GITHUB_APP_PERMISSIONS: Record<string, 'read' | 'write'> = {
   ...READ_GITHUB_APP_PERMISSIONS,
 };

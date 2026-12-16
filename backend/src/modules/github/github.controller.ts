@@ -40,6 +40,14 @@ export class GitHubEligibilityController {
       this.githubService.validateScmGitHubEligibility(project, client));
     return { data };
   }
+
+  @Get('branches-eligibility')
+  @ReadOnlySession()
+  async validateScmBranchesEligibility(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    const data = await this.planningService.withScmEligibilityContext(id, user, ({ client, project }) =>
+      this.githubService.validateScmBranchPermissionsAndDependencies(project, client));
+    return { data };
+  }
 }
 
 @Controller('projects/:id/github')

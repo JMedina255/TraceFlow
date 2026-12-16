@@ -2,7 +2,7 @@
 
 **Corte S06-PLAN-01 · 2026-12-13.** Rama `feat/mvp-integral-traceflow`, base `58eea0f`, alineada con su referencia remota local. `master` diverge. Las sesiones indican el orden previsto y pueden ajustarse según la evidencia y las dependencias.
 
-**Próximo hito.** ACT-05 queda pendiente de certificar permisos y dependencias de las ramas requeridas para la activación integral. [HANDOFF §91](docs/evidence/mvp-h01/HANDOFF.md#91-session-08--act-04-2026-12-16).
+**Próximo hito.** ACT-06 queda pendiente de validar la disponibilidad operativa del webhook según `RN-12` para habilitar la activación integral. [HANDOFF §92](docs/evidence/mvp-h01/HANDOFF.md#92-session-08--act-05-2026-12-16).
 
 ## Cómo usar esta hoja de ruta
 
@@ -50,7 +50,7 @@ Evidencia de referencia en [H02-C.1-R a H02-C.2.3-R](CURRENT_STATE.md#h02-c1-r--
 - [x] ACT-02: Validar equipo y responsabilidades. **CERTIFICADO EN CERT**. La consulta de solo lectura verifica membresías, perfiles, responsabilidades, RACI y revisiones confirmadas vigentes. Casos positivos, denegaciones y preservación de sesiones, datos y auditoría acreditados. [HANDOFF §89](docs/evidence/mvp-h01/HANDOFF.md#89-session-08--act-02-2026-12-16).
 - [x] ACT-03: Validar metodología, planificación y entregables. **CERTIFICADO EN CERT**. La consulta de solo lectura contrasta el snapshot y las revisiones confirmadas, las dependencias del cronograma, los entregables de compuerta y línea base, ECS y equipo/RACI vigente. Se acreditaron 403, 412 y preservación sin mutaciones. [HANDOFF §90](docs/evidence/mvp-h01/HANDOFF.md#90-session-08--act-03-2026-12-16).
 - [x] ACT-04: Validar integración GitHub real. **CONTRATO CERTIFICADO EN CERT**. La consulta de solo lectura exige un vínculo `VALIDATED`, confirmación live, instalación y repositorio autorizados, revisión vigente y acreditación de la rama registrada. El HTTP 200 se verificó con transporte controlado. La consulta directa del sandbox confirmó que su acreditación sigue vencida. [HANDOFF §91](docs/evidence/mvp-h01/HANDOFF.md#91-session-08--act-04-2026-12-16).
-- [ ] ACT-05: Verificar permisos y dependencias de ramas. **PENDIENTE**. Contrastar permisos efectivos, ramas requeridas y dependencias con la configuración vigente.
+- [x] ACT-05: Verificar permisos y dependencias de ramas. **CERTIFICADO EN CERT**. La consulta de solo lectura reutiliza ACT-04 y contrasta permisos efectivos (`metadata:read`, `contents:write`, `pull_requests:read`) en instalación y token, integridad de `contentHash`, grafo acíclico de ramas base, existencia remota de dependencias, reglas de rama y prefijos ECS vigentes. Pasaron 6 casos físicos en CERT, 78 pruebas unitarias, lint y build. [HANDOFF §92](docs/evidence/mvp-h01/HANDOFF.md#92-session-08--act-05-2026-12-16).
 - [ ] ACT-06: Validar webhook según RN-12. **PENDIENTE**. Acreditar disponibilidad operativa del webhook antes de activar un proyecto. La App quedó desactivada tras las certificaciones de GIT-06 y GIT-07. [HANDOFF §85](docs/evidence/mvp-h01/HANDOFF.md#85-session-08--git-07-close-2026-12-16).
 - [ ] ACT-07: Implementar endpoint de activación. **PENDIENTE**. Validar elegibilidad y autorización en servidor.
 - [ ] ACT-08: Implementar interfaz de activación. **PENDIENTE**. Reflejar elegibilidad e impedimentos devueltos por la API.

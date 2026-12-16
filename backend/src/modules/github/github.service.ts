@@ -49,12 +49,14 @@ import {
   type ProjectGitHubInstallationsResponse,
   type RegisterGitHubInstallationResult,
   type WebhookReadinessState,
+  ACTIVATION_GITHUB_APP_PERMISSIONS,
   LINK_GITHUB_APP_PERMISSIONS,
   READ_GITHUB_APP_PERMISSIONS,
   sanitizeGitHubDiagnosticText,
 } from './github-diagnostics.js';
 import {
   buildBranchSyncSummary,
+  computeGitConfigHash,
   evaluateGitConfigRevalidation,
   GIT_STRATEGY_CONTRACTS,
   type GitHubConfigContextEcsReference,
@@ -62,6 +64,7 @@ import {
   type GitHubConfigRevalidation,
   type GitHubConfigRevision,
   resolveSuggestedGitStrategy,
+  validateBranchDependencyGraph,
   validateGitBranchName,
   validateAndNormalizeGitConfig,
 } from './github-config-context.js';
@@ -1353,7 +1356,7 @@ export class GitHubService {
     return this.assembleConfigContext(project, canConfigure);
   }
 
-  async validateScmGitHubEligibility(project: ProjectEntity, client: pg.PoolClient) {
+  private async resolveScmGitHubEligibility(project: ProjectEntity, client: pg.PoolClient) {
     if (this.githubClient.isMock || process.env.ALLOW_MOCK_GITHUB === 'true') {
       throw new PreconditionFailedException({ code: 'GITHUB_LIVE_REQUIRED' });
     }
@@ -1382,9 +1385,10 @@ export class GitHubService {
       throw new PreconditionFailedException({ code: 'GITHUB_LIVE_CONFIRMATION_REQUIRED' });
     }
 
+    let scoped: Awaited<ReturnType<GitHubService['getScopedRepository']>>;
     let capabilities: RepositoryCapabilities;
     try {
-      const scoped = await this.getScopedRepository(
+      scoped = await this.getScopedRepository(
         project, revision.installationId, config.repoOwner, config.repoName, revision.githubRepoId, client,
       );
       capabilities = await this.evaluateScopedRepository(scoped, config.primaryBranch, true);
@@ -1416,10 +1420,172 @@ export class GitHubService {
       throw new PreconditionFailedException({ code: 'GITHUB_WRITE_EVIDENCE_REQUIRED' });
     }
     return {
-      eligible: true, projectId: project.id, mode: 'live' as const, silentFallbackAllowed: false,
-      integrationId: integration.id, revisionId: revision.id, revisionVersion: revision.version,
-      installationId: revision.installationId, repositoryId: revision.githubRepoId, repositoryFullName: revision.repoFullName,
-      branch: config.primaryBranch, evidenceExpiresAt: evidence.expiresAt,
+      eligibility: {
+        eligible: true, projectId: project.id, mode: 'live' as const, silentFallbackAllowed: false,
+        integrationId: integration.id, revisionId: revision.id, revisionVersion: revision.version,
+        installationId: revision.installationId, repositoryId: revision.githubRepoId, repositoryFullName: revision.repoFullName,
+        branch: config.primaryBranch, evidenceExpiresAt: evidence.expiresAt,
+      },
+      scoped,
+      capabilities,
+      revision,
+      methodology,
+      ecsReferences,
+    };
+  }
+
+  async validateScmGitHubEligibility(project: ProjectEntity, client: pg.PoolClient) {
+    const { eligibility } = await this.resolveScmGitHubEligibility(project, client);
+    return eligibility;
+  }
+
+  private async inspectRemoteBranchForActivation(
+    owner: string,
+    repo: string,
+    branchName: string,
+    installationId: number,
+    accessToken?: string,
+  ): Promise<{ exists: boolean; sha: string | null; protectedRemote: boolean | null; rules: string[] }> {
+    try {
+      const remote = await this.githubClient.getBranch(owner, repo, branchName, installationId, accessToken);
+      const rules = await this.githubClient.getBranchRules(owner, repo, branchName, installationId, accessToken);
+      return {
+        exists: true,
+        sha: remote.sha,
+        protectedRemote: remote.protected ?? null,
+        rules,
+      };
+    } catch (error: unknown) {
+      const err = error as { status?: number; code?: string } | null;
+      if (err?.status === 404 || err?.code === 'BRANCH_NOT_FOUND') {
+        return { exists: false, sha: null, protectedRemote: null, rules: [] };
+      }
+      throw new PreconditionFailedException({ code: 'GITHUB_REMOTE_UNVERIFIED' });
+    }
+  }
+
+  /**
+   * Verifies effective installation/token permissions, required branches,
+   * and base-branch/ECS dependencies against the confirmed Git configuration.
+   */
+  async validateScmBranchPermissionsAndDependencies(project: ProjectEntity, client: pg.PoolClient) {
+    const { eligibility, scoped, capabilities, revision, methodology, ecsReferences } =
+      await this.resolveScmGitHubEligibility(project, client);
+    const { config } = revision;
+
+    if (computeGitConfigHash(config) !== revision.contentHash) {
+      throw new PreconditionFailedException({ code: 'GITHUB_CONFIG_HASH_MISMATCH' });
+    }
+    if (!methodology.hasConfirmedSnapshot || !methodology.snapshotId) {
+      throw new PreconditionFailedException({ code: 'GITHUB_BRANCH_METHODOLOGY_REQUIRED' });
+    }
+
+    const tokenExpired = !scoped.token || Date.parse(scoped.token.expiresAt) <= Date.now();
+    const missingFromInstall = evaluateMissingAppPermissions(scoped.permissions, ACTIVATION_GITHUB_APP_PERMISSIONS);
+    const missingFromToken = evaluateMissingAppPermissions(scoped.token?.permissions, ACTIVATION_GITHUB_APP_PERMISSIONS);
+    const missingPermissions = [...new Set([...missingFromInstall, ...missingFromToken])];
+    if (tokenExpired || missingPermissions.length > 0) {
+      throw new PreconditionFailedException({
+        code: 'GITHUB_EFFECTIVE_PERMISSIONS_INSUFFICIENT',
+        missingPermissions,
+      });
+    }
+
+    const graph = validateBranchDependencyGraph(config, ecsReferences);
+    if (!graph.valid) {
+      throw new PreconditionFailedException({
+        code: graph.errorCode ?? 'GITHUB_BRANCH_CONFIG_INVALID',
+        reasons: graph.reasons,
+      });
+    }
+
+    const owner = scoped.repository.owner.login;
+    const repo = scoped.repository.name;
+    const token = scoped.token?.token;
+    const branchCache = new Map<string, Awaited<ReturnType<GitHubService['inspectRemoteBranchForActivation']>>>([
+      [config.primaryBranch, { exists: true, sha: null, protectedRemote: false, rules: [] }],
+    ]);
+    const inspectBranchCached = async (branchName: string) => {
+      const existing = branchCache.get(branchName);
+      if (existing) return existing;
+      const fetched = await this.inspectRemoteBranchForActivation(owner, repo, branchName, revision.installationId, token);
+      branchCache.set(branchName, fetched);
+      return fetched;
+    };
+
+    const checkedBaseBranches = new Set<string>([config.primaryBranch]);
+    for (const node of graph.nodes) {
+      if (node.effectiveBaseBranch === config.primaryBranch) continue;
+      checkedBaseBranches.add(node.effectiveBaseBranch);
+      const baseState = await inspectBranchCached(node.effectiveBaseBranch);
+      if (!baseState.exists) {
+        throw new PreconditionFailedException({
+          code: 'GITHUB_BRANCH_DEPENDENCY_MISSING',
+          branch: node.name,
+          missingBaseBranch: node.effectiveBaseBranch,
+        });
+      }
+    }
+
+    const warnings = [...graph.warnings];
+    const branches: Array<{
+      name: string;
+      purpose: string;
+      baseBranch: string;
+      existsRemote: boolean;
+      commitSha: string | null;
+      protectedConfigured: boolean;
+      protectedRemote: boolean | null;
+      rules: string[];
+      ecsPathPrefix: string;
+    }> = [];
+
+    for (const node of graph.nodes) {
+      const remoteState = await inspectBranchCached(node.name);
+      if (remoteState.exists && !node.protected && (remoteState.protectedRemote === true || remoteState.rules.length > 0)) {
+        throw new PreconditionFailedException({
+          code: 'GITHUB_BRANCH_RULE_CONFLICT',
+          branch: node.name,
+          rules: remoteState.rules,
+        });
+      }
+      if (remoteState.exists && node.protected && remoteState.protectedRemote === false && remoteState.rules.length === 0) {
+        warnings.push(`La rama '${node.name}' figura protegida en TraceFlow pero no tiene reglas activas en GitHub.`);
+      }
+      branches.push({
+        name: node.name,
+        purpose: node.purpose,
+        baseBranch: node.effectiveBaseBranch,
+        existsRemote: remoteState.exists,
+        commitSha: remoteState.sha,
+        protectedConfigured: node.protected,
+        protectedRemote: remoteState.protectedRemote,
+        rules: remoteState.rules,
+        ecsPathPrefix: node.ecsPathPrefix,
+      });
+    }
+
+    const proposedExistingRemote = branches.filter((item) => item.existsRemote).length;
+    return {
+      ...eligibility,
+      strategy: config.strategy,
+      primaryBranch: config.primaryBranch,
+      effectivePermissions: {
+        required: { ...ACTIVATION_GITHUB_APP_PERMISSIONS },
+        installation: scoped.permissions,
+        token: scoped.token?.permissions ?? {},
+        writeStatus: capabilities.writeStatus,
+        verifiedOperations: capabilities.verifiedOperations,
+      },
+      dependencies: {
+        primaryBranchExistsRemote: true,
+        checkedBaseBranches: [...checkedBaseBranches],
+        proposedTotal: branches.length,
+        proposedExistingRemote,
+        proposedPendingCreation: branches.length - proposedExistingRemote,
+        branches,
+      },
+      warnings,
     };
   }
 

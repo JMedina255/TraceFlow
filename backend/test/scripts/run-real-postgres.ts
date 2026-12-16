@@ -32,6 +32,7 @@ const modes = new Map([
   ['--git07-only', ['test/real-postgres-git07-correlation.spec.ts']],
   ['--act02-only', ['test/real-postgres-act02-team-eligibility.spec.ts']],
   ['--act03-only', ['test/real-postgres-act03-methodology-eligibility.spec.ts']],
+  ['--act04-only', ['test/real-postgres-act04-github-eligibility.spec.ts']],
   ['--b23-only', [httpSuite, '--testNamePattern', 'H02-B2[.]3']],
   ['--b31-only', [httpSuite, '--testNamePattern', 'H02-B3[.]1']],
   ['--b32-only', [httpSuite, '--testNamePattern', 'H02-B3[.]2']],
@@ -113,13 +114,13 @@ async function main(): Promise<number> {
   const mode = args[0] ?? '';
   const recovery = mode.startsWith('--cleanup-role=') ? mode.slice('--cleanup-role='.length) : '';
   const suites = modes.get(mode);
-  const nonDestructive = ['--git07-only', '--act02-only', '--act03-only'].includes(mode);
+  const nonDestructive = ['--git07-only', '--act02-only', '--act03-only', '--act04-only'].includes(mode);
   if (nonDestructive && args.length === 2 && args[1] === '--plan') {
     console.log(JSON.stringify({ selector: mode, suites, resetAllowed: false }));
     return 0;
   }
   if (args.length > 1 || (!suites && !isCertRole(recovery))) {
-    throw new Error('Uso: npm run test:real-postgres -- [--http-only|--mimcp|--h03-only|--git06-only|--git07-only|--act02-only|--act03-only|--b23-only|--b31-only|--b32-only|--b33-only|--b41-only|--b42-only|--b43-only|--b51-only|--b52-only|--b53-only|--c1-only|--c21-only|--c22-only|--c23-only|--c23r-only|--cleanup-role=<rol exacto>]');
+    throw new Error('Uso: npm run test:real-postgres -- [--http-only|--mimcp|--h03-only|--git06-only|--git07-only|--act02-only|--act03-only|--act04-only|--b23-only|--b31-only|--b32-only|--b33-only|--b41-only|--b42-only|--b43-only|--b51-only|--b52-only|--b53-only|--c1-only|--c21-only|--c22-only|--c23-only|--c23r-only|--cleanup-role=<rol exacto>]');
   }
   if (nonDestructive) console.log(JSON.stringify({ selector: mode, suites, resetAllowed: false }));
   const url = requireCertTarget(process.env);

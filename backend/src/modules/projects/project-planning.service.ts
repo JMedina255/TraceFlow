@@ -608,7 +608,7 @@ export class ProjectPlanningService {
     };
   }
 
-  private async withScmEligibilityContext<T>(
+  async withScmEligibilityContext<T>(
     id: string,
     caller: AuthenticatedUser,
     check: (context: {

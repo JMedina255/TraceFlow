@@ -13,13 +13,34 @@ import {
   Inject,
 } from '@nestjs/common';
 import { GitHubService } from './github.service.js';
-import { AuthGuard } from '../../common/guards/auth.guard.js';
+import { AuthGuard, ReadOnlySession } from '../../common/guards/auth.guard.js';
+import { RolesGuard } from '../../common/guards/roles.guard.js';
+import { Roles } from '../../common/decorators/roles.decorator.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../../common/types/index.js';
+import { ProjectPlanningService } from '../projects/project-planning.service.js';
 import { LinkRepoDto } from './dtos/link-repo.dto.js';
 import { CreateRepoDraftDto } from './dtos/create-repo-draft.dto.js';
 import { ConfirmGitConfigDto, SaveGitConfigDraftDto } from './dtos/git-config.dto.js';
 import { RegisterGitHubInstallationDto } from './dtos/register-installation.dto.js';
+
+@Controller('projects/:id/setup')
+@UseGuards(AuthGuard, RolesGuard)
+@Roles('PU-09')
+export class GitHubEligibilityController {
+  constructor(
+    @Inject(ProjectPlanningService) private readonly planningService: ProjectPlanningService,
+    @Inject(GitHubService) private readonly githubService: GitHubService,
+  ) {}
+
+  @Get('github-eligibility')
+  @ReadOnlySession()
+  async validateScmGitHubEligibility(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    const data = await this.planningService.withScmEligibilityContext(id, user, ({ client, project }) =>
+      this.githubService.validateScmGitHubEligibility(project, client));
+    return { data };
+  }
+}
 
 @Controller('projects/:id/github')
 @UseGuards(AuthGuard)

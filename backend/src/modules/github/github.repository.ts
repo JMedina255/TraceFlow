@@ -2163,6 +2163,24 @@ export class GitHubRepository {
     return this.mapGitConfigRevisionRow(confirmed);
   }
 
+  async hasLiveGitConfigConfirmation(
+    revision: GitHubConfigRevision,
+    integrationId: string,
+    client: pg.PoolClient,
+  ): Promise<boolean> {
+    const { rows: [row] } = await client.query<{ accredited: boolean }>(
+      `SELECT EXISTS (
+        SELECT 1 FROM traceflow.audit_log
+        WHERE project_id = $1 AND entity_id = $2 AND entity_name = 'project_github_config_revision'
+          AND event_code = 'PROJECT_GIT_CONFIG_CONFIRMED' AND result_status = 'SUCCESS'
+          AND payload_diff @> jsonb_build_object('simulatedMode', false, 'realLinkAccredited', true,
+            'githubIntegrationId', $3::text, 'contentHash', $4::text)
+      ) AS accredited`,
+      [revision.projectId, revision.id, integrationId, revision.contentHash],
+    );
+    return row.accredited;
+  }
+
   async findGitHubConfigContextRecords(
     projectId: string,
     client?: pg.PoolClient | null,

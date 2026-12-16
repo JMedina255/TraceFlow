@@ -58,6 +58,7 @@ export async function evaluateRepositoryCapabilities(input: {
   token?: InstallationToken;
   repository: GitHubRepoDetails;
   branch: string;
+  selectedBranchOnly?: boolean;
 }): Promise<RepositoryCapabilities> {
   const { client, installationId, installationPermissions, token, repository, branch } = input;
   const validToken = token && Date.parse(token.expiresAt) > Date.now();
@@ -75,8 +76,10 @@ export async function evaluateRepositoryCapabilities(input: {
   };
   if (!writeGranted || !input.accountIdVerified) return result;
 
+  const target = `refs/heads/${branch}`;
   const byRef = new Map<string, RefEvidence[]>();
   for (const entry of activeEvidence(installationId, repository.id)) {
+    if (input.selectedBranchOnly && entry.ref !== target) continue;
     const existing = byRef.get(entry.ref) ?? [];
     if (!existing.some(previous => previous.operation === entry.operation)) {
       existing.push(entry);
@@ -84,7 +87,6 @@ export async function evaluateRepositoryCapabilities(input: {
     }
   }
 
-  const target = `refs/heads/${branch}`;
   await Promise.all([...byRef].map(async ([ref, entries]) => {
     const name = ref.slice('refs/heads/'.length);
     const tracksUpdate = entries.some(entry => entry.operation === 'UPDATE_REF');

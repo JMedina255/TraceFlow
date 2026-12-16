@@ -191,6 +191,8 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
     const url = `https://api.github.com/app/installations/${installationId}/access_tokens`;
     const response = await fetch(url, {
       method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
       headers: {
         Accept: 'application/vnd.github+json',
         Authorization: `Bearer ${appJwt}`,
@@ -221,6 +223,8 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
     const url = `https://api.github.com/app/installations/${installationId}`;
 
     const response = await fetch(url, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
       headers: {
         Accept: 'application/vnd.github+json',
         Authorization: `Bearer ${jwt}`,
@@ -229,8 +233,7 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
     });
 
     if (!response.ok) {
-      const errText = await response.text();
-      this.logger.error(`Error al consultar instalación ${installationId}: ${errText}`);
+      this.logger.error(`Error al consultar instalación ${installationId} con HTTP ${response.status}.`);
       const error: any = new Error(`[GitHubApiError ${response.status}] Instalación ${installationId} no encontrada`);
       error.status = response.status;
       error.code = response.status === 404 ? 'INSTALLATION_NOT_FOUND' : 'GITHUB_API_ERROR';
@@ -289,9 +292,12 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
     }
 
     const data: any = await response.json();
+    if (data.name !== branch || !/^[a-f0-9]{40}$/i.test(data.commit?.sha ?? '')) {
+      throw new Error('GitHub devolvió metadatos de rama inválidos.');
+    }
     return {
       name: data.name,
-      sha: data.commit?.sha || '',
+      sha: data.commit.sha,
       protected: typeof data.protected === 'boolean' ? data.protected : undefined,
     };
   }

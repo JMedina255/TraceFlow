@@ -6,6 +6,7 @@ import {
   ConflictException,
   BadRequestException,
   BadGatewayException,
+  PreconditionFailedException,
 } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service.js';
 import { ProjectsRepository, ProjectEntity } from '../projects/projects.repository.js';
@@ -576,13 +577,14 @@ export class GitHubService {
   private async resolveVerifiedOrgInstallation(
     project: ProjectEntity,
     installationId: number | undefined,
+    client?: pg.PoolClient,
   ): Promise<{
     orgInstallation: OrganizationGitHubInstallationEntity;
     installDetails: GitHubInstallationDetails;
     permissions: Record<string, string>;
   }> {
     const activeInstallations = project.organization_id
-      ? await this.githubRepo.findActiveInstallationsByOrg(project.organization_id)
+      ? await this.githubRepo.findActiveInstallationsByOrg(project.organization_id, client)
       : [];
     if (activeInstallations.length === 0) {
       throw new ForbiddenException(
@@ -664,8 +666,9 @@ export class GitHubService {
     owner: string,
     repo: string,
     expectedRepoId?: number | null,
+    client?: pg.PoolClient,
   ) {
-    const { orgInstallation, permissions } = await this.resolveVerifiedOrgInstallation(project, installationId);
+    const { orgInstallation, permissions } = await this.resolveVerifiedOrgInstallation(project, installationId, client);
     const id = orgInstallation.installation_id;
     const token = await this.getVerifiedInstallationToken(id);
     const catalog = await this.githubClient.listInstallationRepositories(id, token?.token).catch(() => {
@@ -699,6 +702,7 @@ export class GitHubService {
       repository: GitHubRepoDetails;
     },
     branch: string,
+    selectedBranchOnly = false,
   ) {
     return evaluateRepositoryCapabilities({
       client: this.githubClient,
@@ -708,6 +712,7 @@ export class GitHubService {
       token: scoped.token,
       repository: scoped.repository,
       branch,
+      selectedBranchOnly,
     });
   }
 
@@ -1346,6 +1351,76 @@ export class GitHubService {
     const project = await this.getAuthorizedProject(projectIdOrCode, callerUser);
     const canConfigure = await this.canConfigureProject(project, callerUser);
     return this.assembleConfigContext(project, canConfigure);
+  }
+
+  async validateScmGitHubEligibility(project: ProjectEntity, client: pg.PoolClient) {
+    if (this.githubClient.isMock || process.env.ALLOW_MOCK_GITHUB === 'true') {
+      throw new PreconditionFailedException({ code: 'GITHUB_LIVE_REQUIRED' });
+    }
+    const integration = await this.githubRepo.findByProjectId(project.id, client);
+    if (!integration || integration.validation_status !== 'VALIDATED') {
+      throw new PreconditionFailedException({ code: 'GITHUB_LINK_NOT_VALIDATED' });
+    }
+    const revisions = await this.githubRepo.hasGitHubConfigRevisions(client)
+      ? await this.githubRepo.findGitConfigRevisions(project.id, false, client) : null;
+    const revision = revisions?.confirmed;
+    if (!revision || revision.version === null) {
+      throw new PreconditionFailedException({ code: 'GITHUB_REVISION_UNCONFIRMED' });
+    }
+    const config = revision.config;
+    const repoName = `${config.repoOwner}/${config.repoName}`.toLowerCase();
+    if (revision.githubIntegrationId !== integration.id ||
+        revision.installationId !== Number(integration.installation_id) || config.installationId !== revision.installationId ||
+        revision.githubRepoId !== Number(integration.github_repo_id) || config.repoId !== revision.githubRepoId ||
+        repoName !== integration.repo_full_name.toLowerCase() || repoName !== revision.repoFullName.toLowerCase() ||
+        repoName !== config.repoFullName.toLowerCase() ||
+        repoName !== `${integration.repo_owner}/${integration.repo_name}`.toLowerCase() ||
+        config.primaryBranch !== integration.default_branch || validateGitBranchName(config.primaryBranch)) {
+      throw new PreconditionFailedException({ code: 'GITHUB_REVISION_MISMATCH' });
+    }
+    if (!await this.githubRepo.hasLiveGitConfigConfirmation(revision, integration.id, client)) {
+      throw new PreconditionFailedException({ code: 'GITHUB_LIVE_CONFIRMATION_REQUIRED' });
+    }
+
+    let capabilities: RepositoryCapabilities;
+    try {
+      const scoped = await this.getScopedRepository(
+        project, revision.installationId, config.repoOwner, config.repoName, revision.githubRepoId, client,
+      );
+      capabilities = await this.evaluateScopedRepository(scoped, config.primaryBranch, true);
+    } catch (error) {
+      if (!(error instanceof BadRequestException || error instanceof NotFoundException ||
+            error instanceof ForbiddenException || error instanceof BadGatewayException)) throw error;
+      throw new PreconditionFailedException({ code: 'GITHUB_REMOTE_UNVERIFIED' });
+    }
+    if (capabilities.writeStatus === 'UNAVAILABLE') {
+      throw new PreconditionFailedException({ code: 'GITHUB_REMOTE_UNVERIFIED' });
+    }
+    const evidence = capabilities.verifiedOperations.find(item =>
+      item.operation === 'UPDATE_REF' && item.ref === `refs/heads/${config.primaryBranch}`);
+    if (!capabilities.read || !capabilities.canLink || !evidence) {
+      throw new PreconditionFailedException({ code: 'GITHUB_WRITE_EVIDENCE_REQUIRED' });
+    }
+    const { methodology, deliverables, ecsReferences } = await this.loadConfigReferences(project.id, client);
+    const revalidation = evaluateGitConfigRevalidation({
+      draft: null, confirmed: revision, currentSnapshotId: methodology.snapshotId,
+      currentSnapshotVersion: methodology.snapshotVersion, currentDeliverablesRevisionId: deliverables.revisionId,
+      currentDeliverablesVersion: deliverables.version, ecsReferences, linkedIntegration: integration,
+      remoteRepoReachable: true, remoteCanWrite: capabilities.canLink, remoteHasPrimaryBranch: capabilities.canLink,
+      appCanLink: capabilities.writeGranted,
+    });
+    if (revalidation.required) {
+      throw new PreconditionFailedException({ code: 'GITHUB_REVISION_STALE', reasons: revalidation.reasons });
+    }
+    if (Date.parse(evidence.expiresAt) <= Date.now()) {
+      throw new PreconditionFailedException({ code: 'GITHUB_WRITE_EVIDENCE_REQUIRED' });
+    }
+    return {
+      eligible: true, projectId: project.id, mode: 'live' as const, silentFallbackAllowed: false,
+      integrationId: integration.id, revisionId: revision.id, revisionVersion: revision.version,
+      installationId: revision.installationId, repositoryId: revision.githubRepoId, repositoryFullName: revision.repoFullName,
+      branch: config.primaryBranch, evidenceExpiresAt: evidence.expiresAt,
+    };
   }
 
   private async fetchRemoteRepoSnapshotForConfig(

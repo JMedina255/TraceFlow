@@ -39,7 +39,7 @@ Ejecuta estos comandos desde la raíz del repositorio con PowerShell 7.4+, Node.
 | Preparar configuración Git temporal H02-C.2.2 y capturas en CERT | `-Accion Certificar -Perfil C22 -Plan` |
 | Validar persistencia y vinculación Git H02-C.2.3 sin conexión externa | `-Accion Validar -Perfil C23` |
 | Preparar persistencia, vinculación Git y capturas H02-C.2.3 en CERT | `-Accion Certificar -Perfil C23 -Plan` |
-| Preparar un respaldo privado de desarrollo | `-Accion Respaldo -Plan` |
+| Preparar un respaldo privado (`traceflow_mvp_dev`, `traceflow_lab` o `traceflow_demo`) | `-Accion Respaldo [-BaseDatos traceflow_lab] -Plan` |
 | Verificar un respaldo por SHA-256 y lectura completa | `-Accion Respaldo -Archivo <ruta-absoluta-local> -Sha256 <huella>` |
 | Revisar el historial saliente y el índice por secretos | `-Accion Seguridad` |
 

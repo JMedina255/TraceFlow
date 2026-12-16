@@ -3,7 +3,7 @@
 param(
     [ValidateSet('Instalar', 'Actualizar', 'Iniciar', 'Detener', 'Diagnostico')]
     [string]$Accion = 'Instalar',
-    [ValidateSet('Demo', 'Desarrollo')]
+    [ValidateSet('Demo', 'Desarrollo', 'Lab')]
     [string]$Modo = 'Demo',
     [string]$PgHost = '127.0.0.1',
     [int]$PgPort = 5433,
@@ -13,6 +13,7 @@ param(
     [int]$BackendPort = 3001,
     [int]$FrontendPort = 5173,
     [string]$PrivateCustodyDir = "$env:LOCALAPPDATA\TraceFlow\privado",
+    [string]$PrivateSourceDir = '',
     [string]$BackendEnvPath = '',
     [string]$EnvCertPath = '',
     [string]$FrontendEnvPath = '',
@@ -39,12 +40,20 @@ $ownerSid = [Security.Principal.WindowsIdentity]::GetCurrent().User
 $ownerName = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 
 if (-not $DatabaseName) {
-    $DatabaseName = if ($Modo -eq 'Demo') { 'traceflow_demo' } else { 'traceflow_mvp_dev' }
+    $DatabaseName = switch ($Modo) {
+        'Demo' { 'traceflow_demo' }
+        'Lab'  { 'traceflow_lab' }
+        default { 'traceflow_mvp_dev' }
+    }
 }
 if (-not $BackendEnvPath) { $BackendEnvPath = Join-Path $backendDir '.env' }
 if (-not $EnvCertPath) { $EnvCertPath = Join-Path $backendDir '.env.cert' }
 if (-not $FrontendEnvPath) { $FrontendEnvPath = Join-Path $frontendDir '.env.local' }
-if (-not $DemoAccountsDocPath) { $DemoAccountsDocPath = Join-Path $repo 'docs\evidence\mvp-h01\DEMO_ACCOUNTS.local.md' }
+if (-not $DemoAccountsDocPath) {
+    $docFile = if ($Modo -eq 'Lab') { 'LAB_ACCOUNTS.local.md' } else { 'DEMO_ACCOUNTS.local.md' }
+    $DemoAccountsDocPath = Join-Path $repo "docs\evidence\mvp-h01\$docFile"
+}
+$custodyCredFileName = if ($Modo -eq 'Lab') { 'lab-credenciales.env' } else { 'credenciales.env' }
 
 $tag = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
     [Text.Encoding]::UTF8.GetBytes($repo.ToUpperInvariant())
@@ -210,8 +219,10 @@ function Invoke-Diagnostics {
         }
     }
 
+    $envReport = Test-EnvConfigsValid
     $report = [ordered]@{
         Modo = $Modo
+        BaseDatosObjetivo = $DatabaseName
         Rama = $gitBranch
         Head = $gitHead
         Requisitos = [ordered]@{
@@ -239,6 +250,7 @@ function Invoke-Diagnostics {
             DemoAccountsLocal = (Test-Path -LiteralPath $DemoAccountsDocPath)
             DependenciasBackend = (Test-Path -LiteralPath (Join-Path $backendDir 'node_modules'))
             DependenciasFrontend = (Test-Path -LiteralPath (Join-Path $frontendDir 'node_modules'))
+            ValidacionEnv = $envReport
         }
         BasesDeDatosEnPuertoObjetivo = $dbs
     }
@@ -311,10 +323,150 @@ function Write-PrivateFile([string]$Path, [string]$Content) {
     Assert-GitIgnoredIfInsideRepo $Path
 }
 
-function Initialize-ConfigsAndSecrets {
+function Copy-PrivateFileWithAcl([string]$SourcePath, [string]$DestPath) {
+    $bytes = [IO.File]::ReadAllBytes($SourcePath)
+    $parent = Split-Path -Parent $DestPath
+    if ($parent -and !(Test-Path -LiteralPath $parent)) {
+        [void](New-Item -ItemType Directory -Path $parent -Force)
+    }
+    [IO.File]::WriteAllBytes($DestPath, $bytes)
+    Set-PrivateOwnerAcl -TargetPath $DestPath
+    Assert-Private $DestPath
+    Assert-GitIgnoredIfInsideRepo $DestPath
+}
+
+function Import-ExternalPrivateConfigs {
+    if ([string]::IsNullOrWhiteSpace($PrivateSourceDir)) { return }
+    $srcItem = Get-Item -LiteralPath $PrivateSourceDir -ErrorAction Stop
+    if (!$srcItem.PSIsContainer -or ($srcItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "PrivateSourceDir debe ser un directorio físico sin enlaces simbólicos: $PrivateSourceDir"
+    }
+    if (Get-RepoRootUrlSafePath $srcItem.FullName) {
+        throw 'PrivateSourceDir debe ubicarse fuera del repositorio Git.'
+    }
     Initialize-PrivateDir $PrivateCustodyDir
 
-    $credPath = Join-Path $PrivateCustodyDir 'credenciales.env'
+    foreach ($pemFile in @(Get-ChildItem -LiteralPath $srcItem.FullName -Filter '*.pem' -File -ErrorAction SilentlyContinue)) {
+        $destPem = Join-Path $PrivateCustodyDir $pemFile.Name
+        if ($ForceOverwriteConfigs -or !(Test-Path -LiteralPath $destPem)) {
+            Copy-PrivateFileWithAcl $pemFile.FullName $destPem
+        }
+    }
+    foreach ($credName in @('credenciales.env', 'lab-credenciales.env', 'dev-credenciales.env')) {
+        $srcCred = Join-Path $srcItem.FullName $credName
+        $destCred = Join-Path $PrivateCustodyDir $credName
+        if ((Test-Path -LiteralPath $srcCred) -and ($ForceOverwriteConfigs -or !(Test-Path -LiteralPath $destCred))) {
+            Copy-PrivateFileWithAcl $srcCred $destCred
+        }
+    }
+
+    $envMapping = @(
+        @{ Candidates = @('backend.env', '.env'); Dest = $BackendEnvPath },
+        @{ Candidates = @('backend.env.cert', '.env.cert'); Dest = $EnvCertPath },
+        @{ Candidates = @('frontend.env.local', '.env.local'); Dest = $FrontendEnvPath }
+    )
+    foreach ($item in $envMapping) {
+        $src = $null
+        foreach ($cand in $item.Candidates) {
+            $p = Join-Path $srcItem.FullName $cand
+            if (Test-Path -LiteralPath $p) { $src = $p; break }
+        }
+        if ($src -and ($ForceOverwriteConfigs -or !(Test-Path -LiteralPath $item.Dest))) {
+            $raw = Get-Content -LiteralPath $src -Raw -Encoding UTF8
+            if ($item.Dest -eq $BackendEnvPath) {
+                $lines = @()
+                foreach ($line in ($raw -split "`r?`n")) {
+                    if ($line -match '^(GITHUB_APP_PRIVATE_KEY_PATH|TRACEFLOW_DEMO_CREDENTIALS_FILE)=(.+)$') {
+                        $k = $Matches[1]; $v = $Matches[2].Trim()
+                        if ($v -and !(Test-Path -LiteralPath $v)) {
+                            $localCand = Join-Path $PrivateCustodyDir ([IO.Path]::GetFileName($v))
+                            if (Test-Path -LiteralPath $localCand) { $line = "$k=$localCand" }
+                        }
+                    }
+                    $lines += $line
+                }
+                $raw = ($lines -join "`n").TrimEnd("`n") + "`n"
+            }
+            Write-PrivateFile $item.Dest $raw
+        }
+    }
+}
+
+function Test-EnvConfigsValid {
+    $errors = [System.Collections.Generic.List[string]]::new()
+    if (!(Test-Path -LiteralPath $BackendEnvPath)) {
+        $errors.Add('Falta backend/.env')
+    } else {
+        $bMap = Read-DotEnvMap $BackendEnvPath
+        if ($bMap['DATABASE_MODE'] -ne 'postgres') { $errors.Add('DATABASE_MODE debe ser postgres en backend/.env') }
+        $dbUrl = $bMap['DATABASE_URL']
+        if (!$dbUrl) {
+            $errors.Add('Falta DATABASE_URL en backend/.env')
+        } else {
+            try {
+                $uri = [Uri]$dbUrl
+                $dbUser = if ($uri.UserInfo) { $uri.UserInfo.Split(':', 2)[0] } else { '' }
+                if ($uri.Scheme -notin 'postgres', 'postgresql') { $errors.Add('DATABASE_URL debe usar esquema postgresql://') }
+                if ($uri.Host -notin '127.0.0.1', 'localhost', '::1') { $errors.Add('DATABASE_URL debe apuntar únicamente a host local loopback') }
+                if ($uri.Port -eq 5432 -or $uri.Port -ne $PgPort) { $errors.Add("DATABASE_URL debe usar puerto PostgreSQL 17 ($PgPort, prohibido 5432)") }
+                if ($dbUser -ne 'traceflow_app') { $errors.Add('DATABASE_URL debe usar el rol aplicativo traceflow_app') }
+            } catch {
+                $errors.Add('DATABASE_URL no tiene formato URI válido')
+            }
+        }
+        if ($bMap['ALLOW_REMOTE_TEST_DML'] -and $bMap['ALLOW_REMOTE_TEST_DML'] -ne 'false') { $errors.Add('ALLOW_REMOTE_TEST_DML debe ser false') }
+        if ($bMap['ALLOW_DESTRUCTIVE_DATABASE_RESET'] -and $bMap['ALLOW_DESTRUCTIVE_DATABASE_RESET'] -ne 'false') { $errors.Add('ALLOW_DESTRUCTIVE_DATABASE_RESET debe ser false') }
+        if ($GitHubLive -or $bMap['GITHUB_CLIENT_MODE'] -eq 'live') {
+            if ($bMap['ALLOW_MOCK_GITHUB'] -ne 'false') { $errors.Add('Modo GitHub live requiere ALLOW_MOCK_GITHUB=false') }
+            if (!$bMap['GITHUB_APP_ID']) { $errors.Add('Falta GITHUB_APP_ID en modo GitHub live') }
+            $pem = $bMap['GITHUB_APP_PRIVATE_KEY_PATH']
+            if (!$bMap['GITHUB_APP_PRIVATE_KEY'] -and (!$pem -or !(Test-Path -LiteralPath $pem))) {
+                $errors.Add('Falta clave privada .pem (o GITHUB_APP_PRIVATE_KEY) en modo GitHub live')
+            }
+        }
+    }
+
+    if (!(Test-Path -LiteralPath $EnvCertPath)) {
+        $errors.Add('Falta backend/.env.cert')
+    } else {
+        $cMap = Read-DotEnvMap $EnvCertPath
+        if ($cMap['TEST_DB_HOST'] -notin '127.0.0.1', 'localhost', '::1') { $errors.Add('TEST_DB_HOST debe ser loopback local') }
+        if ($cMap['TEST_DB_PORT'] -ne [string]$PgPort -or $cMap['TEST_DB_PORT'] -eq '5432') { $errors.Add("TEST_DB_PORT debe ser $PgPort") }
+        if ($cMap['TEST_DB_ADMIN_USER'] -ne 'postgres' -or !$cMap['TEST_DB_ADMIN_PASSWORD']) { $errors.Add('Falta configuración administrativa postgres en backend/.env.cert') }
+    }
+
+    if (!(Test-Path -LiteralPath $FrontendEnvPath)) {
+        $errors.Add('Falta prototype/.env.local')
+    } else {
+        $fMap = Read-DotEnvMap $FrontendEnvPath
+        if ($fMap['VITE_SERVICE_MODE'] -ne 'api') { $errors.Add('VITE_SERVICE_MODE debe ser api en prototype/.env.local') }
+        if (!$fMap['VITE_API_BASE_URL']) { $errors.Add('Falta VITE_API_BASE_URL en prototype/.env.local') }
+    }
+
+    return [ordered]@{
+        Valido = ($errors.Count -eq 0)
+        Errores = @($errors)
+    }
+}
+
+function Assert-EnvConfigsValid {
+    $res = Test-EnvConfigsValid
+    if (!$res.Valido) {
+        throw ("Validación de configuración .env falló: " + ($res.Errores -join '; '))
+    }
+    Assert-Private $BackendEnvPath
+    Assert-Private $EnvCertPath
+    Assert-Private $FrontendEnvPath
+    Assert-GitIgnoredIfInsideRepo $BackendEnvPath
+    Assert-GitIgnoredIfInsideRepo $EnvCertPath
+    Assert-GitIgnoredIfInsideRepo $FrontendEnvPath
+}
+
+function Initialize-ConfigsAndSecrets {
+    Initialize-PrivateDir $PrivateCustodyDir
+    Import-ExternalPrivateConfigs
+
+    $credPath = Join-Path $PrivateCustodyDir $custodyCredFileName
     $pemPath = Join-Path $PrivateCustodyDir 'traceflow-app.pem'
     $existingBackendEnv = Read-DotEnvMap $BackendEnvPath
     $existingCertEnv = Read-DotEnvMap $EnvCertPath
@@ -343,25 +495,25 @@ function Initialize-ConfigsAndSecrets {
     if ([Environment]::GetEnvironmentVariable('DEMO_PROVISION_PASSWORD')) {
         $demoPass = [Environment]::GetEnvironmentVariable('DEMO_PROVISION_PASSWORD')
     }
-    if (!$demoPass) {
-        $demoPass = Read-SecretValue 'DEMO_PROVISION_PASSWORD' 'Defina contraseña común local para cuentas DEMO-01 (mín. 8 caracteres)'
+    if (!$demoPass -and !($BackupDump -and $Accion -in 'Instalar', 'Actualizar')) {
+        $demoPass = Read-SecretValue 'DEMO_PROVISION_PASSWORD' "Defina contraseña común local para cuentas $Modo (mín. 8 caracteres)"
     }
-    if ($demoPass.Length -lt 8) {
-        throw 'La contraseña DEMO-01 debe tener al menos 8 caracteres.'
+    if ($demoPass -and $demoPass.Length -lt 8) {
+        throw 'La contraseña común local debe tener al menos 8 caracteres.'
     }
 
     $encAppPass = [Uri]::EscapeDataString($appPass)
     $targetDbUrl = "postgresql://traceflow_app:${encAppPass}@${PgHost}:${PgPort}/${DatabaseName}"
 
-    if ($ForceOverwriteConfigs -or !(Test-Path -LiteralPath $credPath)) {
+    if ($demoPass -and ($ForceOverwriteConfigs -or !(Test-Path -LiteralPath $credPath))) {
         $credLines = @("DATABASE_URL=$targetDbUrl")
         for ($i = 1; $i -le 9; $i++) { $credLines += "DEMO_PU0${i}_PASSWORD=$demoPass" }
         Write-PrivateFile $credPath (($credLines -join "`n") + "`n")
-    } else {
+    } elseif (Test-Path -LiteralPath $credPath) {
         Set-PrivateOwnerAcl -TargetPath $credPath
     }
 
-    if ($ForceOverwriteConfigs -or !(Test-Path -LiteralPath $DemoAccountsDocPath)) {
+    if ($demoPass -and ($ForceOverwriteConfigs -or !(Test-Path -LiteralPath $DemoAccountsDocPath))) {
         $rows = @(
             @('PU-01', 'usuario@exodo.pe', 'Solicitante de cambios (registro y subsanación de RFCs)'),
             @('PU-02', 'analistarequerimientos@exodo.pe', 'Analista de Requerimientos / Gestor SCM'),
@@ -387,13 +539,13 @@ function Initialize-ConfigsAndSecrets {
         }
         $docLines += ""
         Write-PrivateFile $DemoAccountsDocPath ($docLines -join "`n")
-    } else {
+    } elseif (Test-Path -LiteralPath $DemoAccountsDocPath) {
         Set-PrivateOwnerAcl -TargetPath $DemoAccountsDocPath
         Assert-GitIgnoredIfInsideRepo $DemoAccountsDocPath
     }
 
     if ($ForceOverwriteConfigs -or !(Test-Path -LiteralPath $BackendEnvPath)) {
-        $ghMode = if ($Modo -eq 'Demo' -and !$GitHubLive) { 'mock' } else { ($existingBackendEnv['GITHUB_CLIENT_MODE'] ?? 'mock') }
+        $ghMode = if ($GitHubLive) { 'live' } elseif ($Modo -eq 'Demo' -and !$GitHubLive) { 'mock' } else { ($existingBackendEnv['GITHUB_CLIENT_MODE'] ?? 'mock') }
         $allowMock = if ($ghMode -eq 'mock') { 'true' } else { 'false' }
         $ghId = $existingBackendEnv['GITHUB_APP_ID'] ?? ''
         $ghSlug = $existingBackendEnv['GITHUB_APP_SLUG'] ?? ''
@@ -593,11 +745,13 @@ switch ($Accion) {
     'Iniciar' {
         Assert-Prerequisites
         $secrets = Initialize-ConfigsAndSecrets
+        Assert-EnvConfigsValid
         Start-MvpServices $secrets
     }
     { $_ -in 'Instalar', 'Actualizar' } {
         Assert-Prerequisites
         $secrets = Initialize-ConfigsAndSecrets
+        Assert-EnvConfigsValid
         Invoke-BuildAndDependencies
 
         Write-Host "=== Preparando base PostgreSQL 17 ($PgHost`:$PgPort/$DatabaseName, modo $Modo) ==="

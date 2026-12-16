@@ -11,7 +11,8 @@ const { Client } = require('../../backend/node_modules/pg');
 const backend = path.resolve(__dirname, '../../backend');
 const host = '127.0.0.1';
 const port = 5433;
-const database = 'traceflow_mvp_dev';
+const defaultDatabase = 'traceflow_mvp_dev';
+const allowedBackupDatabases = new Set(['traceflow_mvp_dev', 'traceflow_lab', 'traceflow_demo']);
 const readOnly = '-c default_transaction_read_only=on';
 const bin = path.join(process.env.ProgramFiles, 'PostgreSQL', '17', 'bin');
 
@@ -19,19 +20,19 @@ function readConfig(name) {
   return dotenv.parse(fs.readFileSync(path.join(backend, name)));
 }
 
-function appUrl(config) {
+function appUrl(config, targetDatabase = defaultDatabase) {
   const url = new URL(config.DATABASE_URL);
   if (!['postgres:', 'postgresql:'].includes(url.protocol) || url.hostname !== host ||
-      url.port !== String(port) || url.pathname !== '/' + database ||
+      url.port !== String(port) || url.pathname !== '/' + targetDatabase ||
       url.username !== 'traceflow_app' || !url.password || url.search || url.hash) {
     throw new Error('destino');
   }
   return url;
 }
 
-async function requireLocalServer(user, password) {
+async function requireLocalServer(user, password, targetDatabase = defaultDatabase) {
   const client = new Client({
-    host, port, database, user, password, ssl: false, options: readOnly, connectionTimeoutMillis: 4000,
+    host, port, database: targetDatabase, user, password, ssl: false, options: readOnly, connectionTimeoutMillis: 4000,
   });
   try {
     await client.connect();
@@ -39,7 +40,7 @@ async function requireLocalServer(user, password) {
       "SELECT inet_server_addr() = inet '127.0.0.1' AND inet_server_port() = $1 " +
       "AND current_database() = $2 AND current_setting('server_version_num')::int / 10000 = 17 " +
       "AND current_setting('transaction_read_only') = 'on' AS valid",
-      [port, database],
+      [port, targetDatabase],
     );
     if (!row.valid) throw new Error('servidor');
   } finally {
@@ -68,17 +69,20 @@ async function verifyBackup(archive, expected) {
   console.log(JSON.stringify({ archivo: archive, bytes: fs.statSync(archive).size, sha256: digest }));
 }
 
-async function backup(archive) {
+async function backup(archive, targetDatabase = defaultDatabase) {
+  if (!allowedBackupDatabases.has(targetDatabase)) {
+    throw new Error('base de respaldo no autorizada');
+  }
   const cert = readConfig('.env.cert');
   if (cert.TEST_DB_ADMIN_USER !== 'postgres' || !cert.TEST_DB_ADMIN_PASSWORD) {
     throw new Error('configuración administrativa');
   }
-  await requireLocalServer('postgres', cert.TEST_DB_ADMIN_PASSWORD);
+  await requireLocalServer('postgres', cert.TEST_DB_ADMIN_PASSWORD, targetDatabase);
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^PG/i.test(key)));
   Object.assign(env, { PGPASSWORD: cert.TEST_DB_ADMIN_PASSWORD, PGSSLMODE: 'disable', PGOPTIONS: readOnly });
   fs.closeSync(fs.openSync(archive, 'wx'));
   postgresCli('pg_dump', [
-    '--host', host, '--port', String(port), '--username', 'postgres', '--dbname', database,
+    '--host', host, '--port', String(port), '--username', 'postgres', '--dbname', targetDatabase,
     '--no-password', '--format=custom', '--file', archive,
   ], env);
   await verifyBackup(archive);
@@ -90,8 +94,8 @@ async function main() {
     await verifyBackup(args[0], args[1]);
     return;
   }
-  if (action === 'backup' && args.length === 2 && args[0] === '--authorized') {
-    await backup(args[1]);
+  if (action === 'backup' && args[0] === '--authorized' && (args.length === 2 || (args.length === 4 && args[2] === '--database'))) {
+    await backup(args[1], args.length === 4 ? args[3] : defaultDatabase);
     return;
   }
   const check = action === 'check-dev' && args.length === 0;

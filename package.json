@@ -5,8 +5,11 @@
   "scripts": {
     "mvp:instalar": "pwsh -NoProfile -File scripts/ops/instalar-mvp.ps1 -Accion Instalar",
     "mvp:instalar:dev": "pwsh -NoProfile -File scripts/ops/instalar-mvp.ps1 -Accion Instalar -Modo Desarrollo",
+    "mvp:instalar:lab": "pwsh -NoProfile -File scripts/ops/instalar-mvp.ps1 -Accion Instalar -Modo Lab",
     "mvp:actualizar": "pwsh -NoProfile -File scripts/ops/instalar-mvp.ps1 -Accion Actualizar",
+    "mvp:actualizar:lab": "pwsh -NoProfile -File scripts/ops/instalar-mvp.ps1 -Accion Actualizar -Modo Lab",
     "mvp:iniciar": "pwsh -NoProfile -File scripts/ops/instalar-mvp.ps1 -Accion Iniciar",
+    "mvp:iniciar:lab": "pwsh -NoProfile -File scripts/ops/instalar-mvp.ps1 -Accion Iniciar -Modo Lab",
     "mvp:detener": "pwsh -NoProfile -File scripts/ops/instalar-mvp.ps1 -Accion Detener",
     "mvp:diagnostico": "pwsh -NoProfile -File scripts/ops/instalar-mvp.ps1 -Accion Diagnostico",
     "ops:estado": "pwsh -NoProfile -File scripts/ops/operar.ps1 -Accion Estado",

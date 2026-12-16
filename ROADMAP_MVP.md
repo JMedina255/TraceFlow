@@ -2,7 +2,7 @@
 
 **Corte S06-PLAN-01 · 2026-12-13.** Rama `feat/mvp-integral-traceflow`, base `58eea0f`, alineada con su referencia remota local. `master` diverge. Las sesiones indican el orden previsto y pueden ajustarse según la evidencia y las dependencias.
 
-**Próximo hito.** La Fase I quedó cerrada. La Fase II queda pendiente de autorización. [HANDOFF §87](docs/evidence/mvp-h01/HANDOFF.md#87-session-08--git-08-r-2026-12-16).
+**Próximo hito.** Completar ACT-03 con la validación de metodología y entregables para la activación integral. La política CU-35 y la evaluación de equipo ya están acreditadas en su alcance. [HANDOFF §89](docs/evidence/mvp-h01/HANDOFF.md#89-session-08--act-02-2026-12-16).
 
 ## Cómo usar esta hoja de ruta
 
@@ -44,10 +44,10 @@ Evidencia de referencia en [H02-C.1-R a H02-C.2.3-R](CURRENT_STATE.md#h02-c1-r--
 
 ## Fase II — Activación SCM (SESSION-08 / H02-C.3.3)
 
-**Dependencias y aceptación.** Reutilizar equipo/RACI, metodología, planificación y entregables ya certificados en su alcance (H02-B1.5 y H02-B2.3 a H02-B5.3). Resolver `ACT-01` y acreditar el vínculo de Fase I antes de habilitar la transición. Cierre con `RF-23`, `RN-12`, `RN-13`, `RN-15` y `DG-INIT-09` trazados a pruebas físicas y E2E en `traceflow_cert`. La simulación, desvinculación o pérdida de elegibilidad deben impedir nuevas operaciones SCM. [SRS](docs/FD03-EPIS-Informe_SRS.md) · [SAD §29](docs/SAD_FINAL.md#29-inicialización-de-proyectos-gobernanza-github-y-salvaguardas-scm-init-h01-r).
+**Dependencias y aceptación.** Reutilizar equipo/RACI, metodología, planificación y entregables ya certificados en su alcance (H02-B1.5 y H02-B2.3 a H02-B5.3). Aplicar ACT-01 y acreditar vínculo, dependencias de ramas y webhook operativo antes de habilitar la transición. Cierre con `RF-23`, `RN-12`, `RN-13`, `RN-15` y `DG-INIT-09` trazados a pruebas físicas y E2E en `traceflow_cert`. La simulación, desvinculación o pérdida de elegibilidad deben impedir nuevas operaciones SCM. [SRS](docs/FD03-EPIS-Informe_SRS.md) · [SAD §29](docs/SAD_FINAL.md#29-inicialización-de-proyectos-gobernanza-github-y-salvaguardas-scm-init-h01-r).
 
-- [ ] ACT-01: Resolver discrepancia de roles CU-35. **BLOQUEADO** hasta acordar la atribución por transición.
-- [ ] ACT-02: Validar equipo y responsabilidades. **PENDIENTE** en la activación. Reutilizar el equipo confirmado y las reglas RACI y SoD de H02-B4.3.
+- [x] ACT-01: Resolver discrepancia de roles CU-35. **APROBADO Y HOMOLOGADO**. `PU-09` responsable valida, activa, suspende, reactiva y cierra. `PU-05` asignado archiva desde `CERRADO`. HTTP 403 por autorización, 412 por precondiciones y auditoría de transición transaccional SHA-256. [HANDOFF §88](docs/evidence/mvp-h01/HANDOFF.md#88-session-08--act-01-2026-12-16).
+- [x] ACT-02: Validar equipo y responsabilidades. **CERTIFICADO EN CERT**. La consulta de solo lectura verifica membresías, perfiles, responsabilidades, RACI y revisiones confirmadas vigentes. Casos positivos, denegaciones y preservación de sesiones, datos y auditoría acreditados. [HANDOFF §89](docs/evidence/mvp-h01/HANDOFF.md#89-session-08--act-02-2026-12-16).
 - [ ] ACT-03: Validar metodología y entregables. **PENDIENTE** en la activación. Reutilizar snapshots y revisiones vigentes de H02-B2.3, H02-B3.3 y H02-B5.3.
 - [ ] ACT-04: Validar integración GitHub real. **PENDIENTE**. Consumir el resultado acreditado del vínculo de Fase I.
 - [ ] ACT-05: Verificar permisos y dependencias de ramas. **PENDIENTE**. Contrastar permisos efectivos, ramas requeridas y dependencias con la configuración vigente.
@@ -125,6 +125,6 @@ Evidencia de referencia en [H02-C.1-R a H02-C.2.3-R](CURRENT_STATE.md#h02-c1-r--
 
 ## Discrepancias por resolver
 
-- **`ACT-01` · Roles de `CU-35`.** El SRS (TB-10) atribuye el caso a `PU-02`/`PU-04`. La matriz de perfiles (§2.1) atribuye a `PU-09` la activación y suspensión de sus proyectos. El responsable debe aprobar los roles por transición y su SoD antes de habilitar acciones. [SRS](docs/FD03-EPIS-Informe_SRS.md) · [Matriz de perfiles](docs/MATRIZ_PERFILES_PERMISOS.md).
-- **`ACT-09` / `REL-03` · Estado tras la creación.** La narrativa `CU-02` del SRS describe creación en estado activo. El catálogo `CU-35`, `RN-12` y la secuencia del SAD §29 condicionan la activación a validaciones posteriores. Confirmar la narrativa aplicable y mantener las salvaguardas vigentes mientras se concilia. [SRS](docs/FD03-EPIS-Informe_SRS.md) · [SAD](docs/SAD_FINAL.md).
+- **`ACT-01` · Roles de `CU-35`.** La decisión aprobada sustituye la asignación histórica a `PU-02` y `PU-04` en el ciclo de vida del proyecto y preserva sus funciones SCM. [SRS](docs/FD03-EPIS-Informe_SRS.md) · [Matriz de perfiles](docs/MATRIZ_PERFILES_PERMISOS.md).
+- **`ACT-09` / `REL-03` · Estado tras la creación.** El SRS homologado establece que CU-02 crea en `BORRADOR`. CU-35 habilita la operación solamente tras la activación formal bajo RN-12. [SRS](docs/FD03-EPIS-Informe_SRS.md) · [SAD](docs/SAD_FINAL.md).
 - **`GIT-05` a `GIT-07` · Alcance de la evidencia GitHub.** GIT-05 acredita el criterio de autorización y las operaciones R3 sobre la referencia temporal indicada. GIT-06 acreditó la entrega live durante R4. El receptor temporal se retiró y la App volvió a su estado inactivo. La disponibilidad actual sigue siendo un requisito para `RN-12`. [HANDOFF §81](docs/evidence/mvp-h01/HANDOFF.md#81-session-07--git-06-r-2026-12-15).

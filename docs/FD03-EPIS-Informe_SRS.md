@@ -353,10 +353,10 @@ Nota: Elaboración Propia
 | RN-09 | Doble Validación Previa al Check-In a Biblioteca Maestra | Ningún ECS modificado puede ser transferido a la Biblioteca Maestra ni congelado en una nueva Línea Base sin contar concurrentemente con la Certificación de Conformidad técnica emitida por el Equipo de Calidad/Testing y el Acta de Aceptación formal suscrita por el Solicitante/Usuario Final en el entorno controlado de validación previo a la liberación. | Equipo de Calidad / Testing y Solicitante / Usuario Final | El código se integraba y entregaba al cliente sin pruebas formales ni aceptación documentada. |
 | RN-10 | Pertenencia Obligatoria a Organización (DA-02) | Todo proyecto debe pertenecer a una organización registrada en el sistema; no se admiten proyectos globales o huérfanos. | Administrador de Organización / Gestor (`PU-02`) | No existía el concepto de organización como tenant raíz. |
 | RN-11 | Incorporación Exclusiva de Usuarios Registrados (DA-06) | Solo los usuarios con cuenta activa y membresía en la organización pueden ser asignados al equipo de un proyecto. | Administrador de Organización / Gestor (`PU-02`) | Se asignaban colaboradores sin validación de pertenencia institucional. |
-| RN-12 | Integración GitHub Obligatoria para Activación (DA-04) | Ningún proyecto puede activarse operacionalmente si no cuenta con un repositorio GitHub vinculado, con permisos verificados y webhook validado. | Gestor (`PU-02`) / Arquitecto (`PU-03`) | Los proyectos operaban sin respaldo físico en Git. |
+| RN-12 | Integración GitHub Obligatoria para Activación (DA-04) | Ningún proyecto puede activarse operacionalmente si no cuenta con un repositorio GitHub vinculado, con permisos verificados y webhook validado. | Jefe de Proyecto responsable (`PU-09`) para la decisión de ciclo de vida, con Gestor (`PU-02`) y Arquitecto (`PU-03`) en sus competencias técnicas. | Los proyectos operaban sin respaldo físico en Git. |
 | RN-13 | Bloqueo Estricto de Operaciones SCM en Proyectos Inactivos | Se prohíbe registrar RFCs, emitir órdenes o modificar bibliotecas en proyectos en estado `BORRADOR`, `EN_CONFIGURACION`, `SUSPENDIDO` o `ARCHIVADO`. | Guardián del Sistema (`ProjectActiveGuard`) | Se admitían RFCs sobre proyectos incompletos o cerrados. |
 | RN-14 | Persistencia Parcial de Estado Borrador (DA-05) | El progreso del asistente de inicialización se almacena de forma incremental en borrador (`JSONB`) sin forzar restricciones relacionales duras. | Sistema TraceFlow | La creación requería un solo envío síncrono sin posibilidad de pausa. |
-| RN-15 | Inmutabilidad de Transición de Estados de Proyecto | Toda activación, suspensión o archivado de proyecto debe registrarse en la bitácora inmutable de auditoría mediante encadenamiento criptográfico de integridad SHA-256 (hash-chaining inmutable). | Sistema TraceFlow / Módulo de Auditoría | Los cambios de estado no contaban con encadenamiento criptográfico. |
+| RN-15 | Inmutabilidad de Transición de Estados de Proyecto | Toda transición de CU-35 se registra en la bitácora inmutable de auditoría SHA-256 en la misma transacción que el cambio de estado. | Sistema TraceFlow / Módulo de Auditoría | Los cambios de estado no contaban con encadenamiento criptográfico. |
 | RN-16 | Correlación Obligatoria Commit/PR con Expediente SCM | Todo commit o Pull Request en ramas controladas debe correlacionarse obligatoriamente con una RFC admisible y una Orden de Cambio autorizada (`ECN`). Commits sin correlación activan protocolo de incidencia por cambio no autorizado. | Módulo de Integración GitHub / Motor SCM | Commits directos en Git se realizaban sin expediente de cambio. |
 | RN-17 | Custodia e Historial Inmutable de Rutas de ECS | Queda prohibida la eliminación física (`DELETE`) de un ECS ante un `git rm` (debe transicionar a `RETIRED`). Todo `git mv` debe registrarse en `config_item_path_history` asociando la ruta previa, nueva ruta y commit SHA. | Gestor de Configuración / Motor SCM | Los renombres de archivos rompían la trazabilidad histórica de versiones. |
 
@@ -427,7 +427,7 @@ Nota: Elaboración Propia
 | — | CU-32 | Inicializar Proyecto mediante Asistente Híbrido (INIT-H01) | Primario, configuración | Analista de Requerimientos / Gestor (`PU-02`), Arquitecto (`PU-03`) | Equipo del proyecto | Gestión de Organizaciones y Proyectos | RF-20 – Asistente Híbrido de Inicialización (DA-01, DA-05) |
 | — | CU-33 | Integrar y Validar Repositorio GitHub (INIT-H01) | Primario, integración | Arquitecto / Especialista Técnico (`PU-03`), Gestor (`PU-02`) | Administrador de Configuración | Integración de Repositorios | RF-21 – Integración GitHub (DA-03, DA-04) |
 | — | CU-34 | Configurar Metodología, Fases y Entregables (INIT-H01) | Secundario, planificación | Analista de Requerimientos / Gestor (`PU-02`), Arquitecto (`PU-03`) | Equipo del proyecto | Planificación y Metodología | RF-22 – Metodologías, Fases y Entregables |
-| — | CU-35 | Activar, Suspender y Archivar Proyecto (INIT-H01) | Primario, control | Analista de Requerimientos / Gestor (`PU-02`), Comité CCB (`PU-04`) | Todos los roles asignados | Gestión de Organizaciones y Proyectos | RF-23 – Ciclo de Vida y Salvaguarda SCM (DA-04) |
+| — | CU-35 | Validar, Activar, Suspender, Reactivar, Cerrar y Archivar Proyecto (INIT-H01) | Primario, control | Jefe de Proyecto responsable (`PU-09`) para validar, activar, suspender, reactivar y cerrar. Bibliotecario asignado (`PU-05`) para archivar desde `CERRADO`. | Todos los roles asignados, dentro de sus competencias | Gestión de Organizaciones y Proyectos | RF-23, RN-12, RN-13, RN-15 y DG-INIT-09. HTTP 403 por autorización y 412 por precondiciones. |
 
 ## 5.3. Narrativas Funcionales Reestructuradas — Bloques 01 y 02
 
@@ -543,23 +543,23 @@ Nota: Elaboración Propia
 | **Requisito ID** | `RF-02` — Gestión de Proyectos<br>`RN-01`, `RN-04` *(marco de aislamiento de bibliotecas por proyecto)* |
 | **Versión** | 2.0 (Consolidación SRS-02) |
 | **Autor** | C-SharkTeam — Agente 01 (Documentación y Requisitos) |
-| **Actores** | **Principal:** Analista de Requerimientos / Gestor (`PU-02`)<br>**Secundario:** Administrador de Configuración / Bibliotecario (`PU-05`) |
+| **Actores** | **Principal:** Jefe de Proyecto (`PU-09`)<br>**Secundario:** Bibliotecario asignado (`PU-05`) para el archivado según CU-35 |
 | **Interacción** | Consola web de Directorio y Administración de Proyectos |
 | **Descripción** | Permite registrar nuevos proyectos de clientes de ÉXODO S.A.C., delimitar sus datos contractuales, asignar los participantes autorizados y habilitar su espacio lógico aislado junto con las tres bibliotecas de configuración, así como actualizar parámetros o cerrar/archivar proyectos culminados. |
 | **Referencias** | `RF-02`, `RN-01`, `RN-04`, `CU-03`, `CU-09`, `DG-06`, `DG-ACT-02` |
-| **Precondiciones** | 1. El usuario ha iniciado sesión con el rol activo **Analista de Requerimientos / Gestor (`PU-02`)**.<br>2. Los colaboradores que se asignarán al proyecto existen previamente en el directorio institucional (`CU-01`). |
-| **Postcondiciones** | **Éxito:** El proyecto queda registrado o actualizado con aislamiento estricto de sus datos frente a otros clientes, equipo asignado y bibliotecas inicializadas (o en estado `Archivado` de solo lectura si se cierra).<br>**Error:** No se crea ni modifica el proyecto. |
+| **Precondiciones** | 1. Para crear, el usuario actúa como **Jefe de Proyecto (`PU-09`)**, con permiso de creación y membresía activa en la organización.<br>2. Los colaboradores que se asignarán al proyecto existen previamente en el directorio institucional (`CU-01`). |
+| **Postcondiciones** | **Éxito:** La creación registra el proyecto aislado en `BORRADOR`. La activación y el cierre siguen CU-35 y el archivado desde `CERRADO` conserva el historial en solo lectura.<br>**Error:** No se crea ni modifica el proyecto. |
 
 ##### 2.2. Flujo normal de eventos
 
 | **Acción del Actor** | **Respuesta del Sistema** |
 | :--- | :--- |
 | **Fase 1: Apertura del módulo de proyectos** | |
-| **1.** El Analista de Requerimientos / Gestor selecciona **"Proyectos"** en el menú lateral y pulsa **"Nuevo Proyecto"** (`A001` editar existente, `A002` archivar culminado). | **2.** El sistema valida los permisos del rol activo **Gestor (`PU-02`)** (`E001`) y presenta el formulario de registro junto con la lista de usuarios activos disponibles para asignación. |
+| **1.** El Jefe de Proyecto selecciona **"Proyectos"** y pulsa **"Nuevo Proyecto"** (`A001` editar existente, `A002` cerrar y archivar). | **2.** El sistema valida los permisos del rol activo **PU-09** (`E001`) y presenta el formulario de registro junto con la lista de usuarios activos disponibles para asignación. |
 | **Fase 2: Registro, validación de unicidad y configuración de aislamiento** | |
-| **3.** El Gestor ingresa el código del proyecto, nombre formal, cliente de ÉXODO S.A.C., descripción de objetivos, fecha de inicio, plazo contractual y usuarios asignados al equipo del proyecto. Luego pulsa **"Guardar Proyecto"**. | **4.** El sistema verifica que los campos mandatorios estén completos, que ni el código ni la denominación existan ya en el catálogo (`E002`) y que las fechas contractuales sean coherentes entre sí (`E003`). |
+| **3.** El Jefe de Proyecto ingresa el código del proyecto, nombre formal, cliente de ÉXODO S.A.C., descripción de objetivos, fecha de inicio, plazo contractual y usuarios asignados al equipo del proyecto. Luego pulsa **"Guardar Proyecto"**. | **4.** El sistema verifica que los campos mandatorios estén completos, que ni el código ni la denominación existan ya en el catálogo (`E002`) y que las fechas contractuales sean coherentes entre sí (`E003`). |
 | **Fase 3: Inicialización de espacio lógico y notificación** | |
-| **5.** El Gestor confirma la creación. | **6.** El sistema registra el proyecto en estado **Activo** estableciendo un espacio lógico independiente aislado de los demás clientes, habilita sus tres bibliotecas de configuración (**Trabajo**, **Soporte** y **Maestra**), registra la acción en auditoría, confirma en pantalla y notifica al **Administrador de Configuración / Bibliotecario (`PU-05`)** para iniciar el catálogo de ECS (`CU-09`). |
+| **5.** El Jefe de Proyecto confirma la creación. | **6.** El sistema registra y audita el proyecto en `BORRADOR`. CU-35 habilita la operación de las bibliotecas de Trabajo, Soporte y Maestra tras la validación formal. |
 
 ##### 2.3. Flujos alternativos
 
@@ -569,7 +569,7 @@ Nota: Elaboración Propia
 
 | **Acción del Actor** | **Respuesta del Sistema** |
 | :--- | :--- |
-| **A001-1.** El Gestor selecciona un proyecto existente en el directorio, edita los campos autorizados o el equipo asignado y pulsa **"Actualizar Proyecto"**. | **A001-2.** El sistema valida coherencia de fechas (`E003`) y no duplicidad (`E002`), actualiza la configuración preservando el historial de auditoría y confirma los cambios en pantalla. |
+| **A001-1.** El Jefe de Proyecto responsable selecciona un proyecto existente en el directorio, edita los campos autorizados o el equipo asignado y pulsa **"Actualizar Proyecto"**. | **A001-2.** El sistema valida coherencia de fechas (`E003`) y no duplicidad (`E002`), actualiza la configuración preservando el historial de auditoría y confirma los cambios en pantalla. |
 
 ###### A002: Archivar o cerrar formalmente un proyecto culminado
 * **Paso origen:** Paso 1.
@@ -577,17 +577,17 @@ Nota: Elaboración Propia
 
 | **Acción del Actor** | **Respuesta del Sistema** |
 | :--- | :--- |
-| **A002-1.** El Gestor selecciona **"Archivar Proyecto"** sobre un proyecto finalizado y confirma el cierre. | **A002-2.** El sistema cambia el estado del proyecto a **Archivado**, congela nuevas solicitudes o modificaciones de ECS y conserva todas las líneas base y expedientes históricos en modo consulta. |
+| **A002-1.** El Jefe de Proyecto responsable confirma el cierre. El Bibliotecario asignado solicita el archivado desde `CERRADO`. | **A002-2.** El sistema registra ambas transiciones según CU-35 y conserva todas las líneas base y expedientes históricos en modo consulta. |
 
 ##### 2.4. Flujos de excepción
 
 ###### E001: Usuario sin privilegios de administración de proyectos
 * **Paso origen:** Paso 2.
-* **Condición de activación:** Un usuario con perfil distinto a `PU-02` intenta crear, editar o archivar un proyecto.
+* **Condición de activación:** El actor carece del perfil activo o del alcance exigido para la acción.
 
 | **Acción del Actor** | **Respuesta del Sistema** |
 | :--- | :--- |
-| **E001-1.** El actor intenta ejecutar una acción administrativa de proyecto sin autorización. | **E001-2.** El sistema restringe la acción informando que la creación y administración de proyectos corresponde al Gestor autorizado. Fin del caso de uso. |
+| **E001-1.** El actor intenta ejecutar una acción administrativa de proyecto sin autorización. | **E001-2.** El sistema rechaza la operación con HTTP 403. Fin del caso de uso. |
 
 ###### E002: Código o nombre de proyecto duplicado
 * **Paso origen:** Paso 4.
@@ -611,7 +611,7 @@ Nota: Elaboración Propia
 
 ##### 2.6. Estados afectados
 * **Ciclo de vida RFC:** No aplica directamente.
-* **Estado del proyecto:** `Inexistente` → `Activo` / `Archivado`.
+* **Estado del proyecto:** `Inexistente` → `BORRADOR`. Las transiciones de activación y archivo corresponden a CU-35.
 
 ##### 2.7. Criterios de aceptación funcionales
 1. Cada proyecto creado cuenta con identificador y denominación únicos, cliente asociado, equipo asignado y aislamiento estricto frente a otros proyectos.

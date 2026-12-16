@@ -104,12 +104,11 @@ export class ProjectsRepository {
     return [...this.projects];
   }
 
-  async findByIdOrCode(idOrCode: string): Promise<ProjectEntity | null> {
+  async findByIdOrCode(idOrCode: string, client?: pg.PoolClient): Promise<ProjectEntity | null> {
     if (this.db.getDatabaseMode() === 'postgres') {
-      const res = await this.db.query<ProjectEntity>(
-        'SELECT * FROM traceflow.project WHERE id::text = $1 OR code = $1 LIMIT 1',
-        [idOrCode]
-      );
+      const sql = 'SELECT * FROM traceflow.project WHERE id::text = $1 OR code = $1 LIMIT 1';
+      const res = client ? await client.query<ProjectEntity>(sql, [idOrCode])
+        : await this.db.query<ProjectEntity>(sql, [idOrCode]);
       return res.rows.length > 0 ? res.rows[0] : null;
     }
     return this.projects.find((p) => p.id === idOrCode || p.code === idOrCode) || null;

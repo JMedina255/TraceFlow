@@ -5,7 +5,7 @@ skinparam defaultFontName Arial
 
 title <b>DG-INIT-09: Secuencia de Activación del Proyecto con Salvaguarda SCM (DA-04)</b>
 
-actor "Gestor de Configuración\n(PU-02)" as Gestor
+actor "Jefe de Proyecto responsable\n(PU-09)" as Jefe
 boundary "Asistente / Ficha de Proyecto\n(React SPA)" as UI
 control "ProjectsController\n(NestJS)" as ProjCtrl
 control "ProjectLifecycleService\n(Backend)" as LifeService
@@ -16,33 +16,41 @@ actor "Solicitante\n(PU-01)" as Solicitante
 control "RfcsController\n(NestJS)" as RfcsCtrl
 control "ProjectActiveGuard\n(NestJS Guard)" as Guard
 
-Gestor -> UI : 1. Solicita activación del proyecto en Paso 5 del Asistente
+Jefe -> UI : 1. Solicita activación del proyecto en Paso 5 del Asistente
 UI -> ProjCtrl : POST /api/v1/projects/:id/activate
 activate ProjCtrl
 
-ProjCtrl -> LifeService : activateProject(projectId, gestorUser)
+ProjCtrl -> LifeService : activateProject(projectId, jefeUser)
 activate LifeService
+
+LifeService -> DB : Verificar responsable y membresía activa (DA-06)
+break Autorización insuficiente
+    LifeService --> ProjCtrl : 403 Forbidden
+    ProjCtrl --> UI : 403 Forbidden
+end
 
 LifeService -> GHRepo : findByProjectId(projectId)
 GHRepo --> LifeService : integrationRecord
 
-alt Integración GitHub no existe o validation_status != 'VALIDATED' (DA-04)
-    LifeService --> ProjCtrl : PreconditionFailedException\n("DA-04: La integración con GitHub debe estar validada para activar el proyecto.")
-    ProjCtrl --> UI : 412 Precondition Failed { error: "GITHUB_VALIDATION_REQUIRED" }
-    UI --> Gestor : Alerta en pantalla: Bloqueo de activación (Falta GitHub)
-else Integración GitHub VALIDADA
+alt Falta elegibilidad del equipo o integración live validada, con permisos vigentes y webhook operativo
+    LifeService --> ProjCtrl : PreconditionFailedException
+    ProjCtrl --> UI : 412 Precondition Failed
+    UI --> Jefe : Mostrar los requisitos incumplidos
+else Equipo e integración SCM elegibles
+    group Transacción única de activación y auditoría (RN-15)
     LifeService -> DB : UPDATE traceflow.project SET status = 'ACTIVO' WHERE id = :projectId
     DB --> LifeService : OK
 
     LifeService -> DB : Inicializar las 3 Bibliotecas (Trabajo, Soporte, Maestra)
     DB --> LifeService : OK
 
-    LifeService -> Audit : logEvent('PROJECT_ACTIVATED', projectId, gestorUser, 'SUCCESS')
+    LifeService -> Audit : logEvent('PROJECT_ACTIVATED', projectId, jefeUser, 'SUCCESS')
     Audit --> LifeService : auditId
+    end
 
     LifeService --> ProjCtrl : { status: 'ACTIVO', activatedAt: NOW() }
     ProjCtrl --> UI : 200 OK { message: "Proyecto formalmente activado." }
-    UI --> Gestor : Proyecto ACTIVO; procesos SCM habilitados
+    UI --> Jefe : Proyecto ACTIVO, procesos SCM habilitados
 end
 
 deactivate LifeService
@@ -54,13 +62,13 @@ Solicitante -> RfcsCtrl : POST /api/v1/rfcs (Intento de registro de cambio)
 activate RfcsCtrl
 RfcsCtrl -> Guard : canActivate(context)
 activate Guard
-Guard -> DB : SELECT status FROM traceflow.project WHERE id = :projectId
-DB --> Guard : status
+Guard -> DB : Consultar estado y elegibilidad SCM del proyecto
+DB --> Guard : estado y elegibilidad
 
-alt status != 'ACTIVO'
-    Guard --> RfcsCtrl : 412 Precondition Failed\n("Operación SCM denegada: El proyecto no se encuentra en estado ACTIVO.")
+alt Estado distinto de ACTIVO o pérdida de elegibilidad
+    Guard --> RfcsCtrl : 412 Precondition Failed
     RfcsCtrl --> Solicitante : Rechazo formal de registro de RFC (DA-04)
-else status == 'ACTIVO'
+else Proyecto ACTIVO y elegible
     Guard --> RfcsCtrl : true (Acceso autorizado)
     RfcsCtrl -> RfcsCtrl : Procede con creación y auditoría de RFC
     RfcsCtrl --> Solicitante : 201 Created

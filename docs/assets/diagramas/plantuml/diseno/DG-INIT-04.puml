@@ -5,7 +5,7 @@ skinparam defaultFontName Arial
 
 title <b>DG-INIT-04: Máquina de Estados del Ciclo de Vida del Proyecto</b>
 
-[*] --> BORRADOR : Crear proyecto inicial\n(Paso 1 Asistente)
+[*] --> BORRADOR : Crear proyecto inicial\n(PU-09 con autorización de creación)
 
 state BORRADOR {
     [*] --> DatosIdentidad
@@ -16,8 +16,8 @@ state BORRADOR {
 BORRADOR --> EN_CONFIGURACION : Guardado parcial\n(Reanudar posterior DA-05)
 EN_CONFIGURACION --> BORRADOR : Retorno al asistente
 
-BORRADOR --> PENDIENTE_VALIDACION : Enlace GitHub configurado\n(Paso 4 completado)
-EN_CONFIGURACION --> PENDIENTE_VALIDACION : Solicitud de validación
+BORRADOR --> PENDIENTE_VALIDACION : Enlace GitHub configurado\n(Validación por PU-09 responsable)
+EN_CONFIGURACION --> PENDIENTE_VALIDACION : Solicitud de validación\n(PU-09 responsable)
 
 state PENDIENTE_VALIDACION {
     [*] --> VerificandoGitHub
@@ -27,25 +27,25 @@ state PENDIENTE_VALIDACION {
 
 PENDIENTE_VALIDACION --> EN_CONFIGURACION : Falla validación GitHub\n(Credencial revocada o permisos insuficientes)
 
-PENDIENTE_VALIDACION --> ACTIVO : <b>Activación Formal (DA-04)</b>\n[GitHub VALIDADO + Roles mínimos cubiertos]
+PENDIENTE_VALIDACION --> ACTIVO : <b>Activación formal (PU-09 responsable)</b>\n[Equipo elegible e integración SCM según RN-12]
 
 state ACTIVO {
     [*] --> OperacionSCM
     OperacionSCM : • Registro de RFC (CU-04)\n• Control de Cambios (CU-05..08)\n• Check-In/Check-Out (CU-10..12)\n• Líneas Base (CU-20)
 }
 
-ACTIVO --> SUSPENDIDO : Suspensión por Gestor (PU-02)\n[Bloqueo temporal de operaciones SCM]
-SUSPENDIDO --> ACTIVO : Reactivación formal con auditoría
+ACTIVO --> SUSPENDIDO : Suspensión por PU-09 responsable\n[Bloqueo de operaciones SCM]
+SUSPENDIDO --> ACTIVO : Reactivación por PU-09 responsable\n[Elegibilidad SCM vigente y auditoría]
 
-ACTIVO --> CERRADO : Culminación contractual
-CERRADO --> ARCHIVADO : Cierre definitivo (Solo lectura)
+ACTIVO --> CERRADO : Culminación contractual (PU-09 responsable)
+CERRADO --> ARCHIVADO : Archivo por PU-05 asignado\n[Consulta histórica]
 
 state HISTORICO_PENDIENTE_GITHUB {
     [*] --> ProyectoMigrado
     ProyectoMigrado : Proyectos preexistentes (PRJ-001..003)\nOperaciones de consulta permitidas\nOperaciones de mutación bloqueadas
 }
 
-HISTORICO_PENDIENTE_GITHUB --> PENDIENTE_VALIDACION : Regularización explícita repositorio dedicado (PU-02, DA-04)
+HISTORICO_PENDIENTE_GITHUB --> PENDIENTE_VALIDACION : Regularización explícita\n(PU-09 responsable, repositorio dedicado)
 
 ARCHIVADO --> [*]
 

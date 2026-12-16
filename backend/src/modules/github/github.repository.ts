@@ -885,6 +885,7 @@ export class GitHubRepository {
   async findWebhookEvidenceForActivation(
     params: {
       projectId: string;
+      organizationId: string | null;
       installationId: number;
       githubRepoId: number;
       repoFullName: string;
@@ -909,17 +910,32 @@ export class GitHubRepository {
         return { totalEventsForProject: 0, processedMatchingCount: 0, deliveryIds: [], eventTypes: [], latestProcessedAt: null };
       }
 
-      const sql = `
-        SELECT delivery_id, event_type, processing_status, correlation_status, processed_at,
-               payload->>'simulated' AS simulated_flag,
-               payload->'repository'->>'full_name' AS payload_repo_full_name
-        FROM traceflow.github_event
-        WHERE project_id = $1 AND installation_id = $2 AND github_repo_id = $3
-        ORDER BY COALESCE(processed_at, created_at) DESC, id DESC;
-      `;
+      const sql = params.organizationId
+        ? `
+          SELECT e.delivery_id, e.event_type, e.processing_status, e.correlation_status, e.processed_at,
+                 e.project_id,
+                 e.payload->>'simulated' AS simulated_flag,
+                 e.payload->'repository'->>'full_name' AS payload_repo_full_name
+          FROM traceflow.github_event e
+          JOIN traceflow.project p ON p.id = e.project_id
+          WHERE p.organization_id = $1 AND e.installation_id = $2 AND e.github_repo_id = $3
+          ORDER BY (e.project_id = $4) DESC, COALESCE(e.processed_at, e.created_at) DESC, e.id DESC;
+        `
+        : `
+          SELECT delivery_id, event_type, processing_status, correlation_status, processed_at,
+                 project_id,
+                 payload->>'simulated' AS simulated_flag,
+                 payload->'repository'->>'full_name' AS payload_repo_full_name
+          FROM traceflow.github_event
+          WHERE project_id = $1 AND installation_id = $2 AND github_repo_id = $3
+          ORDER BY COALESCE(processed_at, created_at) DESC, id DESC;
+        `;
+      const queryArgs = params.organizationId
+        ? [params.organizationId, params.installationId, params.githubRepoId, params.projectId]
+        : [params.projectId, params.installationId, params.githubRepoId];
       const res = client
-        ? await client.query(sql, [params.projectId, params.installationId, params.githubRepoId])
-        : await this.db.query(sql, [params.projectId, params.installationId, params.githubRepoId]);
+        ? await client.query(sql, queryArgs)
+        : await this.db.query(sql, queryArgs);
 
       const matching = res.rows.filter((row: any) => {
         const type = String(row.event_type || '').toLowerCase();
@@ -935,8 +951,9 @@ export class GitHubRepository {
       });
 
       const latest = matching[0]?.processed_at;
+      const projectEventsCount = res.rows.filter((row: any) => row.project_id === params.projectId).length;
       return {
-        totalEventsForProject: res.rows.length,
+        totalEventsForProject: projectEventsCount,
         processedMatchingCount: matching.length,
         deliveryIds: matching.slice(0, 10).map((r: any) => String(r.delivery_id)),
         eventTypes: [...new Set(matching.map((r: any) => String(r.event_type).toLowerCase()))],

@@ -1356,7 +1356,12 @@ export class GitHubService {
     return this.assembleConfigContext(project, canConfigure);
   }
 
-  private async resolveScmGitHubEligibility(project: ProjectEntity, client: pg.PoolClient) {
+  private async resolveScmGitHubEligibility(
+    project: ProjectEntity,
+    client: pg.PoolClient,
+    options: { requireWriteEvidence?: boolean } = {},
+  ) {
+    const requireWriteEvidence = options.requireWriteEvidence ?? true;
     if (this.githubClient.isMock || process.env.ALLOW_MOCK_GITHUB === 'true') {
       throw new PreconditionFailedException({ code: 'GITHUB_LIVE_REQUIRED' });
     }
@@ -1402,21 +1407,35 @@ export class GitHubService {
     }
     const evidence = capabilities.verifiedOperations.find(item =>
       item.operation === 'UPDATE_REF' && item.ref === `refs/heads/${config.primaryBranch}`);
-    if (!capabilities.read || !capabilities.canLink || !evidence) {
+    if (requireWriteEvidence && (!capabilities.read || !capabilities.canLink || !evidence)) {
+      throw new PreconditionFailedException({ code: 'GITHUB_WRITE_EVIDENCE_REQUIRED' });
+    }
+    if (!capabilities.read || !capabilities.writeGranted) {
       throw new PreconditionFailedException({ code: 'GITHUB_WRITE_EVIDENCE_REQUIRED' });
     }
     const { methodology, deliverables, ecsReferences } = await this.loadConfigReferences(project.id, client);
+    const remoteHasPrimary = requireWriteEvidence
+      ? capabilities.canLink
+      : await this.githubClient.getBranch(
+          scoped.repository.owner.login,
+          scoped.repository.name,
+          config.primaryBranch,
+          revision.installationId,
+          scoped.token?.token,
+        ).then(() => true).catch(() => false);
     const revalidation = evaluateGitConfigRevalidation({
       draft: null, confirmed: revision, currentSnapshotId: methodology.snapshotId,
       currentSnapshotVersion: methodology.snapshotVersion, currentDeliverablesRevisionId: deliverables.revisionId,
       currentDeliverablesVersion: deliverables.version, ecsReferences, linkedIntegration: integration,
-      remoteRepoReachable: true, remoteCanWrite: capabilities.canLink, remoteHasPrimaryBranch: capabilities.canLink,
+      remoteRepoReachable: true,
+      remoteCanWrite: requireWriteEvidence ? capabilities.canLink : capabilities.writeGranted,
+      remoteHasPrimaryBranch: remoteHasPrimary,
       appCanLink: capabilities.writeGranted,
     });
     if (revalidation.required) {
       throw new PreconditionFailedException({ code: 'GITHUB_REVISION_STALE', reasons: revalidation.reasons });
     }
-    if (Date.parse(evidence.expiresAt) <= Date.now()) {
+    if (requireWriteEvidence && (!evidence || Date.parse(evidence.expiresAt) <= Date.now())) {
       throw new PreconditionFailedException({ code: 'GITHUB_WRITE_EVIDENCE_REQUIRED' });
     }
     return {
@@ -1424,7 +1443,7 @@ export class GitHubService {
         eligible: true, projectId: project.id, mode: 'live' as const, silentFallbackAllowed: false,
         integrationId: integration.id, revisionId: revision.id, revisionVersion: revision.version,
         installationId: revision.installationId, repositoryId: revision.githubRepoId, repositoryFullName: revision.repoFullName,
-        branch: config.primaryBranch, evidenceExpiresAt: evidence.expiresAt,
+        branch: config.primaryBranch, evidenceExpiresAt: evidence?.expiresAt ?? null,
       },
       scoped,
       capabilities,
@@ -1594,12 +1613,15 @@ export class GitHubService {
    * distinguishing historical delivery certification from current operational state.
    */
   async validateScmWebhookEligibility(project: ProjectEntity, client: pg.PoolClient) {
-    const { eligibility, scoped, revision } = await this.resolveScmGitHubEligibility(project, client);
+    const { eligibility, scoped, revision } = await this.resolveScmGitHubEligibility(project, client, {
+      requireWriteEvidence: false,
+    });
     const requiredSubscriptions = ['push', 'pull_request'] as const;
 
     const evidence = await this.githubRepo.findWebhookEvidenceForActivation(
       {
         projectId: project.id,
+        organizationId: project.organization_id ?? null,
         installationId: revision.installationId,
         githubRepoId: revision.githubRepoId,
         repoFullName: revision.repoFullName,

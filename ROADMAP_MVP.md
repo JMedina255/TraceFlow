@@ -2,7 +2,7 @@
 
 **Corte S06-PLAN-01 · 2026-12-13.** Rama `feat/mvp-integral-traceflow`, base `58eea0f`, alineada con su referencia remota local. `master` diverge. Las sesiones indican el orden previsto y pueden ajustarse según la evidencia y las dependencias.
 
-**Próximo hito.** Obtener autorización para acreditar `UPDATE_REF` en una rama temporal del sandbox y certificar `GIT-08` en un proyecto aislado de CERT. [HANDOFF §86](docs/evidence/mvp-h01/HANDOFF.md#86-session-08--git-08-2026-12-16).
+**Próximo hito.** La Fase I quedó cerrada. La Fase II queda pendiente de autorización. [HANDOFF §87](docs/evidence/mvp-h01/HANDOFF.md#87-session-08--git-08-r-2026-12-16).
 
 ## Cómo usar esta hoja de ruta
 
@@ -24,6 +24,8 @@
 
 ## Fase I — Integración GitHub (SESSION-06/07)
 
+**Estado · CERRADA.** GIT-08 completó la certificación live en CERT y la recuperación de los recursos del ensayo. La App se conserva con el webhook desactivado tras las certificaciones históricas. [HANDOFF §87](docs/evidence/mvp-h01/HANDOFF.md#87-session-08--git-08-r-2026-12-16).
+
 **Dependencias y aceptación.** Completar Fase 0 y contar con una GitHub App, instalación y repositorio de prueba autorizados. Para el vínculo formal se requiere `contents:write`, acceso efectivo y una rama publicada. Para cerrar la fase, acreditar el alcance de cada instalación, los permisos efectivos, la entrega y el procesamiento de webhooks reales, la sincronización y la recuperación del vínculo. Toda configuración remota requiere autorización.
 
 - [x] GIT-01: Diagnosticar integración GitHub real. **CERTIFICADO** en solo lectura mediante el cliente existente en modo `live` sin fallback. App, instalación y sandbox identificados. La API permitió leer metadatos y consultar ramas, aunque reportó `pull=false` y `push=false` para el repositorio. Quedan bloqueados el vínculo, la escritura, el webhook y la activación. [HANDOFF §64](docs/evidence/mvp-h01/HANDOFF.md).
@@ -36,7 +38,7 @@
 - [x] GIT-06-PRE: Inspeccionar recepción y planificar exposición temporal. **COMPLETADO**. La GitHub App tenía el webhook desactivado, sin URL, secreto ni suscripciones. [HANDOFF §79](docs/evidence/mvp-h01/HANDOFF.md#79-session-07--git-06-pre).
 - [x] GIT-06: Configurar y verificar webhooks reales. **CERRADO PARA DESARROLLO**. R4 acreditó entrega y reentrega live, consulta autenticada y restauración de la App. El titular aceptó la excepción SEC-04 por la ausencia de una prueba directa con el secreto operativo retirado. El receptor temporal quedó retirado. [HANDOFF §82](docs/evidence/mvp-h01/HANDOFF.md#82-session-07--git-07-2026-12-15).
 - [x] GIT-07: Certificar eventos y sincronización. **CERRADO**. El push y el pull request se correlacionaron en live con RFC/ECN en CERT. El responsable aceptó la evidencia. Se restauró la App, se retiraron las dos ramas temporales y el commit compensatorio restableció el árbol anterior de `master` del sandbox con el historial intacto. [HANDOFF §85](docs/evidence/mvp-h01/HANDOFF.md#85-session-08--git-07-close-2026-12-16).
-- [ ] GIT-08: Validar desvinculación y recuperación. **BLOQUEADO EN LIVE**. H02-C.2.4-QA acreditó el ciclo en `mock`. La instalación mantiene `Contents: write`, pero la evidencia de `UPDATE_REF` venció y la confirmación live exige acreditación vigente para la rama elegida. La Fase I sigue abierta. [HANDOFF §86](docs/evidence/mvp-h01/HANDOFF.md#86-session-08--git-08-2026-12-16).
+- [x] GIT-08: Validar desvinculación y recuperación. **CERTIFICADO en CERT live**. API, PostgreSQL y Chromium verificaron v1, desvinculación lógica, bloqueo de recuperación por revalidación, confirmación formal v2, historial inmutable `[v2, v1]`, idempotencia, RBAC y DA-06. Se retiraron la rama, la evidencia de escritura y el acceso efímero. [HANDOFF §87](docs/evidence/mvp-h01/HANDOFF.md#87-session-08--git-08-r-2026-12-16).
 
 Evidencia de referencia en [H02-C.1-R a H02-C.2.3-R](CURRENT_STATE.md#h02-c1-r--conexión-real-github-en-solo-lectura-2026-12-01), [H02-C.2.4-QA](docs/evidence/mvp-h02/h02-c2.4) y [H02-C.3.2](docs/evidence/mvp-h02/h02-c3.2).
 

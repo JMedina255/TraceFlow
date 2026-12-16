@@ -385,6 +385,12 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
           >
             Paso 4 · Entregables
           </Link>
+          <Link
+            to={`/projects/${encodeURIComponent(project?.code ?? projectId)}/setup?paso=activar`}
+            className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+          >
+            Aprobación Final · Activar SCM
+          </Link>
         </div>
       </div>
 

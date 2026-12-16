@@ -879,6 +879,123 @@ export class GitHubRepository {
   }
 
   /**
+   * Summarizes processed non-simulated push/pull_request webhook deliveries
+   * matching the project's active installation and repository for RN-12 eligibility.
+   */
+  async findWebhookEvidenceForActivation(
+    params: {
+      projectId: string;
+      organizationId: string | null;
+      installationId: number;
+      githubRepoId: number;
+      repoFullName: string;
+    },
+    client?: pg.PoolClient | null,
+  ): Promise<{
+    totalEventsForProject: number;
+    processedMatchingCount: number;
+    deliveryIds: string[];
+    eventTypes: string[];
+    latestProcessedAt: string | null;
+  }> {
+    const allowedCorrelation = new Set(['AUTORIZADO', 'OUT_OF_BAND', 'PENDIENTE_DE_CORRELACION']);
+    const allowedTypes = new Set(['push', 'pull_request']);
+    const expectedFullName = params.repoFullName.toLowerCase();
+
+    if (this.db.getDatabaseMode() === 'postgres') {
+      const tableRes = client
+        ? await client.query<{ available: boolean }>("SELECT to_regclass('traceflow.github_event') IS NOT NULL AS available")
+        : await this.db.query<{ available: boolean }>("SELECT to_regclass('traceflow.github_event') IS NOT NULL AS available");
+      if (!tableRes.rows[0]?.available) {
+        return { totalEventsForProject: 0, processedMatchingCount: 0, deliveryIds: [], eventTypes: [], latestProcessedAt: null };
+      }
+
+      const sql = params.organizationId
+        ? `
+          SELECT e.delivery_id, e.event_type, e.processing_status, e.correlation_status, e.processed_at,
+                 e.project_id,
+                 e.payload->>'simulated' AS simulated_flag,
+                 e.payload->'repository'->>'full_name' AS payload_repo_full_name
+          FROM traceflow.github_event e
+          JOIN traceflow.project p ON p.id = e.project_id
+          WHERE p.organization_id = $1 AND e.installation_id = $2 AND e.github_repo_id = $3
+          ORDER BY (e.project_id = $4) DESC, COALESCE(e.processed_at, e.created_at) DESC, e.id DESC;
+        `
+        : `
+          SELECT delivery_id, event_type, processing_status, correlation_status, processed_at,
+                 project_id,
+                 payload->>'simulated' AS simulated_flag,
+                 payload->'repository'->>'full_name' AS payload_repo_full_name
+          FROM traceflow.github_event
+          WHERE project_id = $1 AND installation_id = $2 AND github_repo_id = $3
+          ORDER BY COALESCE(processed_at, created_at) DESC, id DESC;
+        `;
+      const queryArgs = params.organizationId
+        ? [params.organizationId, params.installationId, params.githubRepoId, params.projectId]
+        : [params.projectId, params.installationId, params.githubRepoId];
+      const res = client
+        ? await client.query(sql, queryArgs)
+        : await this.db.query(sql, queryArgs);
+
+      const matching = res.rows.filter((row: any) => {
+        const type = String(row.event_type || '').toLowerCase();
+        const repoName = typeof row.payload_repo_full_name === 'string' ? row.payload_repo_full_name.toLowerCase() : null;
+        return (
+          row.processing_status === 'PROCESSED' &&
+          allowedCorrelation.has(String(row.correlation_status || '')) &&
+          allowedTypes.has(type) &&
+          row.simulated_flag !== 'true' &&
+          Boolean(row.processed_at) &&
+          (!repoName || repoName === expectedFullName)
+        );
+      });
+
+      const latest = matching[0]?.processed_at;
+      const projectEventsCount = res.rows.filter((row: any) => row.project_id === params.projectId).length;
+      return {
+        totalEventsForProject: projectEventsCount,
+        processedMatchingCount: matching.length,
+        deliveryIds: matching.slice(0, 10).map((r: any) => String(r.delivery_id)),
+        eventTypes: [...new Set(matching.map((r: any) => String(r.event_type).toLowerCase()))],
+        latestProcessedAt: latest instanceof Date ? latest.toISOString() : latest ? String(latest) : null,
+      };
+    }
+
+    const scopedEvents = this.mockEvents
+      .filter(
+        (evt) =>
+          evt.project_id === params.projectId &&
+          Number(evt.installation_id) === Number(params.installationId) &&
+          Number(evt.github_repo_id) === Number(params.githubRepoId),
+      )
+      .sort((a, b) => new Date(b.processed_at || b.created_at).getTime() - new Date(a.processed_at || a.created_at).getTime());
+
+    const matching = scopedEvents.filter((evt) => {
+      const payloadRepo =
+        typeof evt.payload?.repository?.full_name === 'string'
+          ? evt.payload.repository.full_name.toLowerCase()
+          : null;
+      return (
+        evt.processing_status === 'PROCESSED' &&
+        allowedCorrelation.has(String(evt.correlation_status || '')) &&
+        allowedTypes.has(evt.event_type.toLowerCase()) &&
+        evt.payload?.simulated !== true &&
+        Boolean(evt.processed_at) &&
+        (!payloadRepo || payloadRepo === expectedFullName)
+      );
+    });
+
+    const latestMock = matching[0]?.processed_at;
+    return {
+      totalEventsForProject: scopedEvents.length,
+      processedMatchingCount: matching.length,
+      deliveryIds: matching.slice(0, 10).map((e) => e.delivery_id),
+      eventTypes: [...new Set(matching.map((e) => e.event_type.toLowerCase()))],
+      latestProcessedAt: latestMock ? String(latestMock) : null,
+    };
+  }
+
+  /**
    * H04B-R04 / H04B-C: Reclamo transaccional seguro de eventos utilizando FOR UPDATE SKIP LOCKED
    * con claim_token criptográfico, control de lease y concurrencia garantizada.
    */
@@ -2166,9 +2283,9 @@ export class GitHubRepository {
   async hasLiveGitConfigConfirmation(
     revision: GitHubConfigRevision,
     integrationId: string,
-    client: pg.PoolClient,
+    client?: pg.PoolClient | null,
   ): Promise<boolean> {
-    const { rows: [row] } = await client.query<{ accredited: boolean }>(
+    const { rows: [row] } = await this.runQuery<{ accredited: boolean }>(
       `SELECT EXISTS (
         SELECT 1 FROM traceflow.audit_log
         WHERE project_id = $1 AND entity_id = $2 AND entity_name = 'project_github_config_revision'
@@ -2177,8 +2294,9 @@ export class GitHubRepository {
             'githubIntegrationId', $3::text, 'contentHash', $4::text)
       ) AS accredited`,
       [revision.projectId, revision.id, integrationId, revision.contentHash],
+      client,
     );
-    return row.accredited;
+    return Boolean(row?.accredited);
   }
 
   async findGitHubConfigContextRecords(

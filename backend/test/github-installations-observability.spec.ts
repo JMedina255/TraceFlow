@@ -359,6 +359,7 @@ describe('TraceFlow SCM — H02-C.3.2: Instalaciones organizacionales y observab
           permissions: { metadata: 'read', contents: 'write' },
         },
       }),
+      getAppWebhookConfig: githubClient.getAppWebhookConfig.bind(githubClient),
       getInstallationAccessToken: githubClient.getInstallationAccessToken.bind(githubClient),
       getInstallation: async (id: number) => githubClient.getInstallation(id),
       listInstallationRepositories: githubClient.listInstallationRepositories.bind(githubClient),

@@ -843,3 +843,147 @@ export function buildBranchSyncSummary(params: {
     branches,
   };
 }
+
+export interface BranchDependencyGraphNode {
+  name: string;
+  purpose: ProposedBranchPurpose;
+  configuredBaseBranch: string;
+  effectiveBaseBranch: string;
+  protected: boolean;
+  ecsPathPrefix: string;
+}
+
+export interface BranchDependencyValidationResult {
+  valid: boolean;
+  errorCode:
+    | 'GITHUB_STRATEGY_UNSUPPORTED'
+    | 'GITHUB_BRANCH_CONFIG_INVALID'
+    | 'GITHUB_BRANCH_DEPENDENCY_CYCLE'
+    | 'GITHUB_BRANCH_ECS_DEPENDENCY_INVALID'
+    | null;
+  reasons: string[];
+  warnings: string[];
+  nodes: BranchDependencyGraphNode[];
+}
+
+/**
+ * Validates branch naming, base-branch dependency acyclicity, and ECS prefix references
+ * against the confirmed Git configuration and active ECS catalog.
+ */
+export function validateBranchDependencyGraph(
+  config: PersistedGitHubConfig,
+  ecsReferences: GitHubConfigContextEcsReference[],
+): BranchDependencyValidationResult {
+  const reasons: string[] = [];
+  const warnings: string[] = [];
+  let errorCode: BranchDependencyValidationResult['errorCode'] = null;
+  const fail = (code: NonNullable<BranchDependencyValidationResult['errorCode']>, reason: string) => {
+    errorCode ??= code;
+    reasons.push(reason);
+  };
+
+  if (!Object.hasOwn(GIT_STRATEGY_CONTRACTS, config.strategy)) {
+    fail('GITHUB_STRATEGY_UNSUPPORTED', `Estrategia Git no soportada: '${config.strategy}'.`);
+  }
+
+  const primary = config.primaryBranch.trim();
+  const primaryErr = validateGitBranchName(primary);
+  if (primaryErr) {
+    fail('GITHUB_BRANCH_CONFIG_INVALID', `Rama principal inválida: ${primaryErr}`);
+  }
+
+  const seenNames = new Set<string>([primary.toLowerCase()]);
+  const knownEcsPaths = new Set(ecsReferences.map((item) => item.path.trim().toLowerCase()).filter(Boolean));
+  const nodes: BranchDependencyGraphNode[] = [];
+  const baseByNode = new Map<string, string>();
+
+  for (const branch of config.proposedBranches) {
+    const clean = branch.name.trim();
+    const cleanErr = validateGitBranchName(clean);
+    if (cleanErr) {
+      fail('GITHUB_BRANCH_CONFIG_INVALID', cleanErr);
+      continue;
+    }
+
+    const lowered = clean.toLowerCase();
+    if (lowered === primary.toLowerCase()) {
+      fail('GITHUB_BRANCH_CONFIG_INVALID', `La rama propuesta '${clean}' duplica la rama principal '${primary}'.`);
+      continue;
+    }
+    if (seenNames.has(lowered)) {
+      fail('GITHUB_BRANCH_CONFIG_INVALID', `Nombre de rama propuesta duplicado: '${clean}'.`);
+      continue;
+    }
+    seenNames.add(lowered);
+
+    const configuredBase = (branch.baseBranch || '').trim();
+    const effectiveBase = configuredBase || primary;
+    const baseErr = validateGitBranchName(effectiveBase);
+    if (baseErr) {
+      fail('GITHUB_BRANCH_CONFIG_INVALID', `Rama base inválida '${effectiveBase}' en '${clean}': ${baseErr}`);
+      continue;
+    }
+    if (effectiveBase.toLowerCase() === lowered) {
+      fail('GITHUB_BRANCH_DEPENDENCY_CYCLE', `La rama '${clean}' no puede depender de sí misma como rama base.`);
+      continue;
+    }
+
+    const ecsPathPrefix = (branch.ecsPathPrefix || '').trim();
+    if (ecsPathPrefix) {
+      if (ecsPathPrefix.startsWith('/') || ecsPathPrefix.includes('..')) {
+        fail('GITHUB_BRANCH_ECS_DEPENDENCY_INVALID', `Prefijo ECS inválido '${ecsPathPrefix}' en '${clean}'.`);
+      } else if (knownEcsPaths.size > 0) {
+        const prefixLower = ecsPathPrefix.toLowerCase();
+        const matchesKnown = [...knownEcsPaths].some(
+          (known) => known.startsWith(prefixLower) || prefixLower.startsWith(known),
+        );
+        if (!matchesKnown) {
+          fail(
+            'GITHUB_BRANCH_ECS_DEPENDENCY_INVALID',
+            `El prefijo ECS '${ecsPathPrefix}' de '${clean}' no corresponde a ninguna referencia ECS vigente.`,
+          );
+        }
+      }
+    }
+
+    baseByNode.set(lowered, effectiveBase.toLowerCase());
+    nodes.push({
+      name: clean,
+      purpose: branch.purpose,
+      configuredBaseBranch: configuredBase,
+      effectiveBaseBranch: effectiveBase,
+      protected: Boolean(branch.protected),
+      ecsPathPrefix,
+    });
+  }
+
+  const state = new Map<string, 'visiting' | 'visited'>();
+  const hasCycle = (nodeKey: string): boolean => {
+    const current = state.get(nodeKey);
+    if (current === 'visiting') return true;
+    if (current === 'visited') return false;
+    state.set(nodeKey, 'visiting');
+    const next = baseByNode.get(nodeKey);
+    if (next && baseByNode.has(next) && hasCycle(next)) return true;
+    state.set(nodeKey, 'visited');
+    return false;
+  };
+  for (const key of baseByNode.keys()) {
+    if (hasCycle(key)) {
+      fail('GITHUB_BRANCH_DEPENDENCY_CYCLE', 'Se detectó una dependencia circular entre ramas propuestas.');
+      break;
+    }
+  }
+
+  if (config.strategy === 'TRUNK_BASED' && nodes.length > 2) {
+    warnings.push('La estrategia Trunk-Based recomienda minimizar ramas permanentes (máximo 2 sugeridas).');
+  }
+
+  return {
+    valid: reasons.length === 0,
+    errorCode,
+    reasons,
+    warnings,
+    nodes,
+  };
+}

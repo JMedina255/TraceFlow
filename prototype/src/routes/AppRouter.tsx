@@ -17,6 +17,9 @@ import { ProjectsDirectoryView } from '../features/projects/ProjectsDirectoryVie
 import { ProjectDetailView } from '../features/projects/ProjectDetailView';
 import { ProjectCreateWizard } from '../features/projects/ProjectCreateWizard';
 import { MethodologySetupView } from '../features/projects/MethodologySetupView';
+import { ProjectEcsWorkspaceView } from '../features/ecs/ProjectEcsWorkspaceView';
+import { EcnsDirectoryView } from '../features/ecns/EcnsDirectoryView';
+import { EcnDetailView } from '../features/ecns/EcnDetailView';
 import { ScreenPlaceholder } from '../components/common/ScreenPlaceholder';
 import { NotFoundView } from '../features/notFound/NotFoundView';
 import { ROUTES_METADATA, ROUTE_PERMISSIONS } from './navigation';
@@ -56,19 +59,7 @@ const router = createBrowserRouter(createRoutesFromElements(
               <Route path="/rfcs/new" element={<RfcCreateView />} />
               <Route path="/rfcs/create" element={<Navigate to="/rfcs/new" replace />} />
               <Route path="/rfcs/:rfcId/edit" element={<RfcEditView />} />
-              <Route
-                path="/rfcs/:rfcId/uat"
-                element={
-                  <ScreenPlaceholder
-                    meta={ROUTES_METADATA['/rfcs/:rfcId/uat']}
-                    relatedRoutes={[
-                      { label: 'Volver a Bandeja de RFCs', path: '/rfcs' },
-                      { label: 'Ver Expediente RFC-2026-0001', path: '/rfcs/RFC-2026-0001' },
-                      { label: 'Ir a Operaciones SCM (Check-In)', path: '/scm/operations' },
-                    ]}
-                  />
-                }
-              />
+              <Route path="/rfcs/:rfcId/uat" element={<EcnDetailView mode="uat" />} />
             </Route>
 
             {/* Rutas Restringidas: Exclusivo Arquitecto / Evaluador Técnico (PU-03) */}
@@ -97,110 +88,40 @@ const router = createBrowserRouter(createRoutesFromElements(
 
             {/* 5. Control de Cambios: Órdenes (ECN) (PU-02, PU-04, PU-05, PU-06, PU-07) */}
             <Route element={<RoleGuard allowedRoles={['PU-02', 'PU-04', 'PU-05', 'PU-06', 'PU-07']} moduleName="Órdenes de Cambio (ECN)" />}>
-              <Route
-                path="/ecns"
-                element={
-                  <ScreenPlaceholder
-                    meta={ROUTES_METADATA['/ecns']}
-                    relatedRoutes={[
-                      { label: 'Ver Ficha de Orden ECN-2026-0015', path: '/ecns/ECN-2026-0015' },
-                    ]}
-                  />
-                }
-              />
-              <Route
-                path="/ecns/:ecnId"
-                element={
-                  <ScreenPlaceholder
-                    meta={ROUTES_METADATA['/ecns/:ecnId']}
-                    relatedRoutes={[
-                      { label: 'Volver a Bandeja de Órdenes', path: '/ecns' },
-                      { label: 'Ejecutar Check-Out en SCM', path: '/scm/operations' },
-                    ]}
-                  />
-                }
-              />
+              <Route path="/ecns" element={<EcnsDirectoryView />} />
+              <Route path="/ecns/:ecnId" element={<EcnDetailView />} />
             </Route>
 
             {/* Rutas Restringidas: Exclusivo Aseguramiento de Calidad QA (PU-07) */}
             <Route element={<RoleGuard allowedRoles={['PU-07']} moduleName="Validación y Pruebas QA" />}>
-              <Route
-                path="/qa/validation/:rfcId"
-                element={
-                  <ScreenPlaceholder
-                    meta={ROUTES_METADATA['/qa/validation/:rfcId']}
-                    relatedRoutes={[
-                      { label: 'Expediente RFC-2026-0042', path: '/rfcs/RFC-2026-0042' },
-                      { label: 'Centro de Aceptación UAT', path: '/rfcs/RFC-2026-0042/uat' },
-                    ]}
-                  />
-                }
-              />
+              <Route path="/qa/validation/:rfcId" element={<EcnDetailView mode="qa" />} />
             </Route>
 
-            {/* 3. Gestión de Configuración (ECS) (PU-03, PU-05, PU-06, PU-07) */}
+            {/* 3. Gestión de Configuración (ECS — GCS-01..GCS-05) */}
+            <Route
+              element={
+                <RoleGuard
+                  allowedRoles={ROUTE_PERMISSIONS['/projects/:projectId/ecs']}
+                  moduleName="Gestión de Configuración SCM (ECS)"
+                />
+              }
+            >
+              <Route path="/projects/:projectId/ecs" element={<ProjectEcsWorkspaceView />} />
+              <Route path="/projects/:projectId/ecs/:ecsId" element={<ProjectEcsWorkspaceView />} />
+            </Route>
+
             <Route element={<RoleGuard allowedRoles={['PU-03', 'PU-05', 'PU-06', 'PU-07']} moduleName="Gestión de Configuración (ECS)" />}>
-              <Route
-                path="/ecs"
-                element={
-                  <ScreenPlaceholder
-                    meta={ROUTES_METADATA['/ecs']}
-                    relatedRoutes={[
-                      { label: 'Ver Ficha de ECS-001', path: '/ecs/ECS-001' },
-                      { label: 'Ver Historial y Diff de ECS-001', path: '/ecs/ECS-001/history' },
-                    ]}
-                  />
-                }
-              />
-              <Route
-                path="/ecs/:ecsId"
-                element={
-                  <ScreenPlaceholder
-                    meta={ROUTES_METADATA['/ecs/:ecsId']}
-                    relatedRoutes={[
-                      { label: 'Historial de Versiones y Diff', path: '/ecs/ECS-001/history' },
-                      { label: 'Volver al Catálogo de ECS', path: '/ecs' },
-                    ]}
-                  />
-                }
-              />
-              <Route
-                path="/ecs/:ecsId/history"
-                element={
-                  <ScreenPlaceholder
-                    meta={ROUTES_METADATA['/ecs/:ecsId/history']}
-                    relatedRoutes={[
-                      { label: 'Volver a Ficha del ECS', path: '/ecs/ECS-001' },
-                    ]}
-                  />
-                }
-              />
+              <Route path="/ecs" element={<ProjectEcsWorkspaceView />} />
+              <Route path="/ecs/:ecsId" element={<ProjectEcsWorkspaceView />} />
+              <Route path="/ecs/:ecsId/history" element={<ProjectEcsWorkspaceView />} />
             </Route>
 
             {/* Rutas Restringidas: Exclusivo Bibliotecario SCM (PU-05) */}
             <Route element={<RoleGuard allowedRoles={['PU-05']} moduleName="Operaciones SCM y Líneas Base" />}>
-              <Route
-                path="/scm/operations"
-                element={
-                  <ScreenPlaceholder
-                    meta={ROUTES_METADATA['/scm/operations']}
-                    relatedRoutes={[
-                      { label: 'Ver Catálogo de ECS', path: '/ecs' },
-                      { label: 'Ver Líneas Base y Rollback', path: '/baselines' },
-                    ]}
-                  />
-                }
-              />
+              <Route path="/scm/operations" element={<EcnsDirectoryView mode="scm-operations" />} />
               <Route
                 path="/baselines"
-                element={
-                  <ScreenPlaceholder
-                    meta={ROUTES_METADATA['/baselines']}
-                    relatedRoutes={[
-                      { label: 'Operaciones Check-Out / Check-In', path: '/scm/operations' },
-                    ]}
-                  />
-                }
+                element={<ProjectEcsWorkspaceView initialTab="baselines" />}
               />
             </Route>
 

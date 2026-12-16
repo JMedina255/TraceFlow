@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   FileText,
@@ -15,9 +15,14 @@ import {
   Lock,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useRfcStore } from '../../store/useRfcStore';
+import { useProjectStore } from '../../store/useProjectStore';
 import { rfcService } from '../../services/rfc.service';
 import { impactAnalysisService } from '../../services/impactAnalysis.service';
 import { ecsService } from '../../services/ecs.service';
+import { traceFlowAdapter } from '../../services/api/apiAdapter';
+import { ecsApi, rfcsApi } from '../../services/api/apiClient';
+import { mapEcsInventoryItemToFrontend, mapRfcWorkflowDetail } from '../../services/api/rfcWorkflowMapper';
 import type {
   RFC,
   ECS,
@@ -30,17 +35,21 @@ export const RfcImpactAnalysisView: React.FC = () => {
   const { rfcId } = useParams<{ rfcId: string }>();
   const navigate = useNavigate();
   const { currentUser, activeRoleId } = useAuthStore();
+  const { fetchRfcsFromApi } = useRfcStore();
+  const { loadProjectsFromApi } = useProjectStore();
+  const isApiMode = traceFlowAdapter.isApiMode();
 
-  const [rfc] = useState<RFC | null>(() => {
-    return rfcId ? rfcService.getById(rfcId) || null : null;
+  const [rfc, setRfc] = useState<RFC | null>(() => {
+    return !isApiMode && rfcId ? rfcService.getById(rfcId) || null : null;
   });
 
-  const [projectEcsList] = useState<ECS[]>(() => {
-    if (!rfcId) return [];
+  const [projectEcsList, setProjectEcsList] = useState<ECS[]>(() => {
+    if (isApiMode || !rfcId) return [];
     const foundRfc = rfcService.getById(rfcId);
     return foundRfc ? ecsService.getAll(foundRfc.projectId) : [];
   });
 
+  const [loadingApi, setLoadingApi] = useState<boolean>(isApiMode);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [successResult, setSuccessResult] = useState<{ reportId: string; nextStatus: string } | null>(null);
@@ -68,6 +77,43 @@ export const RfcImpactAnalysisView: React.FC = () => {
     'Restauración de versión anterior desde Biblioteca Maestra y reversión de scripts de base de datos.'
   );
 
+  useEffect(() => {
+    if (!isApiMode || !rfcId || !currentUser) return;
+    let cancelled = false;
+    setLoadingApi(true);
+    void loadProjectsFromApi(currentUser);
+    void (async () => {
+      try {
+        const res = await rfcsApi.getRfcById(rfcId);
+        if (cancelled) return;
+        const mapped = mapRfcWorkflowDetail(res.data).rfc;
+        setRfc(mapped);
+        setSelectedEcsIds((prev) => (prev.length > 0 ? prev : mapped.affectedEcsId ? [mapped.affectedEcsId] : []));
+        if (mapped.classification) {
+          setProposedClassification(mapped.classification);
+          setRecommendation(mapped.classification === 'CAMBIO_MAYOR' ? 'PROCEDE_MAYOR' : 'PROCEDE_MENOR');
+        }
+        try {
+          const ecsRes = await ecsApi.list(mapped.projectId);
+          if (!cancelled) {
+            setProjectEcsList((ecsRes.data.items || []).map(mapEcsInventoryItemToFrontend));
+          }
+        } catch {
+          // Non-blocking fallback
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setFormError(err instanceof Error ? err.message : 'No se pudo cargar el expediente desde PostgreSQL.');
+        }
+      } finally {
+        if (!cancelled) setLoadingApi(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isApiMode, rfcId, currentUser, loadProjectsFromApi]);
+
   const availableCommonRisks = [
     'Riesgo de regresión en endpoints dependientes.',
     'Afectación a latencia o concurrencia en horas pico.',
@@ -75,6 +121,15 @@ export const RfcImpactAnalysisView: React.FC = () => {
     'Incompatibilidad con librerías o dependencias externas.',
     'Requiere actualización de certificados o secretos de seguridad.',
   ];
+
+  if (isApiMode && loadingApi && !rfc) {
+    return (
+      <div className="max-w-4xl mx-auto p-12 text-center space-y-3">
+        <Clock className="w-8 h-8 text-upt-secondary mx-auto animate-spin" />
+        <p className="text-sm font-semibold text-upt-primary">Cargando expediente para evaluación técnica...</p>
+      </div>
+    );
+  }
 
   if (!rfc) {
     return (
@@ -98,7 +153,9 @@ export const RfcImpactAnalysisView: React.FC = () => {
 
   // Comprobaciones de Seguridad y SoD
   const isOriginalRequester = currentUser && rfc.requesterId === currentUser.id;
-  const isProjectAuthorized = currentUser && currentUser.assignedProjectIds?.includes(rfc.projectId);
+  const isProjectAuthorized = isApiMode
+    ? Boolean(rfc)
+    : Boolean(currentUser && currentUser.assignedProjectIds?.includes(rfc.projectId));
   const isValidStatus = rfc.status === 'CLASIFICADA' || rfc.status === 'EN_ANALISIS_TECNICO';
   const isAlreadyEvaluated = Boolean(rfc.impactAnalysisId);
 
@@ -137,12 +194,12 @@ export const RfcImpactAnalysisView: React.FC = () => {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
-    if (!currentUser) {
-      setFormError('Sesión no válida.');
+    if (!currentUser || submitting) {
+      if (!currentUser) setFormError('Sesión no válida.');
       return;
     }
 
@@ -169,27 +226,51 @@ export const RfcImpactAnalysisView: React.FC = () => {
 
     try {
       setSubmitting(true);
-      const result = impactAnalysisService.registerAnalysis(
-        {
-          rfcId: rfc.id,
+      if (isApiMode) {
+        const res = await rfcsApi.submitImpactAssessment(rfc.id, {
+          classification: proposedClassification,
+          architectureImpact: technicalSummary.trim(),
+          dependenciesImpact: [rollbackPlan.trim(), ...identifiedRisks].filter(Boolean).join('\n') || undefined,
+          affectedEcsIds: selectedEcsIds,
           effortHours,
           estimatedCost,
-          scheduleImpactDays,
-          technicalSummary,
-          affectedEcsIds: selectedEcsIds,
+          estimatedDays: scheduleImpactDays,
           technicalRisk,
-          identifiedRisks,
-          recommendation,
-          proposedClassification,
-          rollbackPlan,
-        },
-        currentUser
-      );
+          scopeAffected: selectedEcsIds.length > 1 || proposedClassification === 'CAMBIO_MAYOR',
+          scheduleAffected: scheduleImpactDays > 0,
+          costAffected: estimatedCost > 0,
+        });
+        const mapped = mapRfcWorkflowDetail(res.data);
+        setRfc(mapped.rfc);
+        setSuccessResult({
+          reportId: mapped.impactReport?.id || mapped.rfc.impactAnalysisId || 'TIA-REGISTRADO',
+          nextStatus: mapped.rfc.status,
+        });
+        void fetchRfcsFromApi();
+      } else {
+        const result = impactAnalysisService.registerAnalysis(
+          {
+            rfcId: rfc.id,
+            effortHours,
+            estimatedCost,
+            scheduleImpactDays,
+            technicalSummary,
+            affectedEcsIds: selectedEcsIds,
+            technicalRisk,
+            identifiedRisks,
+            recommendation,
+            proposedClassification,
+            rollbackPlan,
+          },
+          currentUser
+        );
 
-      setSuccessResult({
-        reportId: result.report.id,
-        nextStatus: result.updatedRfc.status,
-      });
+        setSuccessResult({
+          reportId: result.report.id,
+          nextStatus: result.updatedRfc.status,
+        });
+      }
+      setSubmitting(false);
     } catch (err: unknown) {
       const error = err as Error;
       setFormError(error.message || 'Error al registrar el análisis de impacto.');
@@ -750,6 +831,7 @@ export const RfcImpactAnalysisView: React.FC = () => {
 
             <button
               type="submit"
+              data-testid="btn-submit-impact-analysis"
               disabled={submitting || activeRoleId !== 'PU-03'}
               className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-upt-primary hover:bg-upt-primary-hover text-white text-xs font-bold transition-all shadow-md cursor-pointer disabled:opacity-50"
             >

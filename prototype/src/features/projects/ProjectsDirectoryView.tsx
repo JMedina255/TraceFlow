@@ -66,7 +66,9 @@ export const ProjectsDirectoryView: React.FC = () => {
         (prj.project_key && prj.project_key.toLowerCase().includes(searchTerm.toLowerCase()));
 
       const matchesStatus =
-        statusFilter === 'TODOS' || prj.status === statusFilter;
+        statusFilter === 'TODOS' ||
+        prj.status === statusFilter ||
+        (statusFilter === 'EN_CONFIGURACION' && prj.status === 'CONFIGURACION_INICIAL');
 
       return matchesSearch && matchesStatus;
     });
@@ -76,7 +78,7 @@ export const ProjectsDirectoryView: React.FC = () => {
   const kpis = useMemo(() => {
     const total = projects.length;
     const drafts = projects.filter((p) => p.status === 'BORRADOR').length;
-    const inSetup = projects.filter((p) => p.status === 'EN_CONFIGURACION').length;
+    const inSetup = projects.filter((p) => p.status === 'EN_CONFIGURACION' || p.status === 'CONFIGURACION_INICIAL').length;
     const active = projects.filter((p) => p.status === 'ACTIVO').length;
     return { total, drafts, inSetup, active };
   }, [projects]);
@@ -90,6 +92,7 @@ export const ProjectsDirectoryView: React.FC = () => {
           </span>
         );
       case 'EN_CONFIGURACION':
+      case 'CONFIGURACION_INICIAL':
         return (
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-300">
             <Layers className="w-3 h-3" /> En Configuración
@@ -347,13 +350,13 @@ export const ProjectsDirectoryView: React.FC = () => {
             <table className="min-w-full divide-y divide-gray-200" data-testid="table-projects">
               <thead className="bg-gray-50 text-xs font-semibold text-gray-500 uppercase tracking-wider">
                 <tr>
-                  <th scope="col" className="px-6 py-3.5 text-left">Código / Clave</th>
-                  <th scope="col" className="px-6 py-3.5 text-left">Nombre del Proyecto</th>
-                  <th scope="col" className="px-6 py-3.5 text-left">Cliente / Entidad</th>
-                  <th scope="col" className="px-6 py-3.5 text-left">Estado</th>
-                  <th scope="col" className="px-6 py-3.5 text-left">Metodología</th>
-                  <th scope="col" className="px-6 py-3.5 text-left">Fecha Registro</th>
-                  <th scope="col" className="px-6 py-3.5 text-right">Acciones</th>
+                  <th scope="col" className="px-4 py-3 text-left">Código / Clave</th>
+                  <th scope="col" className="px-4 py-3 text-left">Nombre del Proyecto</th>
+                  <th scope="col" className="px-4 py-3 text-left">Cliente / Entidad</th>
+                  <th scope="col" className="px-4 py-3 text-left">Estado</th>
+                  <th scope="col" className="px-4 py-3 text-left">Metodología</th>
+                  <th scope="col" className="px-4 py-3 text-left">Fecha Registro</th>
+                  <th scope="col" className="px-4 py-3 text-right">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200 text-sm">
@@ -363,23 +366,23 @@ export const ProjectsDirectoryView: React.FC = () => {
                     className="hover:bg-gray-50/80 transition-colors cursor-pointer"
                     onClick={() => navigate(`/projects/${prj.id}`)}
                   >
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded text-xs border border-indigo-200">
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="inline-block w-fit font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded text-xs border border-indigo-200">
                           {prj.code}
                         </span>
-                        {prj.project_key && (
-                          <span className="font-mono text-gray-400 text-xs">
+                        {prj.project_key && prj.project_key !== prj.code && (
+                          <span className="font-mono text-gray-400 text-[11px]">
                             ({prj.project_key})
                           </span>
                         )}
                       </div>
                     </td>
 
-                    <td className="px-6 py-4">
+                    <td className="px-4 py-3.5">
                       <div className="font-medium text-gray-900">{prj.name}</div>
                       {prj.description ? (
-                        <div className="text-xs text-gray-500 line-clamp-1 max-w-sm">
+                        <div className="text-xs text-gray-500 line-clamp-1 max-w-xs">
                           {prj.description}
                         </div>
                       ) : (
@@ -387,18 +390,18 @@ export const ProjectsDirectoryView: React.FC = () => {
                       )}
                     </td>
 
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-4 py-3.5 whitespace-nowrap">
                       <div className="flex items-center gap-1.5 text-gray-700 text-xs font-medium">
                         <Building2 className="w-3.5 h-3.5 text-gray-400" />
                         <span>{prj.client_name || 'No especificado'}</span>
                       </div>
                     </td>
 
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-4 py-3.5 whitespace-nowrap">
                       {getStatusBadge(prj.status)}
                     </td>
 
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-4 py-3.5 whitespace-nowrap">
                       {prj.methodology_type ? (
                         <span className="text-xs font-medium text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
                           {prj.methodology_type}
@@ -410,7 +413,7 @@ export const ProjectsDirectoryView: React.FC = () => {
                       )}
                     </td>
 
-                    <td className="px-6 py-4 whitespace-nowrap text-xs text-gray-500">
+                    <td className="px-4 py-3.5 whitespace-nowrap text-xs text-gray-500">
                       <div className="flex items-center gap-1">
                         <Calendar className="w-3.5 h-3.5 text-gray-400" />
                         <span>
@@ -425,7 +428,7 @@ export const ProjectsDirectoryView: React.FC = () => {
                       </div>
                     </td>
 
-                    <td className="px-6 py-4 whitespace-nowrap text-right text-xs font-medium">
+                    <td className="px-4 py-3.5 whitespace-nowrap text-right text-xs font-medium">
                       <Link
                         to={`/projects/${prj.id}`}
                         onClick={(e) => e.stopPropagation()}

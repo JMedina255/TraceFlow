@@ -8,6 +8,8 @@ import { OrganizationsModule } from './modules/organizations/organizations.modul
 import { ProjectsModule } from './modules/projects/projects.module.js';
 import { GitHubModule } from './modules/github/github.module.js';
 import { RfcsModule } from './modules/rfcs/rfcs.module.js';
+import { EcsModule } from './modules/ecs/ecs.module.js';
+import { EcnsModule } from './modules/ecns/ecns.module.js';
 
 @Module({
   imports: [
@@ -20,6 +22,8 @@ import { RfcsModule } from './modules/rfcs/rfcs.module.js';
     ProjectsModule,
     GitHubModule,
     RfcsModule,
+    EcsModule,
+    EcnsModule,
   ],
 })
 export class AppModule {}

@@ -5,10 +5,12 @@ import { DatabaseService } from '../src/database/database.service.js';
 import { AuditService } from '../src/modules/audit/audit.service.js';
 import { AuthRepository } from '../src/modules/auth/auth.repository.js';
 import { MockGitHubApiClient } from '../src/modules/github/github-api.client.js';
+import { ACTIVATION_GITHUB_APP_PERMISSIONS } from '../src/modules/github/github-diagnostics.js';
 import {
   evaluateGitConfigDimensions,
   GIT_STRATEGY_CONTRACTS,
   resolveSuggestedGitStrategy,
+  validateBranchDependencyGraph,
   validateGitBranchName,
   validateTempGitConfig,
 } from '../src/modules/github/github-config-context.js';
@@ -482,5 +484,61 @@ describe('H02-C.2.2: Configuración Git temporal en memoria y sugerencias MIMCP'
     expect(v2.context.persistence.history.map((h) => h.version)).toEqual([2, 1]);
     expect(v2.context.persistence.history[0].repoFullName).toBe('exodo-org/erp-core-repo');
     expect(v2.context.persistence.history[1].repoFullName).toBe('exodo-org/billetera-fintech-repo');
+  });
+
+  it('valida grafo de dependencias de ramas, ciclos, prefijos ECS y permisos de activación (ACT-05)', () => {
+    expect(ACTIVATION_GITHUB_APP_PERMISSIONS).toEqual({
+      metadata: 'read',
+      contents: 'write',
+      pull_requests: 'read',
+    });
+
+    const baseConfig = {
+      installationId: 187993171,
+      accountLogin: 'JMedina255',
+      repoId: 1479802079,
+      repoOwner: 'JMedina255',
+      repoName: 'TraceFlow_SCM_Sandbox',
+      repoFullName: 'JMedina255/TraceFlow_SCM_Sandbox',
+      repoDefaultBranch: 'traceflow-mvp',
+      repoVisibility: 'private' as const,
+      repoPermissions: { pull: true, push: false, admin: false },
+      repoEmptyAtEvaluation: false,
+      existingBranchesSample: ['traceflow-mvp', 'develop'],
+      strategy: 'GIT_FLOW' as const,
+      primaryBranch: 'traceflow-mvp',
+      proposedBranches: [
+        { name: 'develop', purpose: 'INTEGRATION' as const, baseBranch: 'traceflow-mvp', protected: true, ecsPathPrefix: 'src/' },
+        { name: 'feature/login', purpose: 'FEATURE' as const, baseBranch: 'develop', protected: false, ecsPathPrefix: 'src/auth/' },
+      ],
+      sourceSnapshotId: 'snap-1',
+      sourceSnapshotVersion: 1,
+      sourceDeliverablesRevisionId: 'deliv-1',
+      sourceDeliverablesVersion: 1,
+    };
+
+    const ecsRefs = [{ code: 'ECS-01', name: 'Auth', path: 'src/auth/login.ts', source: 'OFFICIAL' as const }];
+    const ok = validateBranchDependencyGraph(baseConfig, ecsRefs);
+    expect(ok.valid).toBe(true);
+    expect(ok.nodes).toHaveLength(2);
+
+    const cyclic = validateBranchDependencyGraph({
+      ...baseConfig,
+      proposedBranches: [
+        { name: 'rama-a', purpose: 'FEATURE', baseBranch: 'rama-b', protected: false, ecsPathPrefix: '' },
+        { name: 'rama-b', purpose: 'FEATURE', baseBranch: 'rama-a', protected: false, ecsPathPrefix: '' },
+      ],
+    }, ecsRefs);
+    expect(cyclic.valid).toBe(false);
+    expect(cyclic.errorCode).toBe('GITHUB_BRANCH_DEPENDENCY_CYCLE');
+
+    const badEcs = validateBranchDependencyGraph({
+      ...baseConfig,
+      proposedBranches: [
+        { name: 'feature/bad-ecs', purpose: 'FEATURE', baseBranch: 'traceflow-mvp', protected: false, ecsPathPrefix: 'docs/manual/' },
+      ],
+    }, ecsRefs);
+    expect(badEcs.valid).toBe(false);
+    expect(badEcs.errorCode).toBe('GITHUB_BRANCH_ECS_DEPENDENCY_INVALID');
   });
 });

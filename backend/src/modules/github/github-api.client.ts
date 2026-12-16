@@ -20,10 +20,61 @@ export interface InstallationToken {
   permissions?: Record<string, string>;
 }
 
+export interface GitHubAppWebhookConfigResult {
+  configured: boolean;
+  active: boolean;
+  url: string | null;
+  tlsVerified: boolean;
+  secretConfiguredOnGitHub: boolean;
+  contentType: string | null;
+  appEvents: string[];
+}
+
+export interface GitHubRepoTreeEntry {
+  path: string;
+  type: 'blob' | 'tree';
+  sha: string;
+  size: number | null;
+}
+
+export interface GitHubCommitHistoryItem {
+  sha: string;
+  shortSha: string;
+  message: string;
+  authorName: string;
+  authorLogin: string | null;
+  authorEmail: string | null;
+  date: string;
+  htmlUrl: string | null;
+}
+
+export interface GitHubCommitDiffFile {
+  filename: string;
+  previousFilename: string | null;
+  status: 'added' | 'modified' | 'removed' | 'renamed' | 'copied' | 'changed';
+  additions: number;
+  deletions: number;
+  changes: number;
+  patch?: string | null;
+}
+
+export interface GitHubCompareCommitsResult {
+  baseRef: string;
+  headRef: string;
+  status: 'identical' | 'ahead' | 'behind' | 'diverged';
+  aheadBy: number;
+  behindBy: number;
+  totalCommits: number;
+  htmlUrl: string | null;
+  files: GitHubCommitDiffFile[];
+  commits: GitHubCommitHistoryItem[];
+}
+
 export interface IGitHubApiClient {
   readonly isMock: boolean;
   generateAppJwt(): string;
   probeAppConnection(): Promise<GitHubAppProbeResult>;
+  getAppWebhookConfig(): Promise<GitHubAppWebhookConfigResult>;
   getInstallationAccessToken(installationId: number): Promise<InstallationToken>;
   getInstallation(installationId: number): Promise<GitHubInstallationDetails>;
   listInstallationRepositories(installationId: number, accessToken?: string): Promise<GitHubRepoDetails[]>;
@@ -45,6 +96,27 @@ export interface IGitHubApiClient {
   getBranch(owner: string, repo: string, branch: string, installationId?: number, accessToken?: string): Promise<{ name: string; sha: string; protected?: boolean }>;
   getBranchRules(owner: string, repo: string, branch: string, installationId: number, accessToken?: string): Promise<string[]>;
   getCommit(owner: string, repo: string, commitSha: string, installationId?: number): Promise<GitHubCommitDetails>;
+  listRepositoryPaths?(
+    owner: string,
+    repo: string,
+    branch: string,
+    installationId: number,
+  ): Promise<{ branch: string; truncated: boolean; entries: GitHubRepoTreeEntry[] }>;
+  listCommits?(
+    owner: string,
+    repo: string,
+    branchOrSha: string,
+    installationId: number,
+    filePath?: string,
+    perPage?: number,
+  ): Promise<GitHubCommitHistoryItem[]>;
+  compareRefs?(
+    owner: string,
+    repo: string,
+    baseRef: string,
+    headRef: string,
+    installationId: number,
+  ): Promise<GitHubCompareCommitsResult>;
   validateRepoDraft(dto: { name: string; owner: string; visibility: string }): { valid: boolean; errors?: string[] };
 }
 
@@ -148,6 +220,73 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
         app: null,
       };
     }
+  }
+
+  /**
+   * Inspects the GitHub App subscriptions and webhook configuration via App JWT
+   * without returning any secret value.
+   */
+  async getAppWebhookConfig(): Promise<GitHubAppWebhookConfigResult> {
+    const jwt = this.generateAppJwt();
+    const headers = {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${jwt}`,
+      'X-GitHub-Api-Version': '2022-11-28',
+    };
+    const [appRes, hookRes] = await Promise.all([
+      fetch('https://api.github.com/app', { headers, redirect: 'error', signal: AbortSignal.timeout(5000) }),
+      fetch('https://api.github.com/app/hook/config', { headers, redirect: 'error', signal: AbortSignal.timeout(5000) }),
+    ]);
+
+    if (!appRes.ok) {
+      throw Object.assign(new Error(`GitHub rechazó consulta /app (HTTP ${appRes.status}).`), { status: appRes.status });
+    }
+    const appData: any = await appRes.json();
+    const appEvents = Array.isArray(appData.events) ? appData.events.map(String) : [];
+
+    if (hookRes.status === 404) {
+      return {
+        configured: false,
+        active: false,
+        url: null,
+        tlsVerified: false,
+        secretConfiguredOnGitHub: false,
+        contentType: null,
+        appEvents,
+      };
+    }
+    if (!hookRes.ok) {
+      throw Object.assign(new Error(`GitHub rechazó consulta /app/hook/config (HTTP ${hookRes.status}).`), {
+        status: hookRes.status,
+      });
+    }
+
+    const hookData: any = await hookRes.json();
+    const rawUrl = typeof hookData.url === 'string' ? hookData.url.trim() : '';
+    let parsedUrl: URL | null = null;
+    try {
+      if (rawUrl) parsedUrl = new URL(rawUrl);
+    } catch {
+      parsedUrl = null;
+    }
+    const insecureRaw = hookData.insecure_ssl;
+    const insecureSslEnabled = insecureRaw === '1' || insecureRaw === 1 || insecureRaw === true;
+    const tlsVerified = Boolean(parsedUrl && parsedUrl.protocol === 'https:' && !insecureSslEnabled);
+    const secretConfiguredOnGitHub = Boolean(
+      typeof hookData.secret === 'string' ? hookData.secret.trim() : hookData.secret,
+    );
+    const sanitizedUrl = parsedUrl ? sanitizeGitHubDiagnosticText(`${parsedUrl.origin}${parsedUrl.pathname}`) : null;
+    const configured = Boolean(parsedUrl);
+
+    return {
+      configured,
+      active: configured && secretConfiguredOnGitHub,
+      url: sanitizedUrl,
+      tlsVerified,
+      secretConfiguredOnGitHub,
+      contentType: typeof hookData.content_type === 'string' ? hookData.content_type : null,
+      appEvents,
+    };
   }
 
   generateAppJwt(): string {
@@ -559,6 +698,232 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
     };
   }
 
+  async listRepositoryPaths(
+    owner: string,
+    repo: string,
+    branch: string,
+    installationId: number,
+  ): Promise<{ branch: string; truncated: boolean; entries: GitHubRepoTreeEntry[] }> {
+    const { token } = await this.getInstallationAccessToken(installationId);
+    const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${encodeURIComponent(branch)}?recursive=1`;
+    const response = await fetch(url, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `token ${token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (response.status === 404 || response.status === 409) {
+      return { branch, truncated: false, entries: [] };
+    }
+    if (!response.ok) {
+      throw Object.assign(
+        new Error(`[GitHubApiError ${response.status}] No fue posible listar recursos del repositorio '${owner}/${repo}'.`),
+        { status: response.status },
+      );
+    }
+
+    const data = (await response.json()) as {
+      truncated?: boolean;
+      tree?: Array<{ path?: string; type?: string; sha?: string; size?: number }>;
+    };
+    const entries: GitHubRepoTreeEntry[] = (Array.isArray(data.tree) ? data.tree : [])
+      .filter((item) => typeof item.path === 'string' && (item.type === 'blob' || item.type === 'tree'))
+      .map((item) => ({
+        path: item.path!,
+        type: item.type as 'blob' | 'tree',
+        sha: String(item.sha || ''),
+        size: typeof item.size === 'number' ? item.size : null,
+      }))
+      .sort((a, b) => a.path.localeCompare(b.path))
+      .slice(0, 300);
+
+    return {
+      branch,
+      truncated: Boolean(data.truncated) || (data.tree?.length ?? 0) > 300,
+      entries,
+    };
+  }
+
+  async listCommits(
+    owner: string,
+    repo: string,
+    branchOrSha: string,
+    installationId: number,
+    filePath?: string,
+    perPage = 15,
+  ): Promise<GitHubCommitHistoryItem[]> {
+    const { token } = await this.getInstallationAccessToken(installationId);
+    const safePerPage = Math.max(1, Math.min(perPage, 30));
+    const params = new URLSearchParams({
+      sha: branchOrSha,
+      per_page: String(safePerPage),
+    });
+    if (filePath && filePath.trim()) {
+      params.set('path', filePath.trim());
+    }
+    const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits?${params.toString()}`;
+    const response = await fetch(url, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `token ${token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (response.status === 404 || response.status === 409) {
+      return [];
+    }
+    if (!response.ok) {
+      throw Object.assign(
+        new Error(`[GitHubApiError ${response.status}] No fue posible consultar commits de '${owner}/${repo}'.`),
+        { status: response.status },
+      );
+    }
+
+    const data = (await response.json()) as Array<{
+      sha?: string;
+      html_url?: string;
+      author?: { login?: string } | null;
+      commit?: {
+        message?: string;
+        author?: { name?: string; email?: string; date?: string };
+      };
+    }>;
+
+    return (Array.isArray(data) ? data : [])
+      .filter((item) => typeof item.sha === 'string' && item.sha.length > 0)
+      .map((item) => ({
+        sha: item.sha!,
+        shortSha: item.sha!.slice(0, 8),
+        message: String(item.commit?.message || '').split('\n')[0],
+        authorName: String(item.commit?.author?.name || 'Desconocido'),
+        authorLogin: item.author?.login ? String(item.author.login) : null,
+        authorEmail: item.commit?.author?.email ? String(item.commit.author.email) : null,
+        date: String(item.commit?.author?.date || new Date().toISOString()),
+        htmlUrl: item.html_url ? String(item.html_url) : null,
+      }));
+  }
+
+  async compareRefs(
+    owner: string,
+    repo: string,
+    baseRef: string,
+    headRef: string,
+    installationId: number,
+  ): Promise<GitHubCompareCommitsResult> {
+    if (!installationId) {
+      throw new Error('[GitHubError] installationId obligatorio para comparar versiones en repositorio.');
+    }
+    const { token } = await this.getInstallationAccessToken(installationId);
+    const url = `https://api.github.com/repos/${owner}/${repo}/compare/${encodeURIComponent(baseRef)}...${encodeURIComponent(headRef)}`;
+
+    const response = await fetch(url, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `token ${token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (!response.ok) {
+      throw Object.assign(
+        new Error(`[GitHubApiError ${response.status}] No fue posible comparar '${baseRef}...${headRef}' en '${owner}/${repo}'.`),
+        { status: response.status },
+      );
+    }
+
+    const data = (await response.json()) as {
+      status?: string;
+      ahead_by?: number;
+      behind_by?: number;
+      total_commits?: number;
+      html_url?: string;
+      files?: Array<{
+        filename?: string;
+        previous_filename?: string;
+        status?: string;
+        additions?: number;
+        deletions?: number;
+        changes?: number;
+        patch?: string;
+      }>;
+      commits?: Array<{
+        sha?: string;
+        html_url?: string;
+        author?: { login?: string } | null;
+        commit?: {
+          message?: string;
+          author?: { name?: string; email?: string; date?: string };
+        };
+      }>;
+    };
+
+    const normalizeFileStatus = (raw?: string): GitHubCommitDiffFile['status'] => {
+      switch (raw) {
+        case 'added':
+        case 'modified':
+        case 'removed':
+        case 'renamed':
+        case 'copied':
+          return raw;
+        default:
+          return 'changed';
+      }
+    };
+
+    const normalizeCompareStatus = (raw?: string): GitHubCompareCommitsResult['status'] => {
+      switch (raw) {
+        case 'identical':
+        case 'ahead':
+        case 'behind':
+          return raw;
+        default:
+          return 'diverged';
+      }
+    };
+
+    return {
+      baseRef,
+      headRef,
+      status: normalizeCompareStatus(data.status),
+      aheadBy: Number(data.ahead_by ?? 0),
+      behindBy: Number(data.behind_by ?? 0),
+      totalCommits: Number(data.total_commits ?? (data.commits?.length ?? 0)),
+      htmlUrl: data.html_url ? String(data.html_url) : null,
+      files: (Array.isArray(data.files) ? data.files : [])
+        .filter((f) => typeof f.filename === 'string' && f.filename.length > 0)
+        .map((f) => ({
+          filename: String(f.filename),
+          previousFilename: f.previous_filename ? String(f.previous_filename) : null,
+          status: normalizeFileStatus(f.status),
+          additions: Number(f.additions ?? 0),
+          deletions: Number(f.deletions ?? 0),
+          changes: Number(f.changes ?? 0),
+          patch: f.patch ? String(f.patch).slice(0, 4000) : null,
+        })),
+      commits: (Array.isArray(data.commits) ? data.commits : [])
+        .filter((item) => typeof item.sha === 'string' && item.sha.length > 0)
+        .map((item) => ({
+          sha: item.sha!,
+          shortSha: item.sha!.slice(0, 8),
+          message: String(item.commit?.message || '').split('\n')[0],
+          authorName: String(item.commit?.author?.name || 'Desconocido'),
+          authorLogin: item.author?.login ? String(item.author.login) : null,
+          authorEmail: item.commit?.author?.email ? String(item.commit.author.email) : null,
+          date: String(item.commit?.author?.date || new Date().toISOString()),
+          htmlUrl: item.html_url ? String(item.html_url) : null,
+        })),
+    };
+  }
+
   validateRepoDraft(dto: { name: string; owner: string; visibility: string }): { valid: boolean; errors?: string[] } {
     const errors: string[] = [];
     if (!dto.name || !/^[a-zA-Z0-9_.-]+$/.test(dto.name)) {
@@ -580,6 +945,18 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
 @Injectable()
 export class MockGitHubApiClient implements IGitHubApiClient {
   readonly isMock = true;
+
+  async getAppWebhookConfig(): Promise<GitHubAppWebhookConfigResult> {
+    return {
+      configured: false,
+      active: false,
+      url: null,
+      tlsVerified: false,
+      secretConfiguredOnGitHub: false,
+      contentType: null,
+      appEvents: [],
+    };
+  }
 
   async getBranchRules(): Promise<string[]> {
     return [];
@@ -868,6 +1245,90 @@ export class MockGitHubApiClient implements IGitHubApiClient {
           changes: 12,
         },
       ],
+    };
+  }
+
+  async listRepositoryPaths(
+    _owner: string,
+    _repo: string,
+    branch: string,
+  ): Promise<{ branch: string; truncated: boolean; entries: GitHubRepoTreeEntry[] }> {
+    return {
+      branch,
+      truncated: false,
+      entries: [
+        { path: 'src', type: 'tree', sha: '1'.repeat(40), size: null },
+        { path: 'src/auth/jwt.service.ts', type: 'blob', sha: '2'.repeat(40), size: 2048 },
+        { path: 'docs', type: 'tree', sha: '3'.repeat(40), size: null },
+        { path: 'docs/architecture.md', type: 'blob', sha: '4'.repeat(40), size: 4096 },
+      ],
+    };
+  }
+
+  async listCommits(
+    owner: string,
+    repo: string,
+    branchOrSha: string,
+    _installationId: number,
+    filePath?: string,
+  ): Promise<GitHubCommitHistoryItem[]> {
+    const shaVal = 'a'.repeat(40);
+    return [
+      {
+        sha: shaVal,
+        shortSha: shaVal.slice(0, 8),
+        message: filePath ? `feat: actualización en ${filePath}` : `feat: estado base de rama ${branchOrSha}`,
+        authorName: 'Joan Medina',
+        authorLogin: 'JMedina255',
+        authorEmail: 'jmedina@exodo.pe',
+        date: new Date().toISOString(),
+        htmlUrl: `https://github.com/${owner}/${repo}/commit/${shaVal}`,
+      },
+    ];
+  }
+
+  async compareRefs(
+    owner: string,
+    repo: string,
+    baseRef: string,
+    headRef: string,
+  ): Promise<GitHubCompareCommitsResult> {
+    const identical = baseRef === headRef;
+    return {
+      baseRef,
+      headRef,
+      status: identical ? 'identical' : 'ahead',
+      aheadBy: identical ? 0 : 1,
+      behindBy: 0,
+      totalCommits: identical ? 0 : 1,
+      htmlUrl: `https://github.com/${owner}/${repo}/compare/${encodeURIComponent(baseRef)}...${encodeURIComponent(headRef)}`,
+      files: identical
+        ? []
+        : [
+            {
+              filename: 'src/auth/jwt.service.ts',
+              previousFilename: null,
+              status: 'modified',
+              additions: 14,
+              deletions: 3,
+              changes: 17,
+              patch: '@@ -10,3 +10,14 @@ export function verifyToken() {}',
+            },
+          ],
+      commits: identical
+        ? []
+        : [
+            {
+              sha: 'a'.repeat(40),
+              shortSha: 'aaaaaaaa',
+              message: `feat: cambios entre ${baseRef} y ${headRef}`,
+              authorName: 'Joan Medina',
+              authorLogin: 'JMedina255',
+              authorEmail: 'jmedina@exodo.pe',
+              date: new Date().toISOString(),
+              htmlUrl: `https://github.com/${owner}/${repo}/commit/${'a'.repeat(40)}`,
+            },
+          ],
     };
   }
 

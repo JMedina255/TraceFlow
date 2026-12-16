@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
 import {
   FileText,
   CheckCircle2,
@@ -27,6 +27,8 @@ import { useProjectStore } from '../../store/useProjectStore';
 import { useRfcStore } from '../../store/useRfcStore';
 import { ecsService } from '../../services/ecs.service';
 import { rfcService } from '../../services/rfc.service';
+import { projectsApi } from '../../services/api/apiClient';
+import { traceFlowAdapter } from '../../services/api/apiAdapter';
 import type { ECS, Priority, ChangeCategory, RFC } from '../../types';
 
 interface FormData {
@@ -64,15 +66,17 @@ const SUGGESTED_ATTACHMENTS = [
 
 export const RfcCreateView: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { currentUser, activeRoleId } = useAuthStore();
-  const { activeProject, projects, setActiveProject } = useProjectStore();
+  const { activeProject, projects, setActiveProject, loadProjectsFromApi } = useProjectStore();
   const { createRfcAsync } = useRfcStore();
 
+  const requestedProjectId = new URLSearchParams(location.search).get('projectId') || '';
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [formData, setFormData] = useState<FormData>(() => ({
     ...INITIAL_FORM,
-    projectId: activeProject.id,
+    projectId: requestedProjectId || activeProject.id,
   }));
   const [prevActiveProjectId, setPrevActiveProjectId] = useState<string>(activeProject.id);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -81,11 +85,69 @@ export const RfcCreateView: React.FC = () => {
   const [showDiscardModal, setShowDiscardModal] = useState<boolean>(false);
   const [draftSavedToast, setDraftSavedToast] = useState<boolean>(false);
   const [customAttachment, setCustomAttachment] = useState<string>('');
+  const [apiProjectEcsList, setApiProjectEcsList] = useState<ECS[] | null>(null);
+  const [loadingProjectEcs, setLoadingProjectEcs] = useState<boolean>(false);
+
+  const isApiMode = traceFlowAdapter.isApiMode();
+  const selectedProjectId = formData.projectId || activeProject.id;
+
+  useEffect(() => {
+    if (!isApiMode || !currentUser) return;
+    void loadProjectsFromApi(currentUser);
+  }, [isApiMode, currentUser, loadProjectsFromApi]);
+
+  useEffect(() => {
+    if (!isApiMode || !currentUser || !selectedProjectId) {
+      setApiProjectEcsList(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingProjectEcs(true);
+    projectsApi
+      .getProjectById(selectedProjectId)
+      .then((res) => {
+        if (cancelled) return;
+        const rawEcs = Array.isArray(res.data?.ecs) ? res.data.ecs : [];
+        const mapped: ECS[] = rawEcs.map((item) => ({
+          id: String(item.id),
+          code: String(item.code || item.name || item.id),
+          projectId: String(res.data.id || selectedProjectId),
+          name: String(item.name || item.code || 'ECS'),
+          description: String(item.description || ''),
+          type: (item.item_type || 'DOCUMENTO_TECNICO') as ECS['type'],
+          currentLibrary: (item.current_library || 'TRABAJO') as ECS['currentLibrary'],
+          currentVersion: String(item.current_version || '1.0.0'),
+          filePath: String(item.file_path || ''),
+          sha256Checksum: String(item.sha256_checksum || ''),
+          lock: {
+            isLocked: Boolean(item.is_locked),
+            lockedByUserId: item.locked_by ? String(item.locked_by) : undefined,
+            lockedAt: item.locked_at ? String(item.locked_at) : undefined,
+          },
+          authorId: String(item.author_id || ''),
+          authorName: String(item.author_name || 'Responsable'),
+          createdAt: String(item.created_at || ''),
+          updatedAt: String(item.updated_at || item.created_at || ''),
+        }));
+        setApiProjectEcsList(mapped);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setApiProjectEcsList([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingProjectEcs(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isApiMode, currentUser, selectedProjectId]);
 
   if (!currentUser) return null;
 
-  // Sincronizar projectId si el proyecto activo cambia externamente desde el Topbar
-  if (activeProject.id !== prevActiveProjectId) {
+  // Sincronizar projectId si el proyecto activo cambia externamente desde el Topbar (solo cuando no vino query param explícito)
+  if (!requestedProjectId && activeProject.id !== prevActiveProjectId) {
     setPrevActiveProjectId(activeProject.id);
     setFormData((prev) => ({
       ...prev,
@@ -94,9 +156,10 @@ export const RfcCreateView: React.FC = () => {
     }));
   }
 
-
   // Obtener ECS del proyecto seleccionado
-  const projectEcsList = ecsService.getAll(formData.projectId || activeProject.id);
+  const projectEcsList = isApiMode
+    ? (apiProjectEcsList ?? [])
+    : ecsService.getAll(selectedProjectId);
 
   // Previsualización del código correlativo unívoco siguiente
   const nextRfcCodePreview = rfcService.generateNextRfcCode();
@@ -269,6 +332,7 @@ export const RfcCreateView: React.FC = () => {
     setSubmitError(null);
   };
 
+  const selectedProject = projects.find((p) => p.id === selectedProjectId || p.code === selectedProjectId);
   const selectedEcs = projectEcsList.find((e) => e.id === formData.affectedEcsId);
 
   return (
@@ -286,7 +350,7 @@ export const RfcCreateView: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 mb-1.5 flex-wrap">
             <span className="px-2.5 py-0.5 rounded text-[11px] font-mono font-medium text-emerald-800 bg-emerald-50 border border-emerald-200">
-              Código Proyectado: {nextRfcCodePreview}
+              {isApiMode ? 'Código Correlativo: Asignado al radicar' : `Código Proyectado: ${nextRfcCodePreview}`}
             </span>
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-upt-primary flex items-center gap-2">
@@ -440,23 +504,37 @@ export const RfcCreateView: React.FC = () => {
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {projects.map((proj) => {
-                  const isSelected = (formData.projectId || activeProject.id) === proj.id;
+                  const isSelected = selectedProjectId === proj.id;
+                  const projStatus = String((proj as any).status || 'ACTIVO').toUpperCase();
+                  const isActiveStatus = projStatus === 'ACTIVO' || projStatus === 'ACTIVE';
                   return (
                     <div
                       key={proj.id}
                       onClick={() => handleProjectSelect(proj.id)}
+                      data-testid={`rfc-project-card-${proj.code}`}
                       className={`p-3.5 rounded-xl border text-left cursor-pointer transition-all ${
                         isSelected
                           ? 'bg-blue-50 border-upt-bright text-upt-primary shadow-xs ring-1 ring-upt-bright/30'
                           : 'bg-white border-upt-border text-upt-text-secondary hover:border-upt-bright/50 hover:bg-upt-bg'
                       }`}
                     >
-                      <div className="flex items-center justify-between mb-1">
+                      <div className="flex items-center justify-between mb-1 gap-1">
                         <span className="font-mono text-xs font-bold text-upt-primary">{proj.code}</span>
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${
+                            isActiveStatus
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {projStatus}
+                        </span>
                         {isSelected && <Check className="w-4 h-4 text-upt-bright" />}
                       </div>
                       <div className="text-xs font-semibold text-upt-text truncate">{proj.name}</div>
-                      <div className="text-[11px] text-upt-muted mt-1">Cliente: {proj.client}</div>
+                      <div className="text-[11px] text-upt-muted mt-1">
+                        Cliente: {proj.client || (proj as any).client_name || 'Organización activa'}
+                      </div>
                     </div>
                   );
                 })}
@@ -669,7 +747,11 @@ export const RfcCreateView: React.FC = () => {
                 </span>
               </div>
 
-              {projectEcsList.length === 0 ? (
+              {loadingProjectEcs ? (
+                <div className="p-4 rounded-xl bg-upt-bg border border-upt-border text-center text-upt-muted text-xs">
+                  Cargando elementos de configuración (ECS) del proyecto...
+                </div>
+              ) : projectEcsList.length === 0 ? (
                 <div className="p-4 rounded-xl bg-upt-bg border border-upt-border text-center text-upt-muted text-xs">
                   No se encontraron elementos de configuración registrados para este proyecto. Contacte al Administrador SCM.
                 </div>
@@ -985,7 +1067,7 @@ export const RfcCreateView: React.FC = () => {
             <div className="bg-upt-bg border border-upt-border rounded-xl p-4 space-y-3 font-mono text-xs">
               <div className="flex items-center justify-between border-b border-upt-border/80 pb-2">
                 <span className="text-upt-muted">Código de Expediente:</span>
-                <span className="font-bold text-emerald-700 text-sm">{createdRfc.code}</span>
+                <span data-testid="rfc-created-code" className="font-bold text-emerald-700 text-sm">{createdRfc.code}</span>
               </div>
               <div className="flex items-center justify-between border-b border-upt-border/80 pb-2">
                 <span className="text-upt-muted">Estado Inicial:</span>
@@ -995,11 +1077,15 @@ export const RfcCreateView: React.FC = () => {
               </div>
               <div className="flex items-center justify-between border-b border-upt-border/80 pb-2">
                 <span className="text-upt-muted">Proyecto Afectado:</span>
-                <span className="text-upt-text truncate max-w-[240px]">{createdRfc.projectName}</span>
+                <span className="text-upt-text truncate max-w-[260px]">
+                  {selectedProject ? `${selectedProject.code} · ${selectedProject.name}` : createdRfc.projectName}
+                </span>
               </div>
               <div className="flex items-center justify-between border-b border-upt-border/80 pb-2">
                 <span className="text-upt-muted">ECS Vinculado:</span>
-                <span className="text-upt-primary font-semibold truncate max-w-[240px]">{createdRfc.affectedEcsName}</span>
+                <span className="text-upt-primary font-semibold truncate max-w-[260px]">
+                  {selectedEcs ? `${selectedEcs.code} — ${selectedEcs.name}` : createdRfc.affectedEcsName}
+                </span>
               </div>
               <div className="flex items-center justify-between pt-1">
                 <span className="text-upt-muted">Fecha de Radicación:</span>

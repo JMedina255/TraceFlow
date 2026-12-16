@@ -648,6 +648,44 @@ export class ProjectPlanningService {
     return { snapshot, planning };
   }
 
+  async inspectScmSetupState(
+    project: ProjectEntity,
+    accounts: ProjectDirectoryAccount[],
+    client: pg.PoolClient,
+  ) {
+    const [{ snapshot, planning }, setup, team] = await Promise.all([
+      this.loadScmPlanning(project, client),
+      this.planningRepo.findSetupByProjectId(project.id, client),
+      this.planningRepo.findTeamRolesByProjectId(project.id, client),
+    ]);
+    const teamConfig = snapshot && await this.planningRepo.hasTeamRevisions(client)
+      ? await this.loadTeamConfigurationState({
+          project,
+          snapshotId: snapshot.id,
+          planningRevisionId: planning?.confirmed?.id ?? planning?.draft?.id ?? null,
+          accounts,
+          team,
+          includeDraft: false,
+          client,
+        })
+      : null;
+    const officialEcs = await this.projectsRepo.findEcsByProjectId(project.id, client);
+    const deliverables = snapshot && await this.planningRepo.hasDeliverablesRevisions(client)
+      ? await this.loadDeliverablesConfigurationState({
+          project,
+          snapshot,
+          planning,
+          teamConfig,
+          accounts,
+          teamRoles: team,
+          officialEcs,
+          includeDraft: false,
+          client,
+        })
+      : null;
+    return { snapshot, planning, setup, teamConfig, deliverables };
+  }
+
   private validateScmDeliverableRaci(confirmed: DeliverablesRevision, confirmedMembers: ReadonlySet<string>): number {
     const required = confirmed.config.items.filter(item =>
       item.isMandatory || item.requirement === 'MANDATORY_GATE' || item.requirement === 'MANDATORY_BASELINE');
@@ -660,139 +698,158 @@ export class ProjectPlanningService {
   }
 
   async validateScmTeamEligibility(id: string, caller: AuthenticatedUser) {
-    return this.withScmEligibilityContext(id, caller, async ({ client, project, organizationId, accounts }) => {
-      const invitations = await this.usersRepo.findPendingProjectInvitations(organizationId, project.id, client);
-      if (invitations.length > 0) {
-        throw new PreconditionFailedException({ code: 'TEAM_PENDING_INVITATIONS', count: invitations.length });
-      }
-      const { snapshot, planning } = await this.loadScmPlanning(project, client);
-      if (!snapshot || !planning?.confirmed) {
-        throw new PreconditionFailedException({ code: 'TEAM_METHODOLOGY_OR_PLANNING_UNCONFIRMED' });
-      }
-      const team = await this.planningRepo.findTeamRolesByProjectId(project.id, client);
-      const teamConfig = await this.loadTeamConfigurationState({
-        project, snapshotId: snapshot.id, planningRevisionId: planning.confirmed.id,
-        accounts, team, includeDraft: false, client,
-      });
-      const confirmedTeam = teamConfig?.confirmed;
-      if (!confirmedTeam) {
-        throw new PreconditionFailedException({ code: 'TEAM_UNCONFIRMED' });
-      }
-      if (teamConfig.revalidation.required) {
-        throw new PreconditionFailedException({ code: 'TEAM_REVALIDATION_REQUIRED', reasons: teamConfig.revalidation.reasons });
-      }
-      const assignments = confirmedTeam.config.assignments;
-      const confirmedMembers = new Set([caller.id, ...assignments.map(member => member.userId)]);
-      let missingResponsibilities: string[];
-      try {
-        if (accounts.some(account => confirmedMembers.has(account.id) && account.profiles.includes('PU-08'))) {
-          throw new ForbiddenException('Violación SoD: PU-08 no puede integrar el equipo SCM.');
-        }
-        const { config } = validateAndNormalizeTeamConfig({
-          snapshot, planning, managerId: caller.id, accounts, assignments, invitations: [],
-        });
-        missingResponsibilities = config.coverage.pendingMandatoryResponsibilities;
-        const rolesByUser = new Map<string, string[]>();
-        for (const role of team) {
-          if (role.status !== 'ACTIVE' || !role.role_code) continue;
-          const roles = rolesByUser.get(role.user_id) ?? [];
-          roles.push(role.role_code);
-          rolesByUser.set(role.user_id, roles);
-        }
-        for (const roles of rolesByUser.values()) validateSodRoleCombination(roles, 'Equipo activo');
-      } catch (error) {
-        if (!(error instanceof BadRequestException || error instanceof ForbiddenException)) throw error;
-        throw new PreconditionFailedException({ code: 'TEAM_INVALID', reasons: [error.message] });
-      }
-      if (missingResponsibilities.length > 0) {
-        throw new PreconditionFailedException({ code: 'TEAM_RESPONSIBILITIES_MISSING', reasons: missingResponsibilities });
-      }
-      const deliverables = await this.loadDeliverablesConfigurationState({
-        project, snapshot, planning, teamConfig, accounts, teamRoles: team,
-        officialEcs: await this.projectsRepo.findEcsByProjectId(project.id, client), includeDraft: false, client,
-      });
-      if (!deliverables?.confirmed) {
-        throw new PreconditionFailedException({ code: 'TEAM_DELIVERABLES_UNCONFIRMED' });
-      }
-      if (deliverables.revalidation.required) {
-        throw new PreconditionFailedException({
-          code: 'TEAM_DELIVERABLES_REVALIDATION_REQUIRED', reasons: deliverables.revalidation.reasons,
-        });
-      }
-      return {
-        eligible: true, projectId: project.id, teamRevisionId: confirmedTeam.id, snapshotId: snapshot.id,
-        planningRevisionId: planning.confirmed.id, deliverablesRevisionId: deliverables.confirmed.id,
-        requiredDeliverables: this.validateScmDeliverableRaci(deliverables.confirmed, confirmedMembers),
-      };
+    return this.withScmEligibilityContext(id, caller, (context) =>
+      this.validateScmTeamEligibilityInContext({ ...context, caller }));
+  }
+
+  async validateScmTeamEligibilityInContext(context: {
+    client: pg.PoolClient;
+    project: ProjectEntity;
+    organizationId: string;
+    accounts: ProjectDirectoryAccount[];
+    caller: AuthenticatedUser;
+  }) {
+    const { client, project, organizationId, accounts, caller } = context;
+    const invitations = await this.usersRepo.findPendingProjectInvitations(organizationId, project.id, client);
+    if (invitations.length > 0) {
+      throw new PreconditionFailedException({ code: 'TEAM_PENDING_INVITATIONS', count: invitations.length });
+    }
+    const { snapshot, planning } = await this.loadScmPlanning(project, client);
+    if (!snapshot || !planning?.confirmed) {
+      throw new PreconditionFailedException({ code: 'TEAM_METHODOLOGY_OR_PLANNING_UNCONFIRMED' });
+    }
+    const team = await this.planningRepo.findTeamRolesByProjectId(project.id, client);
+    const teamConfig = await this.loadTeamConfigurationState({
+      project, snapshotId: snapshot.id, planningRevisionId: planning.confirmed.id,
+      accounts, team, includeDraft: false, client,
     });
+    const confirmedTeam = teamConfig?.confirmed;
+    if (!confirmedTeam) {
+      throw new PreconditionFailedException({ code: 'TEAM_UNCONFIRMED' });
+    }
+    if (teamConfig.revalidation.required) {
+      throw new PreconditionFailedException({ code: 'TEAM_REVALIDATION_REQUIRED', reasons: teamConfig.revalidation.reasons });
+    }
+    const assignments = confirmedTeam.config.assignments;
+    const confirmedMembers = new Set([caller.id, ...assignments.map(member => member.userId)]);
+    let missingResponsibilities: string[];
+    try {
+      if (accounts.some(account => confirmedMembers.has(account.id) && account.profiles.includes('PU-08'))) {
+        throw new ForbiddenException('Violación SoD: PU-08 no puede integrar el equipo SCM.');
+      }
+      const { config } = validateAndNormalizeTeamConfig({
+        snapshot, planning, managerId: caller.id, accounts, assignments, invitations: [],
+      });
+      missingResponsibilities = config.coverage.pendingMandatoryResponsibilities;
+      const rolesByUser = new Map<string, string[]>();
+      for (const role of team) {
+        if (role.status !== 'ACTIVE' || !role.role_code) continue;
+        const roles = rolesByUser.get(role.user_id) ?? [];
+        roles.push(role.role_code);
+        rolesByUser.set(role.user_id, roles);
+      }
+      for (const roles of rolesByUser.values()) validateSodRoleCombination(roles, 'Equipo activo');
+    } catch (error) {
+      if (!(error instanceof BadRequestException || error instanceof ForbiddenException)) throw error;
+      throw new PreconditionFailedException({ code: 'TEAM_INVALID', reasons: [error.message] });
+    }
+    if (missingResponsibilities.length > 0) {
+      throw new PreconditionFailedException({ code: 'TEAM_RESPONSIBILITIES_MISSING', reasons: missingResponsibilities });
+    }
+    const deliverables = await this.loadDeliverablesConfigurationState({
+      project, snapshot, planning, teamConfig, accounts, teamRoles: team,
+      officialEcs: await this.projectsRepo.findEcsByProjectId(project.id, client), includeDraft: false, client,
+    });
+    if (!deliverables?.confirmed) {
+      throw new PreconditionFailedException({ code: 'TEAM_DELIVERABLES_UNCONFIRMED' });
+    }
+    if (deliverables.revalidation.required) {
+      throw new PreconditionFailedException({
+        code: 'TEAM_DELIVERABLES_REVALIDATION_REQUIRED', reasons: deliverables.revalidation.reasons,
+      });
+    }
+    return {
+      eligible: true, projectId: project.id, teamRevisionId: confirmedTeam.id, snapshotId: snapshot.id,
+      planningRevisionId: planning.confirmed.id, deliverablesRevisionId: deliverables.confirmed.id,
+      requiredDeliverables: this.validateScmDeliverableRaci(deliverables.confirmed, confirmedMembers),
+    };
   }
 
   async validateScmMethodologyEligibility(id: string, caller: AuthenticatedUser) {
-    return this.withScmEligibilityContext(id, caller, async ({ client, project, accounts }) => {
-      const { snapshot, planning } = await this.loadScmPlanning(project, client);
-      if (!snapshot) {
-        throw new PreconditionFailedException({ code: 'METHODOLOGY_UNCONFIRMED' });
+    return this.withScmEligibilityContext(id, caller, (context) =>
+      this.validateScmMethodologyEligibilityInContext({ ...context, caller }));
+  }
+
+  async validateScmMethodologyEligibilityInContext(context: {
+    client: pg.PoolClient;
+    project: ProjectEntity;
+    accounts: ProjectDirectoryAccount[];
+    caller: AuthenticatedUser;
+  }) {
+    const { client, project, accounts, caller } = context;
+    const { snapshot, planning } = await this.loadScmPlanning(project, client);
+    if (!snapshot) {
+      throw new PreconditionFailedException({ code: 'METHODOLOGY_UNCONFIRMED' });
+    }
+    if (!planning?.confirmed) {
+      throw new PreconditionFailedException({ code: 'PLANNING_UNCONFIRMED' });
+    }
+    try {
+      const { hash } = validatePlanning(snapshot, planning.confirmed.activities);
+      if (hash !== planning.confirmed.contentHash) {
+        throw new BadRequestException('La planificación confirmada debe coincidir con el cronograma vigente.');
       }
-      if (!planning?.confirmed) {
-        throw new PreconditionFailedException({ code: 'PLANNING_UNCONFIRMED' });
-      }
-      try {
-        const { hash } = validatePlanning(snapshot, planning.confirmed.activities);
-        if (hash !== planning.confirmed.contentHash) {
-          throw new BadRequestException('La planificación confirmada debe coincidir con el cronograma vigente.');
-        }
-      } catch (error) {
-        if (!(error instanceof BadRequestException)) throw error;
-        throw new PreconditionFailedException({ code: 'PLANNING_INCONSISTENT', reasons: [error.message] });
-      }
-      const team = await this.planningRepo.findTeamRolesByProjectId(project.id, client);
-      const teamConfig = await this.loadTeamConfigurationState({
-        project, snapshotId: snapshot.id, planningRevisionId: planning.confirmed.id,
-        accounts, team, includeDraft: false, client,
-      });
-      const confirmedTeam = teamConfig?.confirmed;
-      if (!confirmedTeam) {
-        throw new PreconditionFailedException({ code: 'TEAM_UNCONFIRMED' });
-      }
-      if (teamConfig.revalidation.required) {
-        throw new PreconditionFailedException({ code: 'TEAM_REVALIDATION_REQUIRED', reasons: teamConfig.revalidation.reasons });
-      }
-      const officialEcs = await this.projectsRepo.findEcsByProjectId(project.id, client);
-      const deliverables = await this.loadDeliverablesConfigurationState({
-        project, snapshot, planning, teamConfig, accounts, teamRoles: team, officialEcs, includeDraft: false, client,
-      });
-      const confirmed = deliverables?.confirmed;
-      if (!confirmed) {
-        throw new PreconditionFailedException({ code: 'DELIVERABLES_UNCONFIRMED' });
-      }
-      if (deliverables.revalidation.required) {
-        throw new PreconditionFailedException({
-          code: 'DELIVERABLES_REVALIDATION_REQUIRED', reasons: deliverables.revalidation.reasons,
-        });
-      }
-      const officialPhases = await this.planningRepo.findPhasesByProjectId(project.id, client);
-      const officialMilestones = await this.planningRepo.findMilestonesByProjectId(project.id, client);
-      const officialDeliverables = await this.planningRepo.findDeliverablesByProjectId(project.id, client);
-      try {
-        const { config, hash } = validateAndNormalizeDeliverablesConfig({
-          project, snapshot, planning, teamConfig, teamRoles: team, accounts,
-          officialPhases, officialMilestones, officialDeliverables, officialEcs, items: confirmed.config.items,
-        });
-        assertRequiredBaselineDeliverables(snapshot, config.items);
-        if (hash !== confirmed.contentHash) {
-          throw new BadRequestException('La configuración confirmada de entregables debe revalidar sus referencias vigentes.');
-        }
-      } catch (error) {
-        if (!(error instanceof BadRequestException || error instanceof ForbiddenException || error instanceof NotFoundException)) throw error;
-        throw new PreconditionFailedException({ code: 'DELIVERABLES_INCONSISTENT', reasons: [error.message] });
-      }
-      const confirmedMembers = new Set([caller.id, ...confirmedTeam.config.assignments.map(member => member.userId)]);
-      return {
-        eligible: true, projectId: project.id, snapshotId: snapshot.id, planningRevisionId: planning.confirmed.id,
-        teamRevisionId: confirmedTeam.id, deliverablesRevisionId: confirmed.id,
-        requiredDeliverables: this.validateScmDeliverableRaci(confirmed, confirmedMembers),
-      };
+    } catch (error) {
+      if (!(error instanceof BadRequestException)) throw error;
+      throw new PreconditionFailedException({ code: 'PLANNING_INCONSISTENT', reasons: [error.message] });
+    }
+    const team = await this.planningRepo.findTeamRolesByProjectId(project.id, client);
+    const teamConfig = await this.loadTeamConfigurationState({
+      project, snapshotId: snapshot.id, planningRevisionId: planning.confirmed.id,
+      accounts, team, includeDraft: false, client,
     });
+    const confirmedTeam = teamConfig?.confirmed;
+    if (!confirmedTeam) {
+      throw new PreconditionFailedException({ code: 'TEAM_UNCONFIRMED' });
+    }
+    if (teamConfig.revalidation.required) {
+      throw new PreconditionFailedException({ code: 'TEAM_REVALIDATION_REQUIRED', reasons: teamConfig.revalidation.reasons });
+    }
+    const officialEcs = await this.projectsRepo.findEcsByProjectId(project.id, client);
+    const deliverables = await this.loadDeliverablesConfigurationState({
+      project, snapshot, planning, teamConfig, accounts, teamRoles: team, officialEcs, includeDraft: false, client,
+    });
+    const confirmed = deliverables?.confirmed;
+    if (!confirmed) {
+      throw new PreconditionFailedException({ code: 'DELIVERABLES_UNCONFIRMED' });
+    }
+    if (deliverables.revalidation.required) {
+      throw new PreconditionFailedException({
+        code: 'DELIVERABLES_REVALIDATION_REQUIRED', reasons: deliverables.revalidation.reasons,
+      });
+    }
+    const officialPhases = await this.planningRepo.findPhasesByProjectId(project.id, client);
+    const officialMilestones = await this.planningRepo.findMilestonesByProjectId(project.id, client);
+    const officialDeliverables = await this.planningRepo.findDeliverablesByProjectId(project.id, client);
+    try {
+      const { config, hash } = validateAndNormalizeDeliverablesConfig({
+        project, snapshot, planning, teamConfig, teamRoles: team, accounts,
+        officialPhases, officialMilestones, officialDeliverables, officialEcs, items: confirmed.config.items,
+      });
+      assertRequiredBaselineDeliverables(snapshot, config.items);
+      if (hash !== confirmed.contentHash) {
+        throw new BadRequestException('La configuración confirmada de entregables debe revalidar sus referencias vigentes.');
+      }
+    } catch (error) {
+      if (!(error instanceof BadRequestException || error instanceof ForbiddenException || error instanceof NotFoundException)) throw error;
+      throw new PreconditionFailedException({ code: 'DELIVERABLES_INCONSISTENT', reasons: [error.message] });
+    }
+    const confirmedMembers = new Set([caller.id, ...confirmedTeam.config.assignments.map(member => member.userId)]);
+    return {
+      eligible: true, projectId: project.id, snapshotId: snapshot.id, planningRevisionId: planning.confirmed.id,
+      teamRevisionId: confirmedTeam.id, deliverablesRevisionId: confirmed.id,
+      requiredDeliverables: this.validateScmDeliverableRaci(confirmed, confirmedMembers),
+    };
   }
 
   async getTeamDirectory(id: string, caller: AuthenticatedUser) {

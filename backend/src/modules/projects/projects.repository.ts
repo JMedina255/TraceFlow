@@ -98,7 +98,18 @@ export class ProjectsRepository {
 
   async findAll(): Promise<ProjectEntity[]> {
     if (this.db.getDatabaseMode() === 'postgres') {
-      const res = await this.db.query<ProjectEntity>('SELECT * FROM traceflow.project ORDER BY code ASC');
+      const res = await this.db.query<ProjectEntity>(`
+        SELECT p.*,
+          CASE
+            WHEN pm.current_snapshot_id IS NOT NULL THEN COALESCE(mt.name, pms.methodology_code, pm.methodology_type)
+            ELSE NULL
+          END AS methodology_type
+        FROM traceflow.project p
+        LEFT JOIN traceflow.project_methodology pm ON pm.project_id = p.id
+        LEFT JOIN traceflow.project_methodology_snapshot pms ON pms.id = pm.current_snapshot_id
+        LEFT JOIN traceflow.methodology_template mt ON mt.id = COALESCE(pms.template_id, pm.active_template_id)
+        ORDER BY p.code ASC
+      `);
       return res.rows;
     }
     return [...this.projects];
@@ -106,7 +117,19 @@ export class ProjectsRepository {
 
   async findByIdOrCode(idOrCode: string, client?: pg.PoolClient): Promise<ProjectEntity | null> {
     if (this.db.getDatabaseMode() === 'postgres') {
-      const sql = 'SELECT * FROM traceflow.project WHERE id::text = $1 OR code = $1 LIMIT 1';
+      const sql = `
+        SELECT p.*,
+          CASE
+            WHEN pm.current_snapshot_id IS NOT NULL THEN COALESCE(mt.name, pms.methodology_code, pm.methodology_type)
+            ELSE NULL
+          END AS methodology_type
+        FROM traceflow.project p
+        LEFT JOIN traceflow.project_methodology pm ON pm.project_id = p.id
+        LEFT JOIN traceflow.project_methodology_snapshot pms ON pms.id = pm.current_snapshot_id
+        LEFT JOIN traceflow.methodology_template mt ON mt.id = COALESCE(pms.template_id, pm.active_template_id)
+        WHERE p.id::text = $1 OR p.code = $1
+        LIMIT 1
+      `;
       const res = client ? await client.query<ProjectEntity>(sql, [idOrCode])
         : await this.db.query<ProjectEntity>(sql, [idOrCode]);
       return res.rows.length > 0 ? res.rows[0] : null;

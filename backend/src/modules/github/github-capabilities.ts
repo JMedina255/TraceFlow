@@ -8,10 +8,10 @@ import {
 } from './github-diagnostics.js';
 
 const operations = ['CREATE_REF', 'DELETE_REF', 'UPDATE_REF'] as const;
-type RefOperation = typeof operations[number];
+export type RefOperation = typeof operations[number];
 const maxAgeMs = 24 * 60 * 60 * 1000;
 
-interface RefEvidence {
+export interface RefEvidence {
   installationId: number;
   repositoryId: number;
   ref: string;

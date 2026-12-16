@@ -114,6 +114,14 @@ export class ProjectsController {
     return { data: await this.planningService.validateScmTeamEligibility(id, user) };
   }
 
+  @Get(':id/setup/methodology-eligibility')
+  @ReadOnlySession()
+  @UseGuards(RolesGuard)
+  @Roles('PU-09')
+  async validateScmMethodologyEligibility(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return { data: await this.planningService.validateScmMethodologyEligibility(id, user) };
+  }
+
   @Get(':id/team-directory')
   async getTeamDirectory(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
     return { data: await this.planningService.getTeamDirectory(id, user) };

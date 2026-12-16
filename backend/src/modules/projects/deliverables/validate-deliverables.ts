@@ -159,6 +159,20 @@ function collectSnapshotCatalogs(snapshot: ProjectMethodologySnapshotEntity | nu
   return { phaseMap, milestones, deliverables };
 }
 
+export function assertRequiredBaselineDeliverables(
+  snapshot: ProjectMethodologySnapshotEntity,
+  items: DeliverableConfigItem[],
+): void {
+  const mandatory = new Set(items.filter(item => item.isMandatory &&
+    (item.requirement === 'MANDATORY_GATE' || item.requirement === 'MANDATORY_BASELINE')).map(item => item.code));
+  const missing = collectSnapshotCatalogs(snapshot).deliverables
+    .filter(item => item.isBaselineItem && !mandatory.has(normalizeCodeToken(item.deliverableCode)))
+    .map(item => item.deliverableCode);
+  if (missing.length > 0) {
+    throw new BadRequestException(`Entregables obligatorios de línea base ausentes o marcados como opcionales: ${missing.join(', ')}.`);
+  }
+}
+
 export function validateAndNormalizeDeliverablesConfig(params: {
   project: ProjectEntity;
   snapshot: ProjectMethodologySnapshotEntity | null;

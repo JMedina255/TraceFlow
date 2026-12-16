@@ -471,4 +471,8 @@ if ($LASTEXITCODE) { throw 'Restauración fallida' }
 ## SESSION-08 — GIT-07-LIVE-R (2026-12-16)
 
 - **Sincronización live en CERT · PASS.** GitHub devolvió HTTP 202 para el push y la apertura del PR #1. PostgreSQL, API y Chromium con PU-09 confirmaron `PROCESSED` y `AUTORIZADO` para el mismo SHA y expediente, con una única transición ECS. Los 60 registros de auditoría pasaron SHA-256. [HANDOFF §84](docs/evidence/mvp-h01/HANDOFF.md#84-session-08--git-07-live-r-2026-12-16).
-- **Cierre · BLOQUEADO.** El PR #1 se fusionó en su rama temporal y el PR #2 incorporó esa rama a `master` del sandbox. `traceflow-mvp`, DEV, DEMO y el historial de CERT conservaron su estado previo. Se retiraron los procesos, el secreto y el acceso de CERT. Quedaron pendientes la restauración manual de la App, el retiro de las ramas temporales y la decisión del responsable sobre `master`. [HANDOFF §84](docs/evidence/mvp-h01/HANDOFF.md#84-session-08--git-07-live-r-2026-12-16).
+- **Incidencia al cierre de la ventana.** El PR #1 se fusionó en su rama temporal y el PR #2 incorporó esa rama a `master` del sandbox. Al expirar el túnel se retiraron los procesos, el secreto y el acceso de CERT. La recuperación remota se completó en GIT-07-CLOSE. [HANDOFF §84](docs/evidence/mvp-h01/HANDOFF.md#84-session-08--git-07-live-r-2026-12-16).
+
+## SESSION-08 — GIT-07-CLOSE (2026-12-16)
+
+- **GIT-07 · CERRADO.** GitHub confirmó por JWT el webhook desactivado, suscripciones vacías y permisos originales. El commit `3f9f6a14765c` del sandbox retiró el único archivo de prueba y produjo el mismo árbol que `d8a2e143d7dd`. Los dos PR conservaron su historial, las ramas temporales quedaron ausentes y `traceflow-mvp` conservó su SHA. Las huellas de DEV y DEMO y los registros históricos de CERT coincidieron con el respaldo. [HANDOFF §85](docs/evidence/mvp-h01/HANDOFF.md#85-session-08--git-07-close-2026-12-16).

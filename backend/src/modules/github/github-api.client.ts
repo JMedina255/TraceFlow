@@ -20,10 +20,21 @@ export interface InstallationToken {
   permissions?: Record<string, string>;
 }
 
+export interface GitHubAppWebhookConfigResult {
+  configured: boolean;
+  active: boolean;
+  url: string | null;
+  tlsVerified: boolean;
+  secretConfiguredOnGitHub: boolean;
+  contentType: string | null;
+  appEvents: string[];
+}
+
 export interface IGitHubApiClient {
   readonly isMock: boolean;
   generateAppJwt(): string;
   probeAppConnection(): Promise<GitHubAppProbeResult>;
+  getAppWebhookConfig(): Promise<GitHubAppWebhookConfigResult>;
   getInstallationAccessToken(installationId: number): Promise<InstallationToken>;
   getInstallation(installationId: number): Promise<GitHubInstallationDetails>;
   listInstallationRepositories(installationId: number, accessToken?: string): Promise<GitHubRepoDetails[]>;
@@ -148,6 +159,73 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
         app: null,
       };
     }
+  }
+
+  /**
+   * Inspects the GitHub App subscriptions and webhook configuration via App JWT
+   * without returning any secret value.
+   */
+  async getAppWebhookConfig(): Promise<GitHubAppWebhookConfigResult> {
+    const jwt = this.generateAppJwt();
+    const headers = {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${jwt}`,
+      'X-GitHub-Api-Version': '2022-11-28',
+    };
+    const [appRes, hookRes] = await Promise.all([
+      fetch('https://api.github.com/app', { headers, redirect: 'error', signal: AbortSignal.timeout(5000) }),
+      fetch('https://api.github.com/app/hook/config', { headers, redirect: 'error', signal: AbortSignal.timeout(5000) }),
+    ]);
+
+    if (!appRes.ok) {
+      throw Object.assign(new Error(`GitHub rechazó consulta /app (HTTP ${appRes.status}).`), { status: appRes.status });
+    }
+    const appData: any = await appRes.json();
+    const appEvents = Array.isArray(appData.events) ? appData.events.map(String) : [];
+
+    if (hookRes.status === 404) {
+      return {
+        configured: false,
+        active: false,
+        url: null,
+        tlsVerified: false,
+        secretConfiguredOnGitHub: false,
+        contentType: null,
+        appEvents,
+      };
+    }
+    if (!hookRes.ok) {
+      throw Object.assign(new Error(`GitHub rechazó consulta /app/hook/config (HTTP ${hookRes.status}).`), {
+        status: hookRes.status,
+      });
+    }
+
+    const hookData: any = await hookRes.json();
+    const rawUrl = typeof hookData.url === 'string' ? hookData.url.trim() : '';
+    let parsedUrl: URL | null = null;
+    try {
+      if (rawUrl) parsedUrl = new URL(rawUrl);
+    } catch {
+      parsedUrl = null;
+    }
+    const insecureRaw = hookData.insecure_ssl;
+    const insecureSslEnabled = insecureRaw === '1' || insecureRaw === 1 || insecureRaw === true;
+    const tlsVerified = Boolean(parsedUrl && parsedUrl.protocol === 'https:' && !insecureSslEnabled);
+    const secretConfiguredOnGitHub = Boolean(
+      typeof hookData.secret === 'string' ? hookData.secret.trim() : hookData.secret,
+    );
+    const sanitizedUrl = parsedUrl ? sanitizeGitHubDiagnosticText(`${parsedUrl.origin}${parsedUrl.pathname}`) : null;
+    const configured = Boolean(parsedUrl);
+
+    return {
+      configured,
+      active: configured && secretConfiguredOnGitHub,
+      url: sanitizedUrl,
+      tlsVerified,
+      secretConfiguredOnGitHub,
+      contentType: typeof hookData.content_type === 'string' ? hookData.content_type : null,
+      appEvents,
+    };
   }
 
   generateAppJwt(): string {
@@ -580,6 +658,18 @@ export class HttpGitHubApiClient implements IGitHubApiClient {
 @Injectable()
 export class MockGitHubApiClient implements IGitHubApiClient {
   readonly isMock = true;
+
+  async getAppWebhookConfig(): Promise<GitHubAppWebhookConfigResult> {
+    return {
+      configured: false,
+      active: false,
+      url: null,
+      tlsVerified: false,
+      secretConfiguredOnGitHub: false,
+      contentType: null,
+      appEvents: [],
+    };
+  }
 
   async getBranchRules(): Promise<string[]> {
     return [];

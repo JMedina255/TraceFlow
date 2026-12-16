@@ -48,6 +48,14 @@ export class GitHubEligibilityController {
       this.githubService.validateScmBranchPermissionsAndDependencies(project, client));
     return { data };
   }
+
+  @Get('webhook-eligibility')
+  @ReadOnlySession()
+  async validateScmWebhookEligibility(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    const data = await this.planningService.withScmEligibilityContext(id, user, ({ client, project }) =>
+      this.githubService.validateScmWebhookEligibility(project, client));
+    return { data };
+  }
 }
 
 @Controller('projects/:id/github')

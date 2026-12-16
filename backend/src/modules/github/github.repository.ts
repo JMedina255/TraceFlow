@@ -879,6 +879,106 @@ export class GitHubRepository {
   }
 
   /**
+   * Summarizes processed non-simulated push/pull_request webhook deliveries
+   * matching the project's active installation and repository for RN-12 eligibility.
+   */
+  async findWebhookEvidenceForActivation(
+    params: {
+      projectId: string;
+      installationId: number;
+      githubRepoId: number;
+      repoFullName: string;
+    },
+    client?: pg.PoolClient | null,
+  ): Promise<{
+    totalEventsForProject: number;
+    processedMatchingCount: number;
+    deliveryIds: string[];
+    eventTypes: string[];
+    latestProcessedAt: string | null;
+  }> {
+    const allowedCorrelation = new Set(['AUTORIZADO', 'OUT_OF_BAND', 'PENDIENTE_DE_CORRELACION']);
+    const allowedTypes = new Set(['push', 'pull_request']);
+    const expectedFullName = params.repoFullName.toLowerCase();
+
+    if (this.db.getDatabaseMode() === 'postgres') {
+      const tableRes = client
+        ? await client.query<{ available: boolean }>("SELECT to_regclass('traceflow.github_event') IS NOT NULL AS available")
+        : await this.db.query<{ available: boolean }>("SELECT to_regclass('traceflow.github_event') IS NOT NULL AS available");
+      if (!tableRes.rows[0]?.available) {
+        return { totalEventsForProject: 0, processedMatchingCount: 0, deliveryIds: [], eventTypes: [], latestProcessedAt: null };
+      }
+
+      const sql = `
+        SELECT delivery_id, event_type, processing_status, correlation_status, processed_at,
+               payload->>'simulated' AS simulated_flag,
+               payload->'repository'->>'full_name' AS payload_repo_full_name
+        FROM traceflow.github_event
+        WHERE project_id = $1 AND installation_id = $2 AND github_repo_id = $3
+        ORDER BY COALESCE(processed_at, created_at) DESC, id DESC;
+      `;
+      const res = client
+        ? await client.query(sql, [params.projectId, params.installationId, params.githubRepoId])
+        : await this.db.query(sql, [params.projectId, params.installationId, params.githubRepoId]);
+
+      const matching = res.rows.filter((row: any) => {
+        const type = String(row.event_type || '').toLowerCase();
+        const repoName = typeof row.payload_repo_full_name === 'string' ? row.payload_repo_full_name.toLowerCase() : null;
+        return (
+          row.processing_status === 'PROCESSED' &&
+          allowedCorrelation.has(String(row.correlation_status || '')) &&
+          allowedTypes.has(type) &&
+          row.simulated_flag !== 'true' &&
+          Boolean(row.processed_at) &&
+          (!repoName || repoName === expectedFullName)
+        );
+      });
+
+      const latest = matching[0]?.processed_at;
+      return {
+        totalEventsForProject: res.rows.length,
+        processedMatchingCount: matching.length,
+        deliveryIds: matching.slice(0, 10).map((r: any) => String(r.delivery_id)),
+        eventTypes: [...new Set(matching.map((r: any) => String(r.event_type).toLowerCase()))],
+        latestProcessedAt: latest instanceof Date ? latest.toISOString() : latest ? String(latest) : null,
+      };
+    }
+
+    const scopedEvents = this.mockEvents
+      .filter(
+        (evt) =>
+          evt.project_id === params.projectId &&
+          Number(evt.installation_id) === Number(params.installationId) &&
+          Number(evt.github_repo_id) === Number(params.githubRepoId),
+      )
+      .sort((a, b) => new Date(b.processed_at || b.created_at).getTime() - new Date(a.processed_at || a.created_at).getTime());
+
+    const matching = scopedEvents.filter((evt) => {
+      const payloadRepo =
+        typeof evt.payload?.repository?.full_name === 'string'
+          ? evt.payload.repository.full_name.toLowerCase()
+          : null;
+      return (
+        evt.processing_status === 'PROCESSED' &&
+        allowedCorrelation.has(String(evt.correlation_status || '')) &&
+        allowedTypes.has(evt.event_type.toLowerCase()) &&
+        evt.payload?.simulated !== true &&
+        Boolean(evt.processed_at) &&
+        (!payloadRepo || payloadRepo === expectedFullName)
+      );
+    });
+
+    const latestMock = matching[0]?.processed_at;
+    return {
+      totalEventsForProject: scopedEvents.length,
+      processedMatchingCount: matching.length,
+      deliveryIds: matching.slice(0, 10).map((e) => e.delivery_id),
+      eventTypes: [...new Set(matching.map((e) => e.event_type.toLowerCase()))],
+      latestProcessedAt: latestMock ? String(latestMock) : null,
+    };
+  }
+
+  /**
    * H04B-R04 / H04B-C: Reclamo transaccional seguro de eventos utilizando FOR UPDATE SKIP LOCKED
    * con claim_token criptográfico, control de lease y concurrencia garantizada.
    */

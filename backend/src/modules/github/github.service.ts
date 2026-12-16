@@ -671,7 +671,7 @@ export class GitHubService {
     expectedRepoId?: number | null,
     client?: pg.PoolClient,
   ) {
-    const { orgInstallation, permissions } = await this.resolveVerifiedOrgInstallation(project, installationId, client);
+    const { orgInstallation, installDetails, permissions } = await this.resolveVerifiedOrgInstallation(project, installationId, client);
     const id = orgInstallation.installation_id;
     const token = await this.getVerifiedInstallationToken(id);
     const catalog = await this.githubClient.listInstallationRepositories(id, token?.token).catch(() => {
@@ -694,7 +694,7 @@ export class GitHubService {
     if (repository.id !== authorized.id || repository.full_name.toLowerCase() !== requested) {
       throw new ForbiddenException('Los metadatos del repositorio difieren del catálogo autorizado.');
     }
-    return { orgInstallation, permissions, token, repository };
+    return { orgInstallation, installDetails, permissions, token, repository };
   }
 
   private evaluateScopedRepository(
@@ -1586,6 +1586,110 @@ export class GitHubService {
         branches,
       },
       warnings,
+    };
+  }
+
+  /**
+   * Validates RN-12 webhook readiness for SCM project activation in read-only mode,
+   * distinguishing historical delivery certification from current operational state.
+   */
+  async validateScmWebhookEligibility(project: ProjectEntity, client: pg.PoolClient) {
+    const { eligibility, scoped, revision } = await this.resolveScmGitHubEligibility(project, client);
+    const requiredSubscriptions = ['push', 'pull_request'] as const;
+
+    const evidence = await this.githubRepo.findWebhookEvidenceForActivation(
+      {
+        projectId: project.id,
+        installationId: revision.installationId,
+        githubRepoId: revision.githubRepoId,
+        repoFullName: revision.repoFullName,
+      },
+      client,
+    );
+    const historicalCertification = {
+      certified: evidence.processedMatchingCount > 0,
+      processedCount: evidence.processedMatchingCount,
+      totalEventsForProject: evidence.totalEventsForProject,
+      deliveryIds: evidence.deliveryIds,
+      eventTypes: evidence.eventTypes,
+      latestProcessedAt: evidence.latestProcessedAt,
+    };
+
+    const localSecretConfigured = Boolean(process.env.GITHUB_WEBHOOK_SECRET?.trim());
+    if (!localSecretConfigured) {
+      throw new PreconditionFailedException({
+        code: 'GITHUB_WEBHOOK_SECRET_MISSING',
+        operationalState: 'MISSING_SECRET',
+        historicalCertification,
+      });
+    }
+
+    const remoteHook = await this.githubClient.getAppWebhookConfig().catch(() => {
+      throw new PreconditionFailedException({
+        code: 'GITHUB_WEBHOOK_REMOTE_UNVERIFIED',
+        operationalState: 'REMOTE_UNVERIFIED',
+        historicalCertification,
+      });
+    });
+
+    if (!remoteHook.configured || !remoteHook.active || !remoteHook.url || !remoteHook.secretConfiguredOnGitHub) {
+      throw new PreconditionFailedException({
+        code: 'GITHUB_WEBHOOK_NOT_CONFIGURED',
+        operationalState: 'WEBHOOK_DISABLED',
+        historicalCertification,
+      });
+    }
+
+    if (!remoteHook.tlsVerified) {
+      throw new PreconditionFailedException({
+        code: 'GITHUB_WEBHOOK_TLS_REQUIRED',
+        operationalState: 'TLS_REQUIRED',
+        historicalCertification,
+      });
+    }
+
+    const appEvents = new Set(remoteHook.appEvents.map((event) => event.toLowerCase()));
+    const installEvents = Array.isArray(scoped.installDetails.events) && scoped.installDetails.events.length > 0
+      ? new Set(scoped.installDetails.events.map((event) => event.toLowerCase()))
+      : null;
+    const missingEvents = requiredSubscriptions.filter(
+      (event) => !appEvents.has(event) || (installEvents !== null && !installEvents.has(event)),
+    );
+    if (missingEvents.length > 0) {
+      throw new PreconditionFailedException({
+        code: 'GITHUB_WEBHOOK_SUBSCRIPTIONS_MISSING',
+        operationalState: 'SUBSCRIPTIONS_MISSING',
+        missingEvents,
+        historicalCertification,
+      });
+    }
+
+    if (!historicalCertification.certified) {
+      throw new PreconditionFailedException({
+        code: 'GITHUB_WEBHOOK_DELIVERY_EVIDENCE_REQUIRED',
+        operationalState: 'DELIVERY_EVIDENCE_REQUIRED',
+        historicalCertification,
+      });
+    }
+
+    return {
+      ...eligibility,
+      operationalState: 'OPERATIONAL_LIVE' as const,
+      rn12Compliant: true,
+      currentOperational: {
+        liveMode: true,
+        endpointPath: '/api/v1/github/webhook',
+        projectEndpointPath: `/api/v1/projects/${project.code}/github/webhook`,
+        secretConfigured: true,
+        remoteSecretConfigured: true,
+        webhookActive: true,
+        webhookUrl: remoteHook.url,
+        tlsVerified: true,
+        contentType: remoteHook.contentType,
+        requiredSubscriptions: [...requiredSubscriptions],
+        activeSubscriptions: remoteHook.appEvents,
+      },
+      historicalCertification,
     };
   }
 

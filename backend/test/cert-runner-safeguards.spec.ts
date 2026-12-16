@@ -1,8 +1,11 @@
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type pg from 'pg';
 import {
   assertCertLease, assertCertServer, blockLegacyRemoteCertification, requireCertRuntime, requireCertTarget,
 } from './helpers/cert-target.js';
+import { resolveRealPostgresPlan } from './scripts/run-real-postgres.js';
 
 const role = 'traceflow_cert_run_' + 'ab'.repeat(12);
 const password = 'cd'.repeat(32);
@@ -50,5 +53,48 @@ describe('Destino y sesión local CERT', () => {
   it('rechaza un PID declarado sin bloqueo y rol marcados en el clúster', async () => {
     const client = { query: vi.fn().mockResolvedValue({ rows: [{ held: false }] }) } as unknown as pg.Client;
     await expect(assertCertLease(client, 42, role)).rejects.toThrow(/sesión de certificación activa/);
+  });
+
+  it('rechaza selectores vacíos, desconocidos o destructivos sin confirmación y admite planes focalizados', () => {
+    expect(() => resolveRealPostgresPlan([])).toThrow(/Selector obligatorio/);
+    expect(() => resolveRealPostgresPlan([''])).toThrow(/Selector obligatorio/);
+    expect(() => resolveRealPostgresPlan(['--inexistente'])).toThrow(/Selector CERT inválido/);
+    expect(() => resolveRealPostgresPlan(['--full-reset'])).toThrow(/confirm-destructive-reset/);
+    expect(() => resolveRealPostgresPlan(['--act05-only', '--extra'])).toThrow(/Argumentos inesperados/);
+
+    expect(resolveRealPostgresPlan(['--act05-only', '--plan'])).toEqual({
+      selector: '--act05-only',
+      suites: ['test/real-postgres-act05-branches-eligibility.spec.ts'],
+      recoveryRole: '',
+      nonDestructive: true,
+      planOnly: true,
+    });
+    expect(resolveRealPostgresPlan(['--act06-only', '--plan'])).toEqual({
+      selector: '--act06-only',
+      suites: ['test/real-postgres-act06-webhook-eligibility.spec.ts'],
+      recoveryRole: '',
+      nonDestructive: true,
+      planOnly: true,
+    });
+
+    const backendDir = path.resolve(__dirname, '..');
+    const tsxCli = path.join(backendDir, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+    const runnerPath = path.join(backendDir, 'test', 'scripts', 'run-real-postgres.ts');
+
+    const emptyRun = spawnSync(process.execPath, [tsxCli, runnerPath], { cwd: backendDir, encoding: 'utf8' });
+    expect(emptyRun.status).toBe(1);
+    expect(emptyRun.stderr).toContain('Selector obligatorio');
+
+    const invalidRun = spawnSync(process.execPath, [tsxCli, runnerPath, '--desconocido'], { cwd: backendDir, encoding: 'utf8' });
+    expect(invalidRun.status).toBe(1);
+    expect(invalidRun.stderr).toContain('Selector CERT inválido');
+
+    const planRun = spawnSync(process.execPath, [tsxCli, runnerPath, '--act06-only', '--plan'], { cwd: backendDir, encoding: 'utf8' });
+    expect(planRun.status).toBe(0);
+    expect(JSON.parse(planRun.stdout.trim())).toEqual({
+      selector: '--act06-only',
+      suites: ['test/real-postgres-act06-webhook-eligibility.spec.ts'],
+      resetAllowed: false,
+    });
   });
 });

@@ -19,12 +19,15 @@ const mimcpSuites = [
   'test/real-postgres-mimcp-endpoints.spec.ts',
   httpSuite,
 ];
-const modes = new Map([
-  ['', [
-    'test/real-postgres-certification.spec.ts', h03Suite,
-    'test/real-postgres-h04a-certification.spec.ts', 'test/real-postgres-h04b-certification.spec.ts',
-    'test/real-postgres-mvp-h01-certification.spec.ts', ...mimcpSuites,
-  ]],
+const fullCertificationSuites = [
+  'test/real-postgres-certification.spec.ts', h03Suite,
+  'test/real-postgres-h04a-certification.spec.ts', 'test/real-postgres-h04b-certification.spec.ts',
+  'test/real-postgres-mvp-h01-certification.spec.ts', ...mimcpSuites,
+];
+const nonDestructiveModes = new Set([
+  '--git07-only', '--act02-only', '--act03-only', '--act04-only', '--act05-only', '--act06-only',
+]);
+const modes = new Map<string, string[]>([
   ['--http-only', [httpSuite]],
   ['--mimcp', mimcpSuites],
   ['--h03-only', [h03Suite]],
@@ -34,6 +37,7 @@ const modes = new Map([
   ['--act03-only', ['test/real-postgres-act03-methodology-eligibility.spec.ts']],
   ['--act04-only', ['test/real-postgres-act04-github-eligibility.spec.ts']],
   ['--act05-only', ['test/real-postgres-act05-branches-eligibility.spec.ts']],
+  ['--act06-only', ['test/real-postgres-act06-webhook-eligibility.spec.ts']],
   ['--b23-only', [httpSuite, '--testNamePattern', 'H02-B2[.]3']],
   ['--b31-only', [httpSuite, '--testNamePattern', 'H02-B3[.]1']],
   ['--b32-only', [httpSuite, '--testNamePattern', 'H02-B3[.]2']],
@@ -50,6 +54,64 @@ const modes = new Map([
   ['--c23-only', [httpSuite, '--testNamePattern', 'H02-C[.]2[.]3']],
   ['--c23r-only', [httpSuite, '--testNamePattern', 'H02-C[.]2[.]3-R']],
 ]);
+
+export interface RealPostgresExecutionPlan {
+  selector: string;
+  suites: string[] | null;
+  recoveryRole: string;
+  nonDestructive: boolean;
+  planOnly: boolean;
+}
+
+/**
+ * Resolves and validates the CERT runner arguments fail-closed so lost or empty
+ * arguments never trigger a destructive full-database certification run.
+ */
+export function resolveRealPostgresPlan(args: string[]): RealPostgresExecutionPlan {
+  const usage =
+    'Selector obligatorio. Uso: tsx test/scripts/run-real-postgres.ts <selector> [--plan] | --full-reset --confirm-destructive-reset | --cleanup-role=<rol>';
+  if (args.length === 0) throw new Error(usage);
+  const mode = args[0] ?? '';
+  if (!mode) throw new Error(usage);
+
+  if (mode === '--full-reset') {
+    if (args.length !== 2 || args[1] !== '--confirm-destructive-reset') {
+      throw new Error('La suite destructiva requiere exactamente: --full-reset --confirm-destructive-reset');
+    }
+    return {
+      selector: mode,
+      suites: fullCertificationSuites,
+      recoveryRole: '',
+      nonDestructive: false,
+      planOnly: false,
+    };
+  }
+
+  if (mode.startsWith('--cleanup-role=')) {
+    const recoveryRole = mode.slice('--cleanup-role='.length);
+    if (args.length !== 1 || !isCertRole(recoveryRole)) {
+      throw new Error('Identidad de limpieza CERT inválida.');
+    }
+    return { selector: mode, suites: null, recoveryRole, nonDestructive: true, planOnly: false };
+  }
+
+  const suites = modes.get(mode);
+  if (!suites) {
+    throw new Error(`Selector CERT inválido o desconocido: '${mode}'. ${usage}`);
+  }
+  const planOnly = args.length === 2 && args[1] === '--plan';
+  if (args.length > 2 || (args.length === 2 && !planOnly)) {
+    throw new Error(`Argumentos inesperados para '${mode}'. ${usage}`);
+  }
+
+  return {
+    selector: mode,
+    suites,
+    recoveryRole: '',
+    nonDestructive: nonDestructiveModes.has(mode),
+    planOnly,
+  };
+}
 
 async function cleanRole(admin: pg.Client, role: string): Promise<void> {
   if (!isCertRole(role)) throw new Error('Identidad de limpieza no válida.');
@@ -111,19 +173,15 @@ async function runVitest(suites: string[], env: NodeJS.ProcessEnv): Promise<numb
 }
 
 async function main(): Promise<number> {
-  const args = process.argv.slice(2);
-  const mode = args[0] ?? '';
-  const recovery = mode.startsWith('--cleanup-role=') ? mode.slice('--cleanup-role='.length) : '';
-  const suites = modes.get(mode);
-  const nonDestructive = ['--git07-only', '--act02-only', '--act03-only', '--act04-only', '--act05-only'].includes(mode);
-  if (nonDestructive && args.length === 2 && args[1] === '--plan') {
-    console.log(JSON.stringify({ selector: mode, suites, resetAllowed: false }));
+  const plan = resolveRealPostgresPlan(process.argv.slice(2));
+  const { selector: mode, suites, recoveryRole: recovery, nonDestructive, planOnly } = plan;
+  if (planOnly) {
+    console.log(JSON.stringify({ selector: mode, suites, resetAllowed: !nonDestructive }));
     return 0;
   }
-  if (args.length > 1 || (!suites && !isCertRole(recovery))) {
-    throw new Error('Uso: npm run test:real-postgres -- [--http-only|--mimcp|--h03-only|--git06-only|--git07-only|--act02-only|--act03-only|--act04-only|--act05-only|--b23-only|--b31-only|--b32-only|--b33-only|--b41-only|--b42-only|--b43-only|--b51-only|--b52-only|--b53-only|--c1-only|--c21-only|--c22-only|--c23-only|--c23r-only|--cleanup-role=<rol exacto>]');
+  if (nonDestructive && suites) {
+    console.log(JSON.stringify({ selector: mode, suites, resetAllowed: false }));
   }
-  if (nonDestructive) console.log(JSON.stringify({ selector: mode, suites, resetAllowed: false }));
   const url = requireCertTarget(process.env);
   const admin = new pg.Client(certAdminConfig());
   try {
@@ -180,10 +238,14 @@ async function main(): Promise<number> {
   }
 }
 
-main().then(
-  (status) => { process.exitCode = status; },
-  () => {
-    console.error('Certificación abortada. Verifique el destino local, la disponibilidad y la sesión CERT.');
-    process.exitCode = 1;
-  },
-);
+const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename);
+if (invokedDirectly) {
+  main().then(
+    (status) => { process.exitCode = status; },
+    (error: unknown) => {
+      const msg = error instanceof Error ? error.message : 'Error de ejecución CERT.';
+      console.error(`Certificación abortada: ${msg}`);
+      process.exitCode = 1;
+    },
+  );
+}

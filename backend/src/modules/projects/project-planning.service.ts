@@ -918,8 +918,18 @@ export class ProjectPlanningService {
         id: project.id, code: project.code, name: project.name,
         managerId: project.manager_id || project.created_by || null,
       },
-      completedSteps: [1, ...(teamCompleted ? [2] : []), ...(setup?.methodology_completed ? [3] : []),
-        ...(setup?.validation_completed ? [4] : [])],
+      completedSteps: [
+        1,
+        ...(teamCompleted ? [2] : []),
+        ...(setup?.methodology_completed ? [3] : []),
+        ...(setup?.validation_completed ? [4] : []),
+        ...(setup?.github_completed ? [5] : []),
+        ...((project.status || '').trim().toUpperCase() === 'ACTIVO' &&
+          setup?.wizard_completed &&
+          setup?.draft_payload?.da04?.da04Confirmed === true
+          ? [6]
+          : []),
+      ],
       methodology: snapshot ? {
         snapshotId: snapshot.id, code: snapshot.methodologyCode, version: snapshot.snapshotVersion,
       } : null,
@@ -1515,6 +1525,12 @@ export class ProjectPlanningService {
       ...(teamCompleted ? [2] : []),
       ...(methodologyCompleted ? [3] : []),
       ...(deliverablesCompleted ? [4] : []),
+      ...(setup?.github_completed ? [5] : []),
+      ...((project.status || '').trim().toUpperCase() === 'ACTIVO' &&
+        setup?.wizard_completed &&
+        setup?.draft_payload?.da04?.da04Confirmed === true
+        ? [6]
+        : []),
     ];
     return buildDeliverablesDirectory({
       project,

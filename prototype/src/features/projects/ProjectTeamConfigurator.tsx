@@ -15,6 +15,7 @@ import {
   PROJECT_ASSIGNABLE_ROLES,
   RACI_LABELS,
   createInitialTeamDraft,
+  getSingleEligibleOperationalRole,
   isProjectManagerPerson,
   suggestMimcpConfigForPerson,
   validateTeamConfiguration,
@@ -396,6 +397,10 @@ function ParticipantRoleCard({
   const hasSnapshot = directory.responsibilities.length > 0 || deliverables.length > 0;
   const isMember = person.projectAssigned || person.roles.length > 0;
   const isManager = isProjectManagerPerson(person, directory);
+  const singleAutoRole = !isMember ? getSingleEligibleOperationalRole(person) : null;
+  const showAutoProposalNote = Boolean(
+    singleAutoRole && draft.assignedRoles.length === 1 && draft.assignedRoles[0] === singleAutoRole,
+  );
   const [extraRole, setExtraRole] = useState<CanonicalRoleId>('PU-06');
   const [duplicateNotice, setDuplicateNotice] = useState('');
   const [selectedDeliverable, setSelectedDeliverable] = useState(deliverables[0]?.code ?? '');
@@ -483,6 +488,11 @@ function ParticipantRoleCard({
           {person.roles.length > 0 && (
             <p className="text-xs text-gray-600">
               <strong>Asignaciones actuales</strong> · {person.roles.map(role => [role.profile, role.title].filter(Boolean).join(' ')).join(' · ')}
+            </p>
+          )}
+          {showAutoProposalNote && singleAutoRole && (
+            <p className="text-[11px] font-medium text-indigo-800" data-testid={`auto-role-proposal-${person.code}`}>
+              Rol {singleAutoRole} propuesto automáticamente por perfil único elegible · Sujeto a confirmación manual.
             </p>
           )}
         </div>

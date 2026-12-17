@@ -3,51 +3,41 @@ skinparam shadowing false
 skinparam roundcorner 8
 skinparam defaultFontName Arial
 
-title <b>DG-INIT-07: Secuencia de Vinculación de Repositorio GitHub Existente (DA-03)</b>
+title <b>DG-INIT-07: Vinculación de Repositorio GitHub, UPDATE_REF y RN-12 (CU-33)</b>
 
-actor "Gestor / Arquitecto\n(PU-02 / PU-03)" as User
-boundary "Panel / Asistente UI\n(React SPA)" as UI
-control "ProjectsController\n(NestJS)" as ProjCtrl
+actor "Owner / Admin Org\n(App GitHub)" as OrgAdmin
+actor "Jefe de Proyecto\n(PU-09)" as Jefe
+boundary "ProjectGitHubConfig\n/ Diagnostics (SPA)" as UI
 control "GitHubController\n(NestJS)" as GHCtrl
-control "GitHubAppClientService\n(Backend Service)" as GHService
-control "GitHubCryptoService\n(AES-256-GCM)" as Crypto
-entity "GitHub API v3/v4\n(Remote)" as GitHub
-database "PostgreSQL 17\n(traceflow)" as DB
+control "GitHubService\n(Backend)" as GHService
+control "HttpGitHubApiClient\n(fetchGitHubRead 8s)" as GHClient
+entity "GitHub API v3 &\nWebhooks HMAC" as GitHub
+database "PostgreSQL 17.12\n(traceflow)" as DB
 control "AuditService\n(SHA-256)" as Audit
 
-User -> UI : 1. Selecciona "Vincular Repositorio Existente" e ingresa Owner/Repo
-UI -> GHCtrl : POST /api/v1/projects/:id/github/link\n{ repoOwner: "ÉXODO-ORG", repoName: "TraceFlow-Core" }
-activate GHCtrl
+OrgAdmin -> GitHub : Registra / autoriza instalación GitHub App\ny configura webhook (URL + secreto privado + TLS)
+OrgAdmin -> UI : Registra/sincroniza instalación orgánica\n(POST /github/installations o /organizations/:orgId/...)
 
-GHCtrl -> GHService : validateAndLinkRepository(projectId, owner, repo, user)
+Jefe -> UI : Selecciona instalación, repo y ramas\n(acciones diferenciadas respecto Admin GitHub)
+UI -> GHCtrl : POST /api/v1/projects/:id/github/link
+activate GHCtrl
+GHCtrl -> GHService : linkRepository(projectId, dto, user)
 activate GHService
 
-GHService -> GitHub : GET /repos/{owner}/{repo} (Verificar existencia y metadatos)
-GitHub --> GHService : 200 OK { id, full_name, default_branch, permissions }
+GHService -> GHClient : Consulta instalación, repositorio y rama exacta\n(JWT RS256 efímero en memoria + reintento 8s)
+GHClient -> GitHub : GET /app/installations/{id} · GET /repos/{owner}/{repo}
+GitHub --> GHClient : Metadatos, permisos y validación de rama
 
-alt Permisos insuficientes (requiere push / admin)
-    GHService --> GHCtrl : Excepción: Permisos insuficientes en el repositorio
-    GHCtrl --> UI : 403 Forbidden { code: 'GH_INSUFFICIENT_PERMISSIONS' }
-    UI --> User : Muestra mensaje de error y permisos requeridos
-else Permisos suficientes
-    GHService -> GitHub : POST /repos/{owner}/{repo}/hooks (Configura Webhook con secret)
-    GitHub --> GHService : 201 Created { id: webhook_id, active: true }
-
-    GHService -> Crypto : encryptSecret(webhookSecret)
-    Crypto --> GHService : { encryptedSecret, iv, tag }
-
-    GHService -> DB : INSERT / UPDATE traceflow.github_integration\n(status: 'VALIDATED', last_validated_at: NOW())
-    DB --> GHService : OK
-
-    GHService -> Audit : logEvent('GH_REPO_LINKED', projectId, user, 'SUCCESS')
-    Audit --> GHService : auditRecordId
-
-    GHService --> GHCtrl : { status: 'VALIDATED', repo: 'ÉXODO-ORG/TraceFlow-Core' }
-    GHCtrl --> UI : 200 OK { success: true, integration: {...} }
-    UI --> User : Muestra estado de integración "VALIDADO" y listo para activación
+alt Instalación ajena (403) / vínculo UNLINKED previo o permiso ausente
+    GHService --> GHCtrl : Rechaza recuperación por revalidación simple\n(exige revinculación formal -> v2)
+    GHCtrl --> UI : 403 / 412 Diagnóstico y acción correctiva
+else Repositorio e instalación válidos
+    GHService -> DB : Persiste github_integration (VALIDATED, versión [vN..v1])\ny confirma project_github_config_revision
+    GHService -> Audit : logEvent('GITHUB_REPO_LINKED', projectId, SHA-256)
+    GHService --> GHCtrl : 200 OK (catálogo de ramas refrescado sin Ctrl+F5)
+    GHCtrl --> UI : Muestra vínculo VALIDATED, UPDATE_REF y badges RN-12
 end
 
 deactivate GHService
 deactivate GHCtrl
-
 @enduml

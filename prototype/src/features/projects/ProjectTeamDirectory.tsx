@@ -14,6 +14,7 @@ import type {
 import { ProjectTeamConfigurator } from './ProjectTeamConfigurator';
 import { ProjectWizardSteps } from './ProjectWizardSteps';
 import {
+  createCandidateSelectionDraft,
   createInitialTeamDraft,
   hasTeamDraftChanges,
   hydrateTeamFromRevision,
@@ -196,18 +197,24 @@ function DirectoryContents({ directory, tab, onChangeTab, actionNotice, onNotice
   function toggle(id: string) {
     setActionError('');
     setActionNotice('');
-    setSelected(current => {
-      if (current.includes(id)) {
-        setDrafts(prev => {
-          if (!Object.hasOwn(prev, id)) return prev;
-          const next = { ...prev };
-          delete next[id];
-          return next;
-        });
-        return current.filter(item => item !== id);
+    if (selected.includes(id)) {
+      setSelected(current => current.filter(item => item !== id));
+      setDrafts(prev => {
+        if (!Object.hasOwn(prev, id)) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      return;
+    }
+    const candidate = directory.candidates.find(item => item.id === id);
+    if (candidate) {
+      const proposed = createCandidateSelectionDraft(candidate);
+      if (proposed.assignedRoles.length > 0) {
+        setDrafts(prev => (Object.hasOwn(prev, id) ? prev : { ...prev, [id]: proposed }));
       }
-      return [...current, id];
-    });
+    }
+    setSelected(current => [...current, id]);
   }
   function updateDraft(userId: string, next: TeamRoleDraft) {
     setActionError('');
@@ -333,7 +340,7 @@ function DirectoryContents({ directory, tab, onChangeTab, actionNotice, onNotice
         <aside className="space-y-3">
           <section aria-label="Selección temporal" className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-3">
             <h3 className="text-sm font-bold text-indigo-950">Selección temporal <span className="ml-1 tabular-nums">{shortlist.length}</span></h3>
-            <p className="mt-1 text-xs text-gray-700">{shortlist.length ? 'La selección se descarta al salir de esta vista.' : 'Selecciona candidatos para revisarlos aquí.'}</p>
+            <p className="mt-1 text-xs text-gray-700">{shortlist.length ? 'La selección es temporal hasta guardar borrador o confirmar equipo (si sales sin guardar se solicitará confirmación).' : 'Selecciona candidatos para revisarlos aquí.'}</p>
             {shortlist.length > 0 && <ul className="mt-3 space-y-2">
               {shortlist.map(person => (
                 <li key={person.id} className="flex items-center justify-between gap-2 rounded-md border border-indigo-100 bg-white px-2 py-1.5">

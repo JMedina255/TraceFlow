@@ -1,3 +1,4 @@
+import { CANONICAL_ROLES } from '../../types/auth';
 import type { CanonicalRoleId } from '../../types/auth';
 import type { RaciRoleType } from '../../types/methodology';
 import type {
@@ -91,6 +92,20 @@ export function isProjectManagerPerson(person: TeamDirectoryPerson, directory: T
 }
 
 /**
+ * Devuelve el único rol operativo elegible (PU-01..PU-07) si la persona cuenta
+ * exactamente con un perfil operativo activo (sin PU-08 y con cuenta/membresía activa).
+ */
+export function getSingleEligibleOperationalRole(person: TeamDirectoryPerson): CanonicalRoleId | null {
+  if (!person.accountActive || !person.membershipActive || person.profiles.includes('PU-08')) {
+    return null;
+  }
+  const eligible = uniqueStrings(
+    person.profiles.filter((code) => OPERATIONAL_SET.has(code)),
+  ) as CanonicalRoleId[];
+  return eligible.length === 1 ? eligible[0] : null;
+}
+
+/**
  * Crea el borrador base en memoria para un integrante actual o candidato seleccionado.
  */
 export function createInitialTeamDraft(person: TeamDirectoryPerson): TeamRoleDraft {
@@ -106,6 +121,22 @@ export function createInitialTeamDraft(person: TeamDirectoryPerson): TeamRoleDra
     customResponsibility: '',
     activityCodes: [],
     deliverableLinks: [],
+  };
+}
+
+/**
+ * Al seleccionar un candidato nuevo con un único perfil operativo elegible,
+ * prepropone ese rol en el borrador en memoria sujeto a confirmación manual.
+ */
+export function createCandidateSelectionDraft(person: TeamDirectoryPerson): TeamRoleDraft {
+  const base = createInitialTeamDraft(person);
+  if (base.assignedRoles.length > 0) return base;
+  const singleRole = getSingleEligibleOperationalRole(person);
+  if (!singleRole) return base;
+  return {
+    ...base,
+    assignedRoles: [singleRole],
+    functionalTitle: base.functionalTitle || CANONICAL_ROLES[singleRole]?.label || '',
   };
 }
 

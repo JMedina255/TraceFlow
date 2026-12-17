@@ -81,6 +81,7 @@ export interface ActivationEligibilityResult {
     historicalCertification: {
       certified: boolean;
       processedCount: number;
+      totalEventsForProject?: number;
       deliveryIds: string[];
       eventTypes: string[];
       latestProcessedAt: string | null;
@@ -98,9 +99,12 @@ interface ExtractedErrorPayload {
   branch?: string;
   missingBaseBranch?: string;
   operationalState?: string;
+  remoteFailureKind?: 'TIMEOUT' | 'REMOTE_REJECTION' | 'TRANSIENT_REMOTE';
+  remoteHttpStatus?: number | null;
   historicalCertification?: {
     certified: boolean;
     processedCount: number;
+    totalEventsForProject?: number;
     deliveryIds: string[];
     eventTypes: string[];
     latestProcessedAt: string | null;
@@ -363,6 +367,13 @@ export class ProjectActivationService {
           branch: typeof obj.branch === 'string' ? obj.branch : undefined,
           missingBaseBranch: typeof obj.missingBaseBranch === 'string' ? obj.missingBaseBranch : undefined,
           operationalState: typeof obj.operationalState === 'string' ? obj.operationalState : undefined,
+          remoteFailureKind:
+            obj.remoteFailureKind === 'TIMEOUT' ||
+            obj.remoteFailureKind === 'REMOTE_REJECTION' ||
+            obj.remoteFailureKind === 'TRANSIENT_REMOTE'
+              ? obj.remoteFailureKind
+              : undefined,
+          remoteHttpStatus: typeof obj.remoteHttpStatus === 'number' ? obj.remoteHttpStatus : null,
           historicalCertification: obj.historicalCertification as ExtractedErrorPayload['historicalCertification'],
           count: typeof obj.count === 'number' ? obj.count : undefined,
         };
@@ -460,6 +471,20 @@ export class ProjectActivationService {
           summary: `La configuración GitHub requiere revalidación por cambios vigentes${reasonsText}.`,
           correctiveAction: 'Revisa el diagnóstico GitHub y confirma una nueva revisión actualizada.',
         };
+      case 'GITHUB_REMOTE_UNVERIFIED':
+        if (payload.remoteFailureKind === 'REMOTE_REJECTION') {
+          return {
+            summary: `GitHub rechazó la verificación remota de instalación o repositorio${payload.remoteHttpStatus ? ` (HTTP ${payload.remoteHttpStatus})` : ''}.`,
+            correctiveAction: 'Verifica que la instalación siga activa y con acceso al repositorio en GitHub.',
+          };
+        }
+        return {
+          summary:
+            payload.remoteFailureKind === 'TIMEOUT'
+              ? 'Tiempo de espera agotado al consultar la instalación o repositorio en GitHub API.'
+              : 'No se pudo contactar con GitHub API de forma transitoria al verificar el repositorio.',
+          correctiveAction: 'Reintenta con «Revalidar»; las operaciones respaldadas por DA-04 siguen vigentes si el vínculo no fue revocado.',
+        };
       default:
         return {
           summary: payload.message || `No fue posible validar la integración GitHub (${payload.code}).`,
@@ -487,6 +512,20 @@ export class ProjectActivationService {
         return {
           summary: `La rama remota '${payload.branch ?? ''}' tiene protección o reglas en conflicto con TraceFlow.`,
           correctiveAction: 'Alinea el estado de protección de la rama en la configuración Git o en GitHub.',
+        };
+      case 'GITHUB_REMOTE_UNVERIFIED':
+        if (payload.remoteFailureKind === 'REMOTE_REJECTION') {
+          return {
+            summary: `GitHub rechazó la consulta remota de ramas o reglas${payload.remoteHttpStatus ? ` (HTTP ${payload.remoteHttpStatus})` : ''}.`,
+            correctiveAction: 'Confirma permisos Metadata/Contents y acceso al repositorio en la GitHub App.',
+          };
+        }
+        return {
+          summary:
+            payload.remoteFailureKind === 'TIMEOUT'
+              ? 'Tiempo de espera agotado al consultar ramas o reglas en GitHub API.'
+              : 'Fallo remoto transitorio al verificar ramas y dependencias en GitHub API.',
+          correctiveAction: 'Ejecuta «Revalidar» para confirmar el estado actual de las ramas en GitHub.',
         };
       default:
         return {
@@ -526,10 +565,32 @@ export class ProjectActivationService {
           correctiveAction: 'Habilita las suscripciones Push y Pull request en la GitHub App e instalación.',
           blocked: true,
         };
-      case 'GITHUB_WEBHOOK_DELIVERY_EVIDENCE_REQUIRED':
+      case 'GITHUB_WEBHOOK_DELIVERY_EVIDENCE_REQUIRED': {
+        const totalReceived = payload.historicalCertification?.totalEventsForProject ?? 0;
+        const reasonExtra =
+          totalReceived > 0
+            ? ` Existen ${totalReceived} entrega(s) registrada(s), pero ninguna acredita RN-12 (solo cuentan entregas PROCESSED reales de tipo push o pull_request del repositorio autorizado con correlación AUTORIZADO, OUT_OF_BAND o PENDIENTE_DE_CORRELACION; eventos ping, fallidos, simulados o con correlación NONE no son elegibles).`
+            : '';
         return {
-          summary: 'No existe evidencia de entregas reales procesadas para el repositorio autorizado (RN-12).',
-          correctiveAction: 'Registra o verifica una entrega webhook válida (push/pull_request) para este repositorio.',
+          summary: `No existe evidencia de entregas reales procesadas para el repositorio autorizado (RN-12).${reasonExtra}`,
+          correctiveAction: 'Registra o reenvía una entrega real de tipo push o pull_request con cambios para el repositorio autorizado.',
+          blocked: false,
+        };
+      }
+      case 'GITHUB_WEBHOOK_REMOTE_UNVERIFIED':
+        if (payload.remoteFailureKind === 'REMOTE_REJECTION') {
+          return {
+            summary: `GitHub rechazó la consulta de configuración del webhook de la App${payload.remoteHttpStatus ? ` (HTTP ${payload.remoteHttpStatus})` : ''}.`,
+            correctiveAction: 'Verifica el App ID, clave privada PEM y permisos de la GitHub App en GitHub.',
+            blocked: true,
+          };
+        }
+        return {
+          summary:
+            payload.remoteFailureKind === 'TIMEOUT'
+              ? 'Tiempo de espera agotado al verificar la configuración del webhook en GitHub API.'
+              : 'No se pudo verificar el webhook en GitHub API por un fallo remoto transitorio.',
+          correctiveAction: 'Reintenta con «Revalidar» para confirmar la disponibilidad del webhook en GitHub.',
           blocked: false,
         };
       default:
@@ -590,18 +651,23 @@ export class ProjectActivationService {
     const rawTeamConfirmed = Boolean(rawState.teamConfig?.confirmed) && !rawState.teamConfig?.revalidation.required;
 
     if (teamResult || (teamBlockedOnlyByLaterStep && rawTeamConfirmed)) {
-      const assignedCount = rawState.teamConfig?.confirmed?.config.assignments.length ?? 0;
+      const uniqueMemberIds = new Set([
+        caller.id,
+        ...(rawState.teamConfig?.confirmed?.config.assignments.map((member) => member.userId) ?? []),
+      ]);
+      const coveredCount = uniqueMemberIds.size;
       checks.push({
         key: 'team',
         label: 'Equipo y roles SCM',
         passed: true,
         status: 'APPROVED',
-        summary: `Equipo confirmado sin conflictos SoD (${assignedCount + 1} integrante(s) cubiertos).`,
+        summary: `Equipo confirmado sin conflictos SoD (${coveredCount} integrante(s) cubiertos).`,
         errorCode: null,
         correctiveAction: null,
         targetStep: null,
         details: {
           teamRevisionId: rawState.teamConfig?.confirmed?.id ?? teamResult?.teamRevisionId ?? null,
+          memberCount: coveredCount,
         },
       });
     } else {
@@ -736,9 +802,15 @@ export class ProjectActivationService {
 
     // 5. GitHub live link + acreditación (ACT-04)
     let ghElig: Awaited<ReturnType<GitHubService['validateScmGitHubEligibility']>> | null = null;
+    let resolvedGh: Awaited<ReturnType<GitHubService['validateScmGitHubEligibilityWithContext']>> | undefined;
     let ghErr: ExtractedErrorPayload | null = null;
     try {
-      ghElig = await this.githubService.validateScmGitHubEligibility(project, client);
+      if (typeof this.githubService.validateScmGitHubEligibilityWithContext === 'function') {
+        resolvedGh = await this.githubService.validateScmGitHubEligibilityWithContext(project, client);
+        ghElig = resolvedGh.eligibility;
+      } else {
+        ghElig = await this.githubService.validateScmGitHubEligibility(project, client);
+      }
       checks.push({
         key: 'github',
         label: 'Repositorio e integración GitHub live',
@@ -759,15 +831,19 @@ export class ProjectActivationService {
     } catch (error) {
       ghErr = this.extractErrorPayload(error);
       const desc = this.describeGitHubError(ghErr);
+      const blocked =
+        ghErr.code === 'GITHUB_LIVE_REQUIRED' ||
+        (ghErr.code === 'GITHUB_REMOTE_UNVERIFIED' && ghErr.remoteFailureKind === 'REMOTE_REJECTION');
       checks.push({
         key: 'github',
         label: 'Repositorio e integración GitHub live',
         passed: false,
-        status: ghErr.code === 'GITHUB_LIVE_REQUIRED' ? 'BLOCKED' : 'PENDING',
+        status: blocked ? 'BLOCKED' : 'PENDING',
         summary: desc.summary,
         errorCode: ghErr.code,
         correctiveAction: desc.correctiveAction,
         targetStep: 'github',
+        ...(ghErr.remoteFailureKind ? { details: { remoteFailureKind: ghErr.remoteFailureKind, remoteHttpStatus: ghErr.remoteHttpStatus ?? null } } : {}),
       });
     }
 
@@ -775,7 +851,7 @@ export class ProjectActivationService {
     let branchResult: Awaited<ReturnType<GitHubService['validateScmBranchPermissionsAndDependencies']>> | null = null;
     if (ghElig) {
       try {
-        branchResult = await this.githubService.validateScmBranchPermissionsAndDependencies(project, client);
+        branchResult = await this.githubService.validateScmBranchPermissionsAndDependencies(project, client, resolvedGh);
         checks.push({
           key: 'branches',
           label: 'Ramas, dependencias y permisos GitHub',
@@ -794,15 +870,19 @@ export class ProjectActivationService {
       } catch (error) {
         const branchErr = this.extractErrorPayload(error);
         const desc = this.describeBranchesError(branchErr);
+        const blocked =
+          branchErr.code === 'GITHUB_BRANCH_RULE_CONFLICT' ||
+          (branchErr.code === 'GITHUB_REMOTE_UNVERIFIED' && branchErr.remoteFailureKind === 'REMOTE_REJECTION');
         checks.push({
           key: 'branches',
           label: 'Ramas, dependencias y permisos GitHub',
           passed: false,
-          status: branchErr.code === 'GITHUB_BRANCH_RULE_CONFLICT' ? 'BLOCKED' : 'PENDING',
+          status: blocked ? 'BLOCKED' : 'PENDING',
           summary: desc.summary,
           errorCode: branchErr.code,
           correctiveAction: desc.correctiveAction,
           targetStep: 'github',
+          ...(branchErr.remoteFailureKind ? { details: { remoteFailureKind: branchErr.remoteFailureKind, remoteHttpStatus: branchErr.remoteHttpStatus ?? null } } : {}),
         });
       }
     } else {
@@ -824,11 +904,12 @@ export class ProjectActivationService {
     let historicalCertification: ActivationEligibilityResult['references']['historicalCertification'] = null;
     if (ghElig) {
       try {
-        webhookResult = await this.githubService.validateScmWebhookEligibility(project, client);
+        webhookResult = await this.githubService.validateScmWebhookEligibility(project, client, resolvedGh);
         webhookOperationalState = webhookResult.operationalState;
         historicalCertification = {
           certified: webhookResult.historicalCertification.certified,
           processedCount: webhookResult.historicalCertification.processedCount,
+          totalEventsForProject: webhookResult.historicalCertification.totalEventsForProject,
           deliveryIds: webhookResult.historicalCertification.deliveryIds,
           eventTypes: webhookResult.historicalCertification.eventTypes,
           latestProcessedAt: webhookResult.historicalCertification.latestProcessedAt,
@@ -867,6 +948,7 @@ export class ProjectActivationService {
           details: {
             operationalState: webhookOperationalState,
             historicalCertification,
+            ...(hookErr.remoteFailureKind ? { remoteFailureKind: hookErr.remoteFailureKind, remoteHttpStatus: hookErr.remoteHttpStatus ?? null } : {}),
           },
         });
       }

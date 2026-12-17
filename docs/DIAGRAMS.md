@@ -4,9 +4,9 @@
 > **Repositorio:** `TraceFlow`
 > **Documento:** `docs/DIAGRAMS.md`
 > **Fuente Oficial de Diagramas (SSOT)**
-> **Versión:** 1.0
-> **Fecha:** 2026-09-30
-> **Estado General:** APROBADO
+> **Versión:** 2.1 (`DOC-MVP-04`, línea base `fe87552`)
+> **Fecha:** 2026-12-16
+> **Estado General:** HOMOLOGADO (134 fuentes `.puml` / 23 actualizadas al MVP Fases 0–IV)
 
 ---
 
@@ -28,9 +28,9 @@ Durante la auditoría del documento maestro `FD03-EPIS-Informe_SRS.md` y de los 
 | [DG-01](#dg-01--organigrama-del-c-sharkteam-y-entorno-cliente) | Organigrama del C-SharkTeam y Entorno Cliente | Estructura Organizacional | APROBADO | 1.0 |
 | [DG-02](#dg-02--diagrama-de-actividades-del-proceso-actual-as-is) | Diagrama de Actividades del Proceso Actual (AS-IS) | Actividades | REVISION | 1.0 |
 | [DG-03](#dg-03--diagrama-del-proceso-propuesto-de-gestión-de-cambios-to-be-v2) | Diagrama del Proceso Propuesto de Gestión de Cambios (TO-BE v2) | Actividades (Swimlanes) | APROBADO | 2.0 |
-| [DG-04](#dg-04--diagrama-de-paquetes-arquitecturales) | Diagrama de Paquetes Arquitecturales de TraceFlow SCM | Paquetes | APROBADO | 1.1 |
-| [DG-05](#dg-05--diagrama-general-de-casos-de-uso) | Diagrama General de Casos de Uso | Casos de Uso | APROBADO | 1.1 |
-| [DG-06](#dg-06--casos-de-uso-administración-de-usuarios-y-proyectos) | Casos de Uso: Administración de Usuarios y Proyectos | Casos de Uso | APROBADO | 1.0 |
+| [DG-04](#dg-04--diagrama-de-paquetes-arquitecturales) | Diagrama de Paquetes Arquitecturales de TraceFlow SCM | Paquetes | HOMOLOGADO | 2.1 |
+| [DG-05](#dg-05--diagrama-general-de-casos-de-uso) | Diagrama General de Casos de Uso (`PU-01..PU-09`, `CU-01..35`) | Casos de Uso | HOMOLOGADO | 2.1 |
+| [DG-06](#dg-06--casos-de-uso-administración-de-usuarios-y-proyectos) | Casos de Uso: Usuarios, Organizaciones y Proyectos | Casos de Uso | HOMOLOGADO | 2.1 |
 | [DG-07](#dg-07--casos-de-uso-registro-y-evaluación-de-rfc-e-incidencias) | Casos de Uso: Registro y Evaluación de RFC e Incidencias | Casos de Uso | APROBADO | 1.1 |
 | [DG-08](#dg-08--casos-de-uso-scm-core-ecs-bibliotecas-y-líneas-base) | Casos de Uso: SCM Core (ECS, Bibliotecas y Líneas Base) | Casos de Uso | APROBADO | 1.0 |
 | [DG-09](#dg-09--casos-de-uso-implementación-y-validación-de-calidad) | Casos de Uso: Implementación y Validación de Calidad | Casos de Uso | APROBADO | 1.1 |
@@ -102,12 +102,12 @@ Durante la auditoría del documento maestro `FD03-EPIS-Informe_SRS.md` y de los 
 | [DG-13](#dg-13--modelo-lógico-de-la-arquitectura-traceflow-scm) | Modelo Lógico de la Arquitectura TraceFlow SCM | Componentes / Arquitectura Física | PENDIENTE (SAD) | 1.0 |
 | [DG-SAD-A01](#dg-sad-a01--contexto-arquitectónico-de-traceflow-scm-fase-de-análisis) | Contexto Arquitectónico de TraceFlow SCM (Fase de Análisis) | Contexto / Arquitectura Conceptual | APROBADO | 1.0 |
 | [DG-SAD-A02](#dg-sad-a02--arquitectura-lógica-conceptual-de-traceflow-scm) | Arquitectura Lógica Conceptual de TraceFlow SCM | Paquetes / Arquitectura Conceptual | APROBADO | 1.0 |
-| [DG-D01](#dg-d01--arquitectura-física-de-traceflow-scm) | Arquitectura Física de TraceFlow SCM | Componentes / Arquitectura Física | BORRADOR (SAD Diseño) | 0.2 |
-| [DG-D02](#dg-d02--componentes-del-monolito-modular-backend) | Componentes del Monolito Modular Backend (MOD-01..09) | Componentes / Modularidad | BORRADOR (SAD Diseño) | 0.2 |
-| [DG-D03](#dg-d03--modelo-relacional-lógico-de-base-de-datos) | Modelo Relacional Lógico de Base de Datos | Entidad-Relación / Lógico | BORRADOR (SAD Diseño) | 0.2 |
-| [DG-D04](#dg-d04--arquitectura-de-storage-y-bibliotecas) | Arquitectura de Storage y Transición entre 3 Bibliotecas | Componentes / Almacenamiento | BORRADOR (SAD Diseño) | 0.2 |
-| [DG-D05](#dg-d05--flujo-técnico-de-autenticación-y-autorización) | Flujo Técnico de Autenticación, RBAC y SoD | Interacción / Seguridad | BORRADOR (SAD Diseño) | 0.2 |
-| [DG-D06](#dg-d06--diagrama-de-despliegue-de-traceflow-scm) | Diagrama de Despliegue de TraceFlow SCM (Docker) | Despliegue / Nodos OCI | BORRADOR (SAD Diseño) | 0.2 |
+| [DG-D01](#dg-d01--arquitectura-física-de-traceflow-scm) | Arquitectura Física de TraceFlow SCM (Actual vs Objetivo) | Componentes / Arquitectura Física | HOMOLOGADO | 2.1 |
+| [DG-D02](#dg-d02--componentes-del-monolito-modular-backend) | Componentes del Monolito Modular NestJS (11 Módulos `AppModule`) | Componentes / Modularidad | HOMOLOGADO | 2.1 |
+| [DG-D03](#dg-d03--modelo-relacional-lógico-de-base-de-datos) | Modelo Relacional Lógico de Base de Datos *(Histórico conciliado)* | Entidad-Relación / Lógico | CONSERVADO | 0.2 |
+| [DG-D04](#dg-d04--arquitectura-de-storage-y-bibliotecas) | Arquitectura de Storage y Transición entre 3 Bibliotecas | Componentes / Almacenamiento | CONSERVADO | 0.2 |
+| [DG-D05](#dg-d05--flujo-técnico-de-autenticación-y-autorización) | Flujo Técnico de Autenticación, RBAC y SoD | Interacción / Seguridad | CONSERVADO | 0.2 |
+| [DG-D06](#dg-d06--diagrama-de-despliegue-de-traceflow-scm) | Topología de Despliegue (DEV / CERT / DEMO y Objetivo Laboratorio) | Despliegue / Nodos | HOMOLOGADO | 2.1 |
 | [DG-DSEQ-04](#dg-dseq-04--registrar-solicitud-de-cambio-rfc) | Secuencia Diseño: Registrar Solicitud de Cambio (CU-04) | Secuencia Técnica | BORRADOR (SAD Diseño) | 0.2 |
 | [DG-DSEQ-08](#dg-dseq-08--emitir-orden-de-cambio-ecneco) | Secuencia Diseño: Emitir Orden de Cambio (CU-08) | Secuencia Técnica | BORRADOR (SAD Diseño) | 0.2 |
 | [DG-DSEQ-10](#dg-dseq-10--efectuar-check-out-y-bloqueo-de-sincronización) | Secuencia Diseño: Efectuar Check-Out y Bloqueo (CU-10, CU-11) | Secuencia Técnica | BORRADOR (SAD Diseño) | 0.2 |
@@ -117,12 +117,12 @@ Durante la auditoría del documento maestro `FD03-EPIS-Informe_SRS.md` y de los 
 | [DG-DSEQ-21](#dg-dseq-21--ejecutar-rollback-de-ecs) | Secuencia Diseño: Ejecutar Rollback de ECS (CU-21) | Secuencia Técnica | BORRADOR (SAD Diseño) | 0.2 |
 | [DG-DSEQ-29](#dg-dseq-29--validar-aceptación-del-cambio-por-el-usuario-uat) | Secuencia Diseño: Validar Aceptación UAT (CU-29) | Secuencia Técnica | BORRADOR (SAD Diseño) | 0.2 |
 | [DG-DSEQ-30](#dg-dseq-30--autorizar-cambio-menor-por-vía-delegada) | Secuencia Diseño: Autorizar Cambio Menor (CU-30) | Secuencia Técnica | BORRADOR (SAD Diseño) | 0.2 |
-| [DG-UWE-NAV-01](#dg-uwe-nav-01--modelo-general-de-navegación-uwe-traceflow-scm) | Modelo General de Navegación UWE (TraceFlow SCM) | Navegación (UWE) | BORRADOR — DISEÑO UWE | 0.1 |
-| [DG-UWE-NAV-02](#dg-uwe-nav-02--navegación-uwe-perfil-solicitante-pu-01) | Navegación UWE: Perfil Solicitante (PU-01) | Navegación (UWE) | BORRADOR — DISEÑO UWE | 0.1 |
-| [DG-UWE-NAV-03](#dg-uwe-nav-03--navegación-uwe-perfil-analista-de-requerimientos--gestor-pu-02) | Navegación UWE: Perfil Analista de Requerimientos / Gestor (PU-02) | Navegación (UWE) | BORRADOR — DISEÑO UWE | 0.1 |
-| [DG-UWE-NAV-04](#dg-uwe-nav-04--navegación-uwe-perfil-arquitecto--especialista-técnico-pu-03) | Navegación UWE: Perfil Arquitecto / Especialista Técnico (PU-03) | Navegación (UWE) | BORRADOR — DISEÑO UWE | 0.1 |
-| [DG-UWE-NAV-05](#dg-uwe-nav-05--navegación-uwe-perfil-comité-de-control-de-cambios-ccb-pu-04) | Navegación UWE: Perfil Comité de Control de Cambios (CCB) (PU-04) | Navegación (UWE) | BORRADOR — DISEÑO UWE | 0.1 |
-| [DG-UWE-NAV-06](#dg-uwe-nav-06--navegación-uwe-perfil-administrador-de-configuración--bibliotecario-pu-05) | Navegación UWE: Perfil Administrador de Configuración / Bibliotecario (PU-05) | Navegación (UWE) | BORRADOR — DISEÑO UWE | 0.1 |
+| [DG-UWE-NAV-01](#dg-uwe-nav-01--modelo-general-de-navegación-uwe-traceflow-scm) | Modelo General de Navegación UWE (TraceFlow SCM) | Navegación (UWE) | HOMOLOGADO | 2.1 |
+| [DG-UWE-NAV-02](#dg-uwe-nav-02--navegación-uwe-perfil-solicitante-pu-01) | Navegación UWE: Perfil Solicitante (PU-01) | Navegación (UWE) | CONSERVADO | 0.1 |
+| [DG-UWE-NAV-03](#dg-uwe-nav-03--navegación-uwe-perfil-analista-de-requerimientos--gestor-pu-02) | Navegación UWE: Perfil Analista de Requerimientos / Gestor (PU-02) | Navegación (UWE) | HOMOLOGADO | 2.1 |
+| [DG-UWE-NAV-04](#dg-uwe-nav-04--navegación-uwe-perfil-arquitecto--especialista-técnico-pu-03) | Navegación UWE: Perfil Arquitecto / Especialista Técnico (PU-03) | Navegación (UWE) | CONSERVADO | 0.1 |
+| [DG-UWE-NAV-05](#dg-uwe-nav-05--navegación-uwe-perfil-comité-de-control-de-cambios-ccb-pu-04) | Navegación UWE: Perfil Comité de Control de Cambios (CCB) (PU-04) | Navegación (UWE) | CONSERVADO | 0.1 |
+| [DG-UWE-NAV-06](#dg-uwe-nav-06--navegación-uwe-perfil-administrador-de-configuración--bibliotecario-pu-05) | Navegación UWE: Perfil Bibliotecario SCM (PU-05) | Navegación (UWE) | HOMOLOGADO | 2.1 |
 | [DG-UWE-NAV-07](#dg-uwe-nav-07--navegación-uwe-perfil-ingeniero-de-software--desarrollador-pu-06) | Navegación UWE: Perfil Ingeniero de Software / Desarrollador (PU-06) | Navegación (UWE) | BORRADOR — DISEÑO UWE | 0.1 |
 | [DG-UWE-NAV-08](#dg-uwe-nav-08--navegación-uwe-perfil-equipo-de-calidad--testing-pu-07) | Navegación UWE: Perfil Equipo de Calidad / Testing (PU-07) | Navegación (UWE) | BORRADOR — DISEÑO UWE | 0.1 |
 | [DG-UWE-PRES-01](#dg-uwe-pres-01--estructura-general-de-presentación-shell-global) | Estructura General de Presentación (Shell Global) | Presentación (UWE) | BORRADOR — DISEÑO UWE | 0.1 |
@@ -138,17 +138,17 @@ Durante la auditoría del documento maestro `FD03-EPIS-Informe_SRS.md` y de los 
 | [DG-UWE-PRES-11](#dg-uwe-pres-11--centro-de-suscripción-de-acta-uat) | Centro de Suscripción de Acta UAT | Presentación (UWE) | BORRADOR — DISEÑO UWE | 0.1 |
 | [DG-UWE-PRES-12](#dg-uwe-pres-12--gestión-de-línea-base-y-rollback-scm) | Gestión de Línea Base y Rollback SCM | Presentación (UWE) | BORRADOR — DISEÑO UWE | 0.1 |
 | [DG-UWE-PRES-13](#dg-uwe-pres-13--auditoría-inmutable-y-reportes-scm) | Auditoría Inmutable y Reportes SCM | Presentación (UWE) | BORRADOR — DISEÑO UWE | 0.1 |
-| [DG-INIT-01](#dg-init-01--contexto-del-sistema-to-be) | Contexto del Sistema (TraceFlow SCM TO-BE) | Contexto C4 / Inicialización | CANDIDATO (INIT-H01) | 1.0 |
-| [DG-INIT-02](#dg-init-02--arquitectura-por-componentes-backend-to-be) | Arquitectura por Componentes Backend TO-BE | Componentes / Monolito Modular | CANDIDATO (INIT-H01) | 1.0 |
-| [DG-INIT-03](#dg-init-03--modelo-de-organización-y-multiproyecto) | Modelo de Organización y Multiproyecto | Jerarquía / Multitenant | CANDIDATO (INIT-H01) | 1.0 |
-| [DG-INIT-04](#dg-init-04--ciclo-de-vida-del-proyecto) | Máquina de Estados del Ciclo de Vida del Proyecto | Estados / Ciclo de Vida | CANDIDATO (INIT-H01) | 1.0 |
-| [DG-INIT-05](#dg-init-05--asistente-de-inicialización) | Flujo de Actividades del Asistente de Inicialización | Actividades / Asistente 5 Pasos | CANDIDATO (INIT-H01) | 1.0 |
-| [DG-INIT-06](#dg-init-06--modelo-entidad-relación-conceptual-to-be) | Modelo Entidad-Relación Conceptual TO-BE | Entidad-Relación Conceptual | CANDIDATO (INIT-H01) | 1.0 |
-| [DG-INIT-07](#dg-init-07--secuencia-de-vinculación-de-repositorio-github) | Secuencia de Vinculación de Repositorio GitHub Existente | Secuencia de Integración | CANDIDATO (INIT-H01) | 1.0 |
-| [DG-INIT-08](#dg-init-08--secuencia-de-creación-de-nuevo-repositorio-github) | Secuencia de Creación de Nuevo Repositorio GitHub | Secuencia de Aprovisionamiento | CANDIDATO (INIT-H01) | 1.0 |
-| [DG-INIT-09](#dg-init-09--secuencia-de-activación-del-proyecto-con-salvaguarda-scm) | Secuencia de Activación del Proyecto con Salvaguarda SCM | Secuencia / Salvaguarda DA-04 | CANDIDATO (INIT-H01) | 1.0 |
-| [DG-INIT-10](#dg-init-10--mapa-de-navegación-del-frontend-to-be) | Mapa de Navegación del Frontend TO-BE (React Router) | Navegación UI / Frontend | CANDIDATO (INIT-H01) | 1.0 |
-| [DG-INIT-11](#dg-init-11--arquitectura-operativa-github-scm) | Arquitectura Operativa GitHub-SCM (Trazabilidad ECS, Commits, PRs y Puertas) | Arquitectura Operativa / Git-SCM | CANDIDATO (INIT-H01-R) | 1.0 |
+| [DG-INIT-01](#dg-init-01--contexto-del-sistema-traceflow-scm-to-be) | Contexto del Sistema (TraceFlow SCM Homologado) | Contexto C4 / Inicialización | HOMOLOGADO | 2.1 |
+| [DG-INIT-02](#dg-init-02--arquitectura-por-componentes-backend-to-be) | Arquitectura por Componentes Backend (`11` Módulos `AppModule`) | Componentes / Monolito Modular | HOMOLOGADO | 2.1 |
+| [DG-INIT-03](#dg-init-03--modelo-de-organización-y-multiproyecto) | Modelo de Organización y Multiproyecto (`PU-01..PU-09`, `DA-06`) | Jerarquía / Multitenant | HOMOLOGADO | 2.1 |
+| [DG-INIT-04](#dg-init-04--ciclo-de-vida-del-proyecto) | Máquina de Estados del Ciclo de Vida del Proyecto (`CU-35`) | Estados / Ciclo de Vida | HOMOLOGADO | 2.1 |
+| [DG-INIT-05](#dg-init-05--asistente-de-inicialización) | Flujo de Actividades del Asistente en 6 Etapas (`DA-05`) | Actividades / Asistente 6 Etapas | HOMOLOGADO | 2.1 |
+| [DG-INIT-06](#dg-init-06--modelo-entidad-relación-conceptual-to-be) | Modelo ER de Inicialización, `MIMCP` y GitHub (`fe87552`) | Entidad-Relación Conceptual | HOMOLOGADO | 2.1 |
+| [DG-INIT-07](#dg-init-07--secuencia-de-vinculación-de-repositorio-github) | Vinculación GitHub, `UPDATE_REF` y `RN-12` (`CU-33`) | Secuencia de Integración | HOMOLOGADO | 2.1 |
+| [DG-INIT-08](#dg-init-08--secuencia-de-creación-de-nuevo-repositorio-github) | Flujo de Soporte en Borrador — `create-draft` (Diferido) | Secuencia de Soporte | HOMOLOGADO | 2.1 |
+| [DG-INIT-09](#dg-init-09--secuencia-de-activación-del-proyecto-con-salvaguarda-scm) | Activación 7 Compuertas (`DA-04`) y Guardas SCM (`RN-13`) | Secuencia / Salvaguarda DA-04 | HOMOLOGADO | 2.1 |
+| [DG-INIT-10](#dg-init-10--mapa-de-navegación-del-frontend-to-be) | Mapa Real de Navegación Frontend (`AppRouter.tsx` — 25+4 rutas) | Navegación UI / Frontend | HOMOLOGADO | 2.1 |
+| [DG-INIT-11](#dg-init-11--arquitectura-operativa-github-scm) | Arquitectura Operativa GitHub-SCM (Activo vs Planificado) | Arquitectura Operativa / Git-SCM | HOMOLOGADO | 2.1 |
 
 ---
 
@@ -706,69 +706,54 @@ skinparam roundcorner 8
 skinparam defaultFontName Arial
 skinparam packageStyle rectangle
 
-title <b>TraceFlow SCM - Diagrama de Paquetes Arquitecturales</b>
+title <b>TraceFlow SCM - Diagrama de Paquetes Arquitecturales (Homologado)</b>
 
-package "Gobernanza y Seguridad" as PKG_GOB {
-    class "Autenticación y RBAC" as MOD_RBAC
-    class "Administración de Usuarios" as MOD_USER
+package "Gobernanza, Identidad y Organizaciones" as PKG_GOB {
+    class "Auth y Sesiones (MOD-01)" as MOD_RBAC
+    class "Usuarios / Invitaciones PU-08 (MOD-01)" as MOD_USER
+    class "Organizaciones y Membresías (MOD-10)" as MOD_ORG
 }
 
-package "Gestión de Proyectos" as PKG_PROJ {
-    class "Aislamiento de Proyectos" as MOD_PROJ
-    class "Asignación de Responsables" as MOD_RESP
+package "Gestión e Inicialización de Proyectos" as PKG_PROJ {
+    class "Proyectos y Asistente 6 Etapas (MOD-02)" as MOD_PROJ
+    class "Motor Metodológico MIMCP" as MOD_MIMCP
+    class "Activación 7 Compuertas DA-04" as MOD_ACT
 }
 
-package "Gestión de Configuración" as PKG_ECS {
-    class "Catálogo de ECS" as MOD_ECS
-    class "Identificación y Tipado" as MOD_TYPE
+package "Integración GitHub (MOD-11)" as PKG_GH {
+    class "Instalaciones App y Vínculo DA-03" as MOD_GH_LINK
+    class "Webhooks HMAC y Correlación GIT-07" as MOD_GH_HOOK
+    class "Resiliencia fetchGitHubRead" as MOD_GH_RES
 }
 
-package "Gestión de Bibliotecas" as PKG_LIB {
-    class "Biblioteca de Trabajo" as LIB_WRK
-    class "Biblioteca de Soporte" as LIB_SUP
-    class "Biblioteca Maestra" as LIB_MST
-    class "Bloqueos de Sincronización" as MOD_LOCK
+package "Configuración, Bibliotecas y Líneas Base" as PKG_ECS {
+    class "Catálogo ECS e Historial Rutas (MOD-03)" as MOD_ECS
+    class "Bibliotecas Trabajo/Soporte/Maestra y Locks (MOD-05)" as MOD_LIB
+    class "Líneas Base Congeladas CU-20 (MOD-05)" as MOD_BL
 }
 
-package "Control de Cambios" as PKG_CHG {
-    class "Gestión y Clasificación de RFC" as MOD_RFC
-    class "Análisis de Impacto Técnico" as MOD_IMP
-    class "Evaluación CCB (Cambios Mayores)" as MOD_CCB
-    class "Autorización Delegada (Cambios Menores)" as MOD_AUTH_MIN
-    class "Emisión de ECN/ECO" as MOD_ECN
-    class "Validación QA y Aceptación UAT" as MOD_QA_UAT
-    class "Orquestación Check-Out / Check-In" as MOD_ORQ
+package "Control de Cambios y Calidad" as PKG_CHG {
+    class "RFC, Subsanación e Impacto (MOD-04)" as MOD_RFC
+    class "Doble Llave y CCB (MOD-04)" as MOD_AUTH
+    class "ECN, Check-Out/In y Rollback (MOD-04/05)" as MOD_ECN
+    class "Certificación QA y UAT (MOD-06)" as MOD_QA_UAT
 }
 
-package "Soporte e Incidencias" as PKG_SUPP {
-    class "Tickets de Incidencias" as MOD_TCK
-    class "Derivación a RFC" as MOD_DERIV
+package "Trazabilidad, Soporte y Reportes" as PKG_AUD {
+    class "Auditoría Inmutable SHA-256 (MOD-07)" as MOD_AUD_LOG
+    class "Incidencias (MOD-08 - Pendiente)" as MOD_INC
+    class "Dashboard / Reportes (MOD-09 - Parcial)" as MOD_REP
 }
 
-package "Trazabilidad y Auditoría" as PKG_AUD {
-    class "Registro de Auditoría" as MOD_LOG
-    class "Verificación Criptográfica (SHA-256)" as MOD_SHA
-    class "Matriz de Trazabilidad RFC-ECN-ECS" as MOD_TRAC
-}
-
-package "Reportes" as PKG_REP {
-    class "Generador de Reportes e Inventarios" as MOD_RPT
-}
-
-' Relaciones de dependencia descritas en la sección 6.1.1 del SRS
-PKG_PROJ ..> PKG_GOB : <<use>> Seguridad
-PKG_ECS ..> PKG_GOB : <<use>> Seguridad
-PKG_CHG ..> PKG_GOB : <<use>> Seguridad
-
-PKG_LIB ..> PKG_ECS : administra ECS
-PKG_CHG ..> PKG_LIB : orquesta Check-Out / Check-In
-
-PKG_SUPP ..> PKG_CHG : deriva incidencia a RFC
-PKG_AUD <.. PKG_CHG : emite eventos de cambio
-PKG_AUD <.. PKG_ECS : emite eventos de configuración
-
-PKG_REP ..> PKG_AUD : consulta historial
-PKG_REP ..> PKG_LIB : consulta inventario
+PKG_PROJ ..> PKG_GOB : <<use>> DA-02, DA-06, PU-09
+PKG_PROJ ..> PKG_GH : <<use>> RN-12, UPDATE_REF, DA-04
+PKG_ECS ..> PKG_GOB : <<use>> RBAC, SoD, DA-06
+PKG_ECS ..> PKG_GH : <<use>> Lectura commits/árbol
+PKG_CHG ..> PKG_ECS : administra ECS y ECN
+PKG_CHG ..> PKG_GH : correlaciona evidencia (RN-13)
+PKG_AUD <.. PKG_PROJ : audita SHA-256
+PKG_AUD <.. PKG_ECS : audita SHA-256
+PKG_AUD <.. PKG_CHG : audita SHA-256
 @enduml
 ```
 
@@ -793,112 +778,110 @@ PKG_REP ..> PKG_LIB : consulta inventario
 skinparam shadowing false
 skinparam roundcorner 8
 skinparam defaultFontName Arial
+skinparam nodesep 12
+skinparam ranksep 28
 left to right direction
 
-title <b>TraceFlow SCM - Diagrama General de Casos de Uso</b>
+title <b>TraceFlow SCM - Diagrama General de Casos de Uso (Homologado PU-01..PU-09)</b>
 
 ' =========================================================
-' ACTORES CANÓNICOS
+' ACTORES CANÓNICOS Y ORGANIZACIONALES
 ' =========================================================
-actor "Solicitante" as ACT_SOL
-actor "Analista de Requerimientos / Gestor" as ACT_ANA
-actor "Arquitecto / Especialista Técnico" as ACT_ARQ
-actor "Comité de Control de Cambios (CCB)" as ACT_CCB
-actor "Administrador de Configuración / Bibliotecario" as ACT_ADM
-actor "Ingeniero de Software / Desarrollador" as ACT_DEV
-actor "Equipo de Calidad / Testing" as ACT_QA
+actor "Administrador del Sistema\n(PU-08)" as ACT_SYS
+actor "Owner / Admin\nde Organización" as ACT_ORG
+actor "Jefe de Proyecto\n(PU-09)" as ACT_JEF
+actor "Solicitante\n(PU-01)" as ACT_SOL
+actor "Analista / Gestor SCM\n(PU-02)" as ACT_ANA
+actor "Arquitecto Técnico\n(PU-03)" as ACT_ARQ
+actor "Comité CCB\n(PU-04)" as ACT_CCB
+actor "Bibliotecario SCM\n(PU-05)" as ACT_ADM
+actor "Desarrollador\n(PU-06)" as ACT_DEV
+actor "Equipo QA\n(PU-07)" as ACT_QA
 
-' =========================================================
-' PAQUETES FUNCIONALES
-' =========================================================
-rectangle "TraceFlow SCM" {
-    package "Gestión de Usuarios y Proyectos" {
+rectangle "TraceFlow SCM (Fases 0–IV Certificadas + Alcance Futuro)" {
+    package "Plataforma y Organización" {
         usecase "CU-01: Gestionar usuarios y roles" as UC01
-        usecase "CU-02: Crear y administrar proyectos" as UC02
+        usecase "CU-31: Administrar orgs y membresías" as UC31
+    }
+
+    package "Inicialización Híbrida (INIT-H01)" {
+        usecase "CU-02/32: Crear e inicializar (6 etapas)" as UC32
         usecase "CU-03: Consultar proyecto" as UC03
+        usecase "CU-33: Integrar repositorio GitHub (RN-12)" as UC33
+        usecase "CU-34: Configurar equipo, MIMCP y RACI" as UC34
+        usecase "CU-35: Activar SCM (7 compuertas DA-04)" as UC35
     }
 
-    package "Registro y Evaluación de la RFC" {
-        usecase "CU-04: Registrar Solicitud de Cambio (RFC)" as UC04
-        usecase "CU-05: Validar y clasificar la solicitud" as UC05
-        usecase "CU-06: Realizar análisis de impacto técnico" as UC06
-        usecase "CU-07: Evaluar viabilidad y aprobar/rechazar" as UC07
-        usecase "CU-08: Emitir Orden de Cambio (ECN/ECO)" as UC08
-        usecase "CU-30: Autorizar Cambio Menor" as UC30
+    package "Registro y Evaluación de RFC" {
+        usecase "CU-04/04.1: Registrar / Subsanar RFC" as UC04
+        usecase "CU-05: Validar y clasificar RFC" as UC05
+        usecase "CU-06: Análisis de impacto técnico" as UC06
+        usecase "CU-30: Autorizar Cambio Menor (Doble Llave)" as UC30
+        usecase "CU-07: Evaluar en CCB (Cambio Mayor)" as UC07
+        usecase "CU-08: Emitir Orden de Cambio (ECN)" as UC08
     }
 
-    package "Gestión de ECS y Bibliotecas" {
-        usecase "CU-09: Registrar ECS" as UC09
-        usecase "CU-10: Efectuar Check-Out (Soporte → Trabajo)" as UC10
-        usecase "CU-11: Aplicar bloqueo de sincronización" as UC11
-        usecase "CU-12: Efectuar Check-In (Trabajo → Maestra/Soporte)" as UC12
-        usecase "CU-13: Consultar historial de versiones" as UC13
-    }
-
-    package "Implementación y Validación" {
-        usecase "CU-14: Implementar cambio en el ECS" as UC14
-        usecase "CU-15: Ejecutar pruebas unitarias locales" as UC15
-        usecase "CU-16: Ejecutar pruebas de integración" as UC16
-        usecase "CU-17: Certificar conformidad del cambio" as UC17
-        usecase "CU-18: Reportar no conformidad" as UC18
-        usecase "CU-19: Reevaluar y re-testear" as UC19
-        usecase "CU-29: Validar aceptación del cambio por el usuario (UAT)" as UC29
-    }
-
-    package "Líneas Base y Rollback" {
+    package "ECS, Bibliotecas y Líneas Base" {
+        usecase "CU-09: Registrar y vincular ECS" as UC09
+        usecase "CU-10/11: Check-Out y sync_lock" as UC10
+        usecase "CU-12: Check-In a Maestra y cierre" as UC12
+        usecase "CU-13: Trazabilidad e historial" as UC13
         usecase "CU-20: Crear y congelar línea base" as UC20
-        usecase "CU-21: Ejecutar rollback en Biblioteca de Trabajo" as UC21
-        usecase "CU-22: Cancelar Orden de Cambio" as UC22
+        usecase "CU-21/22: Rollback y cancelar ECN" as UC21
     }
 
-    package "Incidencias, Trazabilidad y Reportes" {
-        usecase "CU-23: Registrar incidencia" as UC23
-        usecase "CU-24: Consultar estado de ticket" as UC24
-        usecase "CU-25: Derivar incidencia a RFC" as UC25
-        usecase "CU-26: Validar integridad (checksum)" as UC26
-        usecase "CU-27: Auditar acciones del sistema" as UC27
-        usecase "CU-28: Generar reportes de estado" as UC28
+    package "Ejecución, Calidad, Auditoría y Pendientes" {
+        usecase "CU-14/15: Implementar y pruebas locales" as UC14
+        usecase "CU-16..19: Pruebas, QA y no conformidad" as UC17
+        usecase "CU-29: Aceptación UAT" as UC29
+        usecase "CU-26/27: Integridad y auditoría SHA-256" as UC27
+        usecase "CU-23..25: Incidencias (MOD-08 pend.)" as UC23
+        usecase "CU-28: Reportes exportables (Fase VI pend.)" as UC28
     }
 }
 
-' Asociaciones Principales
-ACT_ADM --> UC01
-ACT_ANA --> UC02
-ACT_ANA --> UC03
+' Asociaciones principales
+ACT_SYS --> UC01
+ACT_SYS --> UC31
+ACT_ORG --> UC31
+ACT_ORG --> UC33
 
+ACT_JEF --> UC32
+ACT_JEF --> UC03
+ACT_JEF --> UC33
+ACT_JEF --> UC34
+ACT_JEF --> UC35
+ACT_JEF --> UC09
+
+ACT_SOL --> UC03
 ACT_SOL --> UC04
-ACT_ANA --> UC05
-ACT_ARQ --> UC06
-ACT_CCB --> UC07
-ACT_CCB --> UC08
+ACT_SOL --> UC29
+ACT_SOL --> UC23
 
+ACT_ANA --> UC05
 ACT_ANA --> UC30
+ACT_ANA --> UC08
+ACT_ANA --> UC23
+
+ACT_ARQ --> UC06
 ACT_ARQ --> UC30
 
-ACT_ARQ --> UC09
+ACT_CCB --> UC07
+ACT_CCB --> UC08
+ACT_CCB --> UC27
+
+ACT_ADM --> UC09
 ACT_ADM --> UC10
-ACT_ADM --> UC11
 ACT_ADM --> UC12
 ACT_ADM --> UC13
-
-ACT_DEV --> UC14
-ACT_DEV --> UC15
-ACT_QA --> UC16
-ACT_QA --> UC17
-ACT_QA --> UC18
-ACT_QA --> UC19
-ACT_SOL --> UC29
-
 ACT_ADM --> UC20
 ACT_ADM --> UC21
-ACT_ADM --> UC22
-
-ACT_SOL --> UC23
-ACT_SOL --> UC24
-ACT_ANA --> UC25
-ACT_ADM --> UC26
-ACT_CCB --> UC27
+ACT_ADM --> UC35
+ACT_ADM --> UC27
 ACT_ADM --> UC28
+
+ACT_DEV --> UC14
+ACT_QA --> UC17
 @enduml
 ```
 
@@ -925,30 +908,46 @@ skinparam roundcorner 8
 skinparam defaultFontName Arial
 left to right direction
 
-title <b>TraceFlow SCM - Casos de Uso: Administración de Usuarios y Proyectos</b>
+title <b>TraceFlow SCM - Casos de Uso: Usuarios, Organizaciones y Proyectos</b>
 
-actor "Administrador de Configuración / Bibliotecario" as ACT_ADM
-actor "Analista de Requerimientos / Gestor" as ACT_ANA
-actor "Usuarios del sistema" as ACT_USR
+actor "Administrador del Sistema\n(PU-08)" as ACT_SYS
+actor "Owner / Admin\nde Organización" as ACT_ORG
+actor "Jefe de Proyecto\n(PU-09)" as ACT_JEF
+actor "Bibliotecario SCM\n(PU-05)" as ACT_LIB
+actor "Equipo Asignado\n(PU-01..PU-07)" as ACT_USR
 
-rectangle "Módulo de Usuarios y Proyectos" {
-    usecase "CU-01: Gestionar usuarios y roles" as UC01
-    usecase "CU-02: Crear y administrar proyectos" as UC02
-    usecase "CU-03: Consultar proyecto" as UC03
-
-    usecase "Asignar permisos RBAC" as UC_RBAC
-    usecase "Aislar datos de cliente" as UC_ISOLATE
+rectangle "Módulo de Plataforma, Organizaciones y Proyectos" {
+    usecase "CU-01: Gestionar usuarios, roles e invitaciones\n(/admin/users)" as UC01
+    usecase "CU-31: Administrar organizaciones y membresías\n(DA-02, DA-06)" as UC31
+    usecase "CU-02/CU-32: Crear e inicializar proyecto\n(Asistente 6 etapas)" as UC32
+    usecase "CU-03: Consultar directorio y ficha de proyecto" as UC03
+    usecase "CU-33: Integrar GitHub App y RN-12" as UC33
+    usecase "CU-34: Configurar equipo, MIMCP y RACI" as UC34
+    usecase "CU-35: Validar 7 compuertas, activar DA-04\ny ciclo de vida" as UC35
+    usecase "Archivar proyecto cerrado\n(CERRADO → ARCHIVADO)" as UC_ARCH
+    usecase "Control RBAC / SoD y aislamiento DA-02/DA-06" as UC_ISOLATE
 }
 
-ACT_ADM --> UC01
-UC01 ..> UC_RBAC : <<include>>
+ACT_SYS --> UC01
+ACT_SYS --> UC31
 
-ACT_ANA --> UC02
-ACT_ANA --> UC03
+ACT_ORG --> UC31
+ACT_ORG --> UC33 : Alta / gestión\ninstalación App
+
+ACT_JEF --> UC32
+ACT_JEF --> UC03
+ACT_JEF --> UC33 : Vínculo, ramas\ny revalidación
+ACT_JEF --> UC34
+ACT_JEF --> UC35
+
 ACT_USR --> UC03
+ACT_LIB --> UC_ARCH
 
-UC02 ..> UC_ISOLATE : <<include>>
-UC02 ..> ACT_ADM : <<secundario>>
+UC35 <.. UC_ARCH : <<extend>>
+UC01 ..> UC_ISOLATE : <<include>>
+UC31 ..> UC_ISOLATE : <<include>>
+UC32 ..> UC_ISOLATE : <<include>>
+UC35 ..> UC_ISOLATE : <<include>>
 @enduml
 ```
 
@@ -4477,57 +4476,55 @@ skinparam shadowing false
 skinparam roundcorner 8
 skinparam defaultFontName Arial
 
-title <b>DG-D01: Arquitectura Física de Software de TraceFlow SCM</b>
+title <b>DG-D01: Arquitectura Física de Software de TraceFlow SCM (Actual vs Objetivo)</b>
 
-node "Dispositivo Cliente (Actor Canónico)" as ClientDevice {
-    component [Navegador Web\\n(Chrome / Firefox / Edge)] as Browser
-    artifact [React SPA Bundle\\n(HTML5 / TS / React 18-19)] as SPAApp
+node "Dispositivo Cliente (PU-01..PU-09 / Owner Org)" as ClientDevice {
+    component [Navegador Web\n(Chrome / Firefox / Edge)] as Browser
+    artifact [React 19 SPA Bundle\n(Vite 8 / Zustand 5 / React Router 7)] as SPAApp
     Browser *-down-> SPAApp
 }
 
-node "Servidor Host / Plataforma de Ejecución (Docker Engine 24+)" as AppServer {
+node "Plano de Aplicación Local / Servidor" as AppServer {
 
-    node "Contenedor: Reverse Proxy (Nginx 1.26+)" as NginxContainer {
-        component [Nginx Proxy Inverso\\n& Servidor Estático] as NginxEngine
-        folder "/usr/share/nginx/html\\n(Activos Estáticos SPA)" as StaticFolder
-        NginxEngine -down-> StaticFolder : Sirve estáticos
+    node "Proxy Inverso / Desarrollo Web" as NginxContainer {
+        component [Vite Dev Server (:5173)\n/ Objetivo: Nginx Proxy TLS] as NginxEngine
     }
 
-    node "Contenedor: Backend Core (NestJS / Node.js 24 LTS)" as BackendContainer {
-        component [Monolito Modular NestJS\\n(MOD-01 a MOD-09)] as ModularMonolith
-        interface "REST API / OpenAPI 3.0\\n(/api/v1/*)" as RestInterface
-        interface "StoragePort\\n(Puerto de Dominio)" as StoragePortInterface
+    node "Backend Core: NestJS 11 / Node.js v22.17.1 (:3001)" as BackendContainer {
+        component [Monolito Modular (11 Módulos AppModule)\nAuth, Users, Org, Projects+MIMCP,\nGitHub, ECS, RFC, ECN, Audit, DB, Health] as ModularMonolith
+        interface "REST API JSON (/api/v1/*)" as RestInterface
+        interface "StoragePort (ADR-005)" as StoragePortInterface
         ModularMonolith -up- RestInterface
         ModularMonolith -down- StoragePortInterface
     }
 
-    node "Contenedor: Base de Datos Relacional (PostgreSQL 16+)" as DBContainer {
-        database "PostgreSQL DB\\n- Esquemas Relacionales\\n- Índices Condicionales (RN-06)\\n- Logs Append-Only (RN-02)" as PostgresDB
-        folder "/var/lib/postgresql/data\\n(Volumen tf_pg_data)" as DBVolume
-        PostgresDB -down-> DBVolume
+    node "Motor de Datos Local Aislado (PostgreSQL 17.12 :5433)" as DBContainer {
+        database "PostgreSQL 17.12\n- Esquema traceflow (40 tablas, 23 triggers)\n- Rol traceflow_app (mínimo privilegio)\n- Auditoría append-only SHA-256 (ADR-008)" as PostgresDB
     }
 
-    node "Volumen Montado: Custodia de Artefactos (ECS Storage)" as StorageVolume {
-        folder "/storage\\n├── trabajo/ (Staging / Dev)\\n├── soporte/ (QA Testing)\\n└── maestra/ (Líneas Base)" as PhysicalStorage
+    node "Túnel y Proxy Restringido Webhook (DEV)" as ProxyNode {
+        component [webhook-proxy.cjs (127.0.0.1:3228)\nSolo POST /api/v1/github/webhook] as WHProxy
+        component [ngrok (--inspect=false)] as NgrokTun
     }
 
-    node "Contenedor: Respaldo Automatizado (Backup Worker)" as BackupContainer {
-        component [Servicio de Respaldo\\n(Unidad Lógica RNF-09)] as BackupService
+    node "Almacenamiento Lógica/Objetivo (ADR-005)" as StorageVolume {
+        folder "Metadatos: TRABAJO / SOPORTE / MAESTRA\n(Binario S3/Local desacoplado vía StoragePort)" as PhysicalStorage
     }
 }
 
-node "Almacenamiento Secundario / Cloud Externo" as ExternalStorage {
-    folder "/backups/traceflow\\n(Snapshot DB + Snapshot Storage + Manifest)" as RemoteBackups
+node "Plataforma GitHub Externa" as GitHubCloud {
+    component [GitHub REST API v3 & App Auth\n(fetchGitHubRead 8s + 1 retry)] as GHApi
+    component [GitHub App Webhooks\n(HMAC-SHA256)] as GHHooks
 }
 
-Browser --> NginxEngine : HTTPS (443)\\nTLS 1.3 / Cookie HttpOnly
-NginxEngine --> RestInterface : HTTP Reverse Proxy\\n(Balanceo a réplicas NestJS)
-ModularMonolith --> PostgresDB : TCP / Pool de Conexiones\\nTransacciones ACID (Puerto 5432)
-StoragePortInterface ..> PhysicalStorage : LocalStorageAdapter\\n(I/O de Archivos)
-BackupService -left-> PostgresDB : pg_dump consistente
-BackupService -up-> PhysicalStorage : Snapshot de Artefactos (tar.gz)
-BackupService -right-> RemoteBackups : Transferencia Segura\\nPaquete Maestro (.pkg)
-
+Browser --> NginxEngine : HTTP/HTTPS\nCookie tf_session + x-session-token
+NginxEngine --> RestInterface : /api/v1/* (VITE_SERVICE_MODE=api)
+ModularMonolith --> PostgresDB : TCP 127.0.0.1:5433\nPool pg (ACID / FOR UPDATE)
+ModularMonolith --> GHApi : HTTPS (Tokens JWT RS256 en memoria)
+GHHooks --> NgrokTun : HTTPS / X-Hub-Signature-256
+NgrokTun --> WHProxy : Túnel cifrado
+WHProxy --> RestInterface : POST /api/v1/github/webhook
+StoragePortInterface ..> PhysicalStorage : Contrato lógico\n(Storage externo diferido)
 @enduml
 ```
 
@@ -4547,97 +4544,78 @@ skinparam roundcorner 8
 skinparam defaultFontName Arial
 skinparam packageStyle rectangle
 
-title <b>DG-D02: Componentes del Monolito Modular Backend (MOD-01 a MOD-09)</b>
+title <b>DG-D02: Componentes del Monolito Modular NestJS (11 Módulos AppModule)</b>
 
-package "TraceFlow SCM Backend Application" {
+package "TraceFlow SCM Backend — AppModule (NestJS 11)" {
 
-    package "MOD-01: AuthModule" as M01 {
-        [AuthController] as C01
-        [AuthService] as S01
-        [UserRepositoryPort] as R01
-        C01 -down-> S01
-        S01 -down-> R01
+    package "AuthModule & UsersModule (MOD-01)" as M01 {
+        [AuthController / UsersController (PU-08)] as C01
+        [AuthService / UsersService] as S01
+        [AuthGuard / RolesGuard] as G01
+        C01 --> S01
     }
 
-    package "MOD-02: ProjectModule" as M02 {
-        [ProjectController] as C02
-        [ProjectService] as S02
-        [ProjectRepositoryPort] as R02
-        C02 -down-> S02
-        S02 -down-> R02
+    package "OrganizationsModule (MOD-10)" as M10 {
+        [OrganizationsController] as C10
+        [OrganizationsService] as S10
+        C10 --> S10
     }
 
-    package "MOD-03: ConfigItemModule" as M03 {
-        [ConfigItemController] as C03
-        [ConfigItemService] as S03
-        [ConfigItemRepositoryPort] as R03
-        C03 -down-> S03
-        S03 -down-> R03
+    package "ProjectsModule & MIMCP (MOD-02)" as M02 {
+        [ProjectsController / MethodologiesController] as C02
+        [ProjectsService / ProjectPlanningService] as S02
+        [ProjectPlanGeneratorService] as G02
+        C02 --> S02
+        S02 --> G02
     }
 
-    package "MOD-04: ChangeRequestModule" as M04 {
-        [ChangeRequestController] as C04
-        [ChangeRequestService] as S04
-        [ChangeRequestRepositoryPort] as R04
-        C04 -down-> S04
-        S04 -down-> R04
+    package "GitHubModule (MOD-11)" as M11 {
+        [GitHubController / GitHubWebhookController] as C11
+        [GitHubService / ProjectActivationService] as S11
+        [HttpGitHubApiClient / EventProcessor] as C11B
+        C11 --> S11
+        S11 --> C11B
     }
 
-    package "MOD-05: VersionControlModule" as M05 {
-        [VersionControlController] as C05
-        [VersionControlService] as S05
-        [VersionRepositoryPort] as R05
-        [SyncLockRepositoryPort] as RLock
-        C05 -down-> S05
-        S05 -down-> R05
-        S05 -down-> RLock
+    package "EcsModule (MOD-03 y CU-20)" as M03 {
+        [EcsController / BaselinesController] as C03
+        [EcsService / EcsRepository] as S03
+        C03 --> S03
     }
 
-    package "MOD-06: QualityModule" as M06 {
-        [QualityController] as C06
-        [QualityService] as S06
-        [QualityRepositoryPort] as R06
-        C06 -down-> S06
-        S06 -down-> R06
+    package "RfcsModule (MOD-04: RFC/CCB)" as M04 {
+        [RfcsController] as C04
+        [RfcsService (DA-04 + SoD)] as S04
+        C04 --> S04
     }
 
-    package "MOD-07: BaselineModule" as M07 {
-        [BaselineController] as C07
-        [BaselineService] as S07
-        [BaselineRepositoryPort] as R07
-        C07 -down-> S07
-        S07 -down-> R07
+    package "EcnsModule (MOD-04/05/06: ECN/SCM/QA/UAT)" as M05 {
+        [EcnsController] as C05
+        [EcnsService (Check-Out/In, QA, UAT, Rollback)] as S05
+        C05 --> S05
     }
 
-    package "MOD-08: IncidentModule" as M08 {
-        [IncidentController] as C08
-        [IncidentService] as S08
-        [IncidentRepositoryPort] as R08
-        C08 -down-> S08
-        S08 -down-> R08
+    package "DatabaseModule, AuditModule (MOD-07) & HealthModule" as M07 {
+        [AuditService (SHA-256)] as S07
+        [DatabaseService (pg Pool/ACID)] as DB00
+        [HealthController] as H00
     }
 
-    package "MOD-09: AuditModule" as M09 {
-        [AuditController] as C09
-        [AuditService] as S09
-        [AuditRepositoryPort] as R09
-        C09 -down-> S09
-        S09 -down-> R09
+    package "Pendientes Futuros (Sin Módulo Backend)" as MPEND #FFF5F5 {
+        [MOD-08: Incidencias (/incidents)] as M08
+        [MOD-09: Reportes exportables (/reports)] as M09
     }
 }
 
-' Relaciones públicas autorizadas entre servicios
-S04 .down.> S03 : Consulta metadatos ECS
-S04 .down.> S05 : Notifica ECN para Check-Out
-S05 .down.> S03 : Actualiza estado ECS
-S06 .down.> S05 : Verifica ECS en Soporte
-S07 .down.> S05 : Congela versión en Maestra
-S08 .down.> S04 : Deriva ticket a RFC
-S01 .up.> M09 : Emite evento de login/logout
-S04 .right.> M09 : Emite evento de cambio RFC/ECN
-S05 .right.> M09 : Emite evento de Check-In/Lock
-S07 .left.> M09 : Emite evento de congelación LB
-
+S02 ..> S11 : withScmEligibilityContext / DA-04
+S03 ..> S11 : Lectura árbol/commits/compare
+S04 ..> DB00 : assertProjectDa04Active
+S03 ..> DB00 : assertProjectActiveScm
+S05 ..> S07 : Trazabilidad Check-In/QA/UAT
+S01 ..> S07 : Auditoría acceso y admin
+S10 ..> S07 : Auditoría org/membresías
+S04 ..> S07 : Auditoría RFC/CCB
+S11 ..> S07 : Auditoría GitHub y ACTIVATED
 @enduml
 ```
 
@@ -5069,62 +5047,48 @@ end
 skinparam shadowing false
 skinparam roundcorner 8
 skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+skinparam nodesep 24
+skinparam ranksep 32
 
-title <b>DG-D06: Diagrama de Despliegue de TraceFlow SCM (Docker / Compose)</b>
+title <b>DG-D06: Topología de Despliegue Vigente (DEV / CERT / DEMO) y Objetivo Laboratorio</b>
 
-node "Dispositivo Cliente" as ClientNode <<Device>> {
-    component [Navegador Web\n(HTML5 / React SPA)] as WebClient
-}
+node "Estación Local Windows 11 (127.0.0.1)" as LocalHost {
 
-node "Servidor Físico / VM Host (Linux Ubuntu 22.04+ / Docker Engine)" as HostServer <<Node>> {
-
-    node "Red Interna Docker: tf_network (Bridge)" as DockerNet {
-
-        node "Contenedor: nginx_proxy" as NginxNode <<Container>> {
-            component [Nginx Reverse Proxy\n& SSL Terminator] as NginxComp
-            folder "/usr/share/nginx/html\n(Activos Estáticos SPA)" as StaticSPA
-            NginxComp --> StaticSPA : Entrega local
-        }
-
-        node "Contenedor: backend_replica_a" as BackendANode <<Container>> {
-            component [NestJS Monolith (Instance A)\nNode.js 24 LTS] as BackendA
-        }
-
-        node "Contenedor: backend_replica_b" as BackendBNode <<Container>> {
-            component [NestJS Monolith (Instance B)\nNode.js 24 LTS] as BackendB
-        }
-
-        node "Contenedor: postgresql_db" as DBNode <<Container>> {
-            database "PostgreSQL Server 16+\n(Esquema Relacional + JSONB)" as PGServer
-        }
-
-        node "Contenedor: backup_worker" as BackupNode <<Container>> {
-            component [Backup Cron Service\n(Snapshot DB + Storage + Manifest)] as BackupWorker
-        }
+    package "Entorno DEV Operativo (-Modo Desarrollo -GitHubLive)" #EBF8FF {
+        component [SPA React 19 / Vite\n(Puerto :5173, mode=api)] as DevSPA
+        component [NestJS 11 Backend\n(Puerto :3001, Node v22.17.1)] as DevAPI
+        component [ngrok\n(--inspect=false)] as DevNgrok
+        component [webhook-proxy.cjs (:3228)\nExclusivo POST /webhook] as DevProxy
+        DevSPA -down-> DevAPI : HTTP /api/v1/*
+        DevNgrok -down-> DevProxy : HTTPS local
+        DevProxy -down-> DevAPI : POST /api/v1/github/webhook
     }
 
-    folder "Volumen Host: tf_pg_data" as PGVolume <<Disk Volume>>
-    folder "Volumen Host: tf_ecs_storage" as StorageVolume <<Disk Volume>>
+    package "Entorno CERT (Pruebas Físicas Aisladas)" #F0FFF4 {
+        component [Runner Vitest / run-real-postgres.ts\n(--act*/--gcs*/--rfc* · resetAllowed=false)] as CertRunner
+    }
 
-    PGServer -down-> PGVolume : Persistencia de Datos
-    BackendA -down-> StorageVolume : LocalStorageAdapter
-    BackendB -down-> StorageVolume : LocalStorageAdapter
+    node "PostgreSQL 17.12 (127.0.0.1:5433 — Aislado de :5432)" as PG17 {
+        database "traceflow_mvp_dev\n(DEV + 202612160001 CU-20)" as DBDev
+        database "traceflow_cert\n(CERT · rol efímero)" as DBCert
+        database "traceflow_demo\n(DEMO · cuentas DEMO-01)" as DBDemo
+    }
 
-    BackupWorker -up-> PGServer : pg_dump (TCP 5432)
-    BackupWorker -up-> StorageVolume : Empaquetado tar.gz
+    DevAPI -down-> DBDev : traceflow_app (mínimo privilegio)
+    CertRunner -down-> DBCert : Acceso exclusivo y rol efímero
 }
 
-node "Servidor de Respaldo Secundario / Cloud S3" as RemoteBackupNode <<External System>> {
-    folder "/remote_backups/traceflow\n(Paquetes Maestros .pkg Cifrados AES-256)" as RemoteDisk
+cloud "GitHub App: TraceFlow-SCM-Dev" as GHApp {
+    [GitHub REST API & Webhooks HMAC-SHA256] as GHEndpoint
 }
 
-WebClient --> NginxComp : HTTPS (443)\nTLS 1.3 / Cookie HttpOnly
-NginxComp --> BackendA : HTTP Proxy (Balanceo Round-Robin)
-NginxComp --> BackendB : HTTP Proxy (Balanceo Round-Robin)
-BackendA --> PGServer : TCP (Pool SQL)
-BackendB --> PGServer : TCP (Pool SQL)
-BackupWorker --> RemoteDisk : Transferencia Segura Diaria (SSH/S3)
+DevAPI -right-> GHEndpoint : HTTPS solo lectura\n(tokens efímeros)
+GHEndpoint -down-> DevNgrok : push / pull_request\n(RN-12)
 
+node "Modalidad Contenerizada / Laboratorio (ADR-010)\n[PLANIFICADA — TODAVÍA NO CERTIFICADA]" as LabNode #FFF5F5 {
+    component [Nginx Proxy + Réplicas NestJS + PG Docker + Backup Worker\nMetas RNF-02/09 (99.9%, RPO<=24h, RTO<=2h) sin ejecución empírica aún] as LabStack
+}
 @enduml
 ```
 
@@ -5709,9 +5673,8 @@ skinparam roundcorner 8
 skinparam defaultFontName Arial
 skinparam packageStyle rectangle
 
-title <b>DG-UWE-NAV-01: Modelo General de Navegación de TraceFlow SCM (UWE)</b>
+title <b>DG-UWE-NAV-01: Modelo General de Navegación Homologado (UWE — TraceFlow SCM)</b>
 
-' Estereotipos y estilos
 skinparam class {
     BackgroundColor<<navigationClass>> #E8F4F8
     BorderColor<<navigationClass>> #2B6CB0
@@ -5721,95 +5684,54 @@ skinparam class {
     BorderColor<<menu>> #4A5568
     BackgroundColor<<processNode>> #FFF5F5
     BorderColor<<processNode>> #C53030
+    BackgroundColor<<placeholder>> #FEFCBF
+    BorderColor<<placeholder>> #B7791F
 }
 
-package "Acceso y Sesión" {
-    class "NAV-01: Inicio de Sesión" as NAV01 <<navigationClass>>
-    class "NAV-02: Dashboard General" as NAV02 <<menu>>
-    NAV01 -down-> NAV02 : Autenticación Exitosa\n(Cookie HttpOnly)
+package "Acceso, Sesión y Plataforma (PU-08)" {
+    class "NAV-01: Inicio de Sesión (/login)" as NAV01 <<navigationClass>>
+    class "NAV-02: Dashboard por Rol (/dashboard)" as NAV02 <<menu>>
+    class "NAV-28: Administración Usuarios/Roles\n(/admin/users — Exclusivo PU-08)" as NAV28 <<navigationClass>>
+    NAV01 -down-> NAV02 : Sesión HttpOnly\n+ x-session-token
+    NAV02 --> NAV28 : PU-08
 }
 
-package "Subsistema Proyectos" {
-    class "NAV-03: Índice de Proyectos" as NAV03 <<index>>
-    class "NAV-04: Detalle de Proyecto" as NAV04 <<navigationClass>>
-    NAV03 -right-> NAV04 : Seleccionar Proyecto
+package "Proyectos e Inicialización 6 Etapas (PU-09)" {
+    class "NAV-03: Directorio de Proyectos (/projects)" as NAV03 <<index>>
+    class "NAV-04: Ficha de Proyecto (/projects/:id)" as NAV04 <<navigationClass>>
+    class "NAV-04B: Asistente 6 Etapas + GitHub + DA-04\n(/projects/new y /setup)" as NAV04B <<processNode>>
+    NAV02 --> NAV03
+    NAV03 -right-> NAV04
+    NAV03 --> NAV04B : PU-09 Nuevo
+    NAV04 ..> NAV04B : Config. 6 etapas
 }
 
-package "Subsistema Solicitudes de Cambio (RFC)" {
-    class "NAV-05: Bandeja de RFCs" as NAV05 <<index>>
-    class "NAV-06: Detalle de RFC" as NAV06 <<navigationClass>>
-    class "NAV-07: Registrar RFC" as NAV07 <<navigationClass>>
-    class "NAV-08: Subsanar RFC" as NAV08 <<navigationClass>>
-    class "NAV-09: Análisis de Impacto" as NAV09 <<navigationClass>>
-    class "NAV-10: Deliberación CCB" as NAV10 <<processNode>>
-    class "NAV-11: Autorización Menor" as NAV11 <<processNode>>
-    class "NAV-12: Orden de Cambio (ECN)" as NAV12 <<navigationClass>>
-
-    NAV05 -right-> NAV06 : Inspeccionar Expediente
-    NAV05 ..> NAV07 : Nueva Solicitud (Solicitante)
-    NAV06 ..> NAV08 : Subsanación (En Subsanación)
-    NAV06 ..> NAV09 : Registrar Impacto (En Análisis)
-    NAV06 ..> NAV10 : Deliberar (En Evaluación - Mayor)
-    NAV06 ..> NAV11 : Doble Firma (En Evaluación - Menor)
-    NAV06 -down-> NAV12 : Orden Emitida (CU-08)
+package "Configuración ECS, Bibliotecas y Líneas Base" {
+    class "NAV-13/14: Catálogo, Ficha y Compare ECS\n(/projects/:id/ecs, /ecs)" as NAV13 <<index>>
+    class "NAV-22: Líneas Base Congeladas CU-20\n(/baselines)" as NAV22 <<processNode>>
+    NAV04 --> NAV13
+    NAV13 --> NAV22 : Congelar / Trazabilidad
 }
 
-package "Subsistema Configuración y Bibliotecas SCM" {
-    class "NAV-13: Catálogo ECS" as NAV13 <<index>>
-    class "NAV-14: Detalle ECS" as NAV14 <<navigationClass>>
-    class "NAV-15: Explorador Bibliotecas" as NAV15 <<navigationClass>>
-    class "NAV-16: Consola Check-Out" as NAV16 <<processNode>>
-    class "NAV-17: Consola Check-In" as NAV17 <<processNode>>
-    class "NAV-18: Historial y Diffs" as NAV18 <<index>>
-
-    NAV13 -right-> NAV14 : Seleccionar ECS
-    NAV14 -down-> NAV18 : Ver Versiones
-    NAV12 ..> NAV16 : Iniciar Check-Out (Bibliotecario)
-    NAV16 -down-> NAV15 : Entrega a Trabajo
-    NAV15 ..> NAV17 : Check-In (Técnico / Definitivo)
+package "Control de Cambios RFC, CCB, ECN, QA y UAT" {
+    class "NAV-05..11: RFC, Subsanación, Impacto,\nDoble Llave y CCB (/rfcs/*)" as NAV05 <<navigationClass>>
+    class "NAV-12/16/17: Órdenes ECN, Check-Out,\nImplementación, Check-In, Rollback\n(/ecns/*, /scm/operations)" as NAV12 <<processNode>>
+    class "NAV-19/21: Consola QA y Acta UAT\n(/qa/validation/:rfcId, /rfcs/:id/uat)" as NAV19 <<processNode>>
+    NAV02 --> NAV05
+    NAV04 --> NAV05
+    NAV05 --> NAV12 : ECN Emitida
+    NAV12 --> NAV19 : QA -> UAT
+    NAV19 ..> NAV22 : Check-In / LB
 }
 
-package "Subsistema Calidad y Aceptación" {
-    class "NAV-19: Validación QA" as NAV19 <<navigationClass>>
-    class "NAV-20: No Conformidades" as NAV20 <<processNode>>
-    class "NAV-21: Aceptación UAT" as NAV21 <<navigationClass>>
-
-    NAV12 ..> NAV19 : Pruebas de Integración (QA)
-    NAV19 ..> NAV20 : Defecto Detectado
-    NAV19 -right-> NAV21 : Certificación Conforme -> UAT
+package "Módulos Futuros (ScreenPlaceholder)" {
+    class "NAV-24/25: Incidencias (/incidents*)\n[Pendiente MOD-08]" as NAV24 <<placeholder>>
+    class "NAV-26: Visor Auditoría (/audit)\n[Backend activo; UI pend.]" as NAV26 <<placeholder>>
+    class "NAV-27: Reportes (/reports)\n[Pendiente Fase VI]" as NAV27 <<placeholder>>
+    NAV02 ..> NAV24
+    NAV02 ..> NAV26
+    NAV02 ..> NAV27
 }
-
-package "Subsistema Líneas Base y Reversión" {
-    class "NAV-22: Consola Líneas Base" as NAV22 <<navigationClass>>
-    class "NAV-23: Consola Rollback" as NAV23 <<processNode>>
-
-    NAV21 ..> NAV22 : Congelar Línea Base (RN-09)
-    NAV19 ..> NAV23 : Fallo Insubsanable (RN-08)
-}
-
-package "Subsistema Incidencias" {
-    class "NAV-24: Bandeja Incidencias" as NAV24 <<index>>
-    class "NAV-25: Detalle Incidencia" as NAV25 <<navigationClass>>
-
-    NAV24 -right-> NAV25 : Ver Ticket
-    NAV25 ..> NAV07 : Derivar a RFC (CU-25)
-}
-
-package "Subsistema Auditoría y Gobernanza" {
-    class "NAV-26: Visor Auditoría" as NAV26 <<index>>
-    class "NAV-27: Generador Reportes" as NAV27 <<navigationClass>>
-    class "NAV-28: Usuarios y Roles" as NAV28 <<navigationClass>>
-}
-
-' Enlaces entre Menú Principal y subsistemas
-NAV02 --> NAV03 : Proyectos
-NAV02 --> NAV05 : Solicitudes
-NAV02 --> NAV13 : Catálogo ECS
-NAV02 --> NAV24 : Incidencias
-NAV02 --> NAV26 : Auditoría
-NAV02 --> NAV27 : Reportes
-NAV02 --> NAV28 : Seguridad / IAM
-
 @enduml
 ```
 
@@ -5893,41 +5815,36 @@ skinparam class {
     BorderColor<<index>> #319795
     BackgroundColor<<process>> #FFF5F5
     BorderColor<<process>> #E53E3E
+    BackgroundColor<<placeholder>> #FEFCBF
+    BorderColor<<placeholder>> #B7791F
 }
 
 class "NAV-01: Inicio de Sesión" as NAV01 <<navClass>>
 class "NAV-02: Dashboard del Gestor" as NAV02 <<navClass>>
 
-class "NAV-03: Índice de Proyectos\n(CU-02)" as NAV03 <<index>>
-class "NAV-04: Detalle de Proyecto\n(CU-03)" as NAV04 <<navClass>>
+class "NAV-03: Índice de Proyectos\n(/projects — Consulta CU-03)" as NAV03 <<index>>
+class "NAV-04: Ficha de Proyecto\n(Solo lectura)" as NAV04 <<navClass>>
 
-class "NAV-05: Bandeja de RFCs" as NAV05 <<index>>
-class "NAV-06: Detalle y Clasificación RFC\n(CU-05, RN-05)" as NAV06 <<navClass>>
+class "NAV-05: Bandeja de RFCs (/rfcs)" as NAV05 <<index>>
+class "NAV-06: Detalle y Admisión/Clasificación RFC\n(CU-05, RN-05)" as NAV06 <<navClass>>
 class "NAV-11: Autorización Cambio Menor\n(Doble Llave - CU-30)" as NAV11 <<process>>
-class "NAV-12: Emisión Orden de Cambio\n(ECN/ECO - CU-08)" as NAV12 <<process>>
+class "NAV-12: Emisión Orden de Cambio\n(ECN/ECO - CU-08, /ecns)" as NAV12 <<process>>
 
-class "NAV-24: Bandeja de Incidencias" as NAV24 <<index>>
-class "NAV-25: Detalle y Derivación a RFC\n(CU-25)" as NAV25 <<navClass>>
-
-class "NAV-27: Reportes de Configuración\n(CU-28)" as NAV27 <<navClass>>
+class "NAV-24/25: Incidencias (/incidents)\n[Pendiente MOD-08]" as NAV24 <<placeholder>>
+class "NAV-26: Auditoría (/audit) [Placeholder]" as NAV26 <<placeholder>>
+class "NAV-27: Reportes (/reports) [Placeholder]" as NAV27 <<placeholder>>
 
 NAV01 -down-> NAV02 : Login exitoso
+NAV02 -down-> NAV03 : Consultar Proyectos Asignados
+NAV02 -down-> NAV05 : Gestionar RFCs y ECNs
+NAV02 ..> NAV24 : Incidencias (Pend.)
+NAV02 ..> NAV26 : Auditoría (Pend.)
+NAV02 ..> NAV27 : Reportes (Pend.)
 
-NAV02 -down-> NAV03 : Administrar Proyectos
-NAV02 -down-> NAV05 : Gestionar RFCs
-NAV02 -down-> NAV24 : Gestionar Incidencias
-NAV02 -down-> NAV27 : Consultar Reportes
-
-NAV03 -right-> NAV04 : Seleccionar Proyecto
-NAV04 ..> NAV03 : [Acción Contextual: Crear Proyecto]
-
-NAV05 -right-> NAV06 : Inspeccionar y Clasificar RFC
-NAV06 ..> NAV11 : [Condición: Menor en Evaluación]\nVisto Bueno de Gestión
-NAV06 ..> NAV12 : [Condición: Autorizada]\nEmitir Orden ECN
-
-NAV24 -right-> NAV25 : Inspeccionar Ticket
-NAV25 ..> NAV05 : Derivar a RFC (Crea expediente)
-
+NAV03 -right-> NAV04 : Ver Ficha
+NAV05 -right-> NAV06 : Validar, Observar o Desestimar RFC
+NAV06 ..> NAV11 : [Menor en Evaluación]\nFirma Doble Llave o Reescalado CCB
+NAV06 ..> NAV12 : [Autorizada]\nEmitir Orden ECN
 @enduml
 ```
 
@@ -6056,7 +5973,7 @@ skinparam roundcorner 8
 skinparam defaultFontName Arial
 skinparam packageStyle rectangle
 
-title <b>DG-UWE-NAV-06: Modelo de Navegación — Administrador de Configuración / Bibliotecario (PU-05)</b>
+title <b>DG-UWE-NAV-06: Modelo de Navegación — Bibliotecario SCM (PU-05)</b>
 
 skinparam class {
     BackgroundColor<<navClass>> #EBF8FF
@@ -6065,45 +5982,38 @@ skinparam class {
     BorderColor<<index>> #319795
     BackgroundColor<<process>> #FFF5F5
     BorderColor<<process>> #E53E3E
+    BackgroundColor<<placeholder>> #FEFCBF
+    BorderColor<<placeholder>> #B7791F
 }
 
 class "NAV-01: Inicio de Sesión" as NAV01 <<navClass>>
 class "NAV-02: Dashboard de Configuración (SCM)" as NAV02 <<navClass>>
 
-class "NAV-13: Catálogo de ECS" as NAV13 <<index>>
-class "NAV-14: Detalle ECS y Verificación SHA-256\n(CU-26)" as NAV14 <<navClass>>
-class "NAV-15: Explorador de Bibliotecas\n(Trabajo, Soporte, Maestra)" as NAV15 <<navClass>>
+class "NAV-03/04: Proyectos Asignados\n(/projects — Lectura + Archivo CERRADO)" as NAV03 <<index>>
+class "NAV-13/14: Catálogo, Registro, Historial\ny Comparador ECS (/projects/:id/ecs, /ecs)" as NAV13 <<index>>
 
-class "NAV-16: Consola Check-Out\n(CU-10, CU-11, RN-06)" as NAV16 <<process>>
-class "NAV-17: Consola Check-In\n(CU-12, RNF-03, RN-09)" as NAV17 <<process>>
-class "NAV-18: Historial de Versiones\n(CU-13)" as NAV18 <<index>>
+class "NAV-16: Operaciones SCM Check-Out / Check-In\n(/scm/operations, /ecns/:id — CU-10..12, RN-06)" as NAV16 <<process>>
+class "NAV-22: Líneas Base Congeladas\n(/baselines — CU-20, RN-02, RN-09)" as NAV22 <<process>>
+class "NAV-23: Rollback de Orden\n(CU-21/22, RN-08)" as NAV23 <<process>>
 
-class "NAV-22: Consola Líneas Base\n(CU-20, RN-02, RN-09)" as NAV22 <<process>>
-class "NAV-23: Consola de Rollback\n(CU-21, RN-08, RN-06)" as NAV23 <<process>>
-
-class "NAV-28: Gestión Usuarios y Roles\n(CU-01)" as NAV28 <<navClass>>
-class "NAV-26: Auditoría Inmutable (CU-27)" as NAV26 <<index>>
-class "NAV-27: Reportes de Estado (CU-28)" as NAV27 <<navClass>>
+class "NAV-26: Auditoría (/audit) [Placeholder]" as NAV26 <<placeholder>>
+class "NAV-27: Reportes (/reports) [Placeholder]" as NAV27 <<placeholder>>
 
 NAV01 -down-> NAV02 : Login exitoso
+NAV02 -down-> NAV03 : Proyectos Asignados
+NAV02 -down-> NAV13 : Inventario ECS y GitHub Sync
+NAV02 -down-> NAV16 : Check-Out / Check-In
+NAV02 -down-> NAV22 : Líneas Base CU-20
+NAV02 -down-> NAV23 : Rollback ECN
+NAV02 ..> NAV26 : Auditoría (Pend.)
+NAV02 ..> NAV27 : Reportes (Pend.)
 
-NAV02 -down-> NAV13 : Catálogo y Bibliotecas
-NAV02 -down-> NAV16 : Operaciones Check-Out
-NAV02 -down-> NAV17 : Operaciones Check-In
-NAV02 -down-> NAV22 : Líneas Base
-NAV02 -down-> NAV28 : IAM y Roles
-NAV02 -down-> NAV26 : Pistas Forenses
-NAV02 -down-> NAV27 : Generar Reportes
+NAV16 ..> NAV13 : Bloquea sync_lock y promueve TRABAJO <-> SOPORTE -> MAESTRA
+NAV22 ..> NAV13 : Congela versiones COMMITTED (sin mutación directa)
 
-NAV13 -right-> NAV14 : Inspeccionar ECS
-NAV14 -down-> NAV18 : Ver Historial
-NAV14 ..> NAV14 : [Acción: Validar Checksum SHA-256]
-
-NAV16 -down-> NAV15 : Bloquea y Transfiere a Trabajo
-NAV17 -down-> NAV15 : Custodia Permanente y Desbloqueo
-NAV22 -down-> NAV15 : Congela en Maestra (mayor.menor.parche)
-NAV23 -down-> NAV15 : Purga Trabajo y Libera sync_lock
-
+note bottom of NAV02
+  PU-05 ya no administra usuarios (/admin/users es exclusivo de PU-08).
+end note
 @enduml
 ```
 
@@ -7581,69 +7491,117 @@ usuario ||--o{ registro_auditoria
 ![DG-ACT-01](assets/diagramas/render/analisis/DG-ACT-01.svg)
 
 ```plantuml
-@startuml DG-ACT-01
-title <b>DG-ACT-01: Flujo de Actividades — Gestionar usuarios y roles (CU-01)</b>
-
-skinparam ActivityMaxWidth 230
-skinparam ranksep 18
-skinparam nodesep 16
-skinparam defaultFontName Arial
-skinparam defaultFontSize 11
-skinparam roundCorner 8
+@startuml
 skinparam shadowing false
-skinparam conditionStyle inside
+skinparam roundcorner 6
+skinparam defaultFontName Arial
+skinparam nodesep 14
+skinparam ranksep 24
+top to bottom direction
+hide circle
 
-skinparam arrowColor #2C3E50
-skinparam arrowThickness 1.2
-skinparam swimlaneBorderColor #7F8C8D
-skinparam swimlaneBorderThickness 1.2
+title <b>DG-ER-ACTUAL: Esquema Físico Vigente en PostgreSQL 17.12 (traceflow — 40 Tablas)</b>
 
-skinparam activity {
-    BackgroundColor #FFFFFF
-    BorderColor #34495E
-    BorderThickness 1.2
-    FontColor #2C3E50
+package "1. Seguridad, Identidad y Membresías (7)" #EBF8FF {
+  entity "app_role\n(9 roles PU-01..09)" as T01
+  entity "app_user\n(+can_create_projects, github_*)" as T02
+  entity "user_role_assignment\n(revocación lógica)" as T03
+  entity "user_session\n(+active_project_id)" as T04
+  entity "user_invitation\n(202611260009)" as T05
+  entity "organization\n(DA-02)" as T06
+  entity "organization_member\n(DA-06)" as T07
+  T06 -right- T07
+  T02 -- T07
+  T01 -- T03
+  T02 -- T03
+  T02 -- T04
+  T02 -- T05
 }
 
-|#F5EEF8|Administrador de Configuración / Bibliotecario|
-|#EBF5FB|TraceFlow SCM|
+package "2. Proyectos, Inicialización y MIMCP (13)" #F0FFF4 {
+  entity "project\n(8 estados, org_id)" as T08
+  entity "user_project_assignment" as T09
+  entity "project_setup\n(DA-04/05, wizard_step 1..5*)" as T10
+  entity "project_team_role" as T11
+  entity "methodology_template\n(inmutable SHA-256)" as T12
+  entity "project_methodology_snapshot" as T13
+  entity "project_methodology\n(puntero DEFERRABLE)" as T14
+  entity "project_phase" as T15
+  entity "project_milestone" as T16
+  entity "project_deliverable" as T17
+  entity "project_planning_revision" as T18
+  entity "project_team_revision" as T19A
+  entity "project_deliverables_revision" as T19B
+  T08 -- T09
+  T08 -- T10
+  T08 -- T11
+  T08 -- T14
+  T12 -- T13
+  T13 -- T14
+  T08 -- T15
+  T15 -- T16
+  T16 -- T17
+  T13 -- T18
+  T08 -- T19A
+  T08 -- T19B
+}
 
-|Administrador de Configuración / Bibliotecario|
-start
-:<color:white><b>FASE 1: Acceso y Selección de Operación</b></color>; <<#34495E>>
-:Acceder al módulo de Administración\nde Usuarios y Roles;
+package "3. Integración GitHub (4)" #FAF5FF {
+  entity "organization_github_installation" as T20
+  entity "github_integration" as T21
+  entity "project_github_config_revision\n(202612020001)" as T22
+  entity "github_event\n(claim_token, correlation)" as T23
+  T20 -- T21
+  T21 -- T22
+  T21 -- T23
+}
 
-|TraceFlow SCM|
-if (¿Rol activo corresponde a Administrador SCM [PU-05]?) then (No)
-    :[E001] Denegar acceso e informar\nrestricción de control de acceso;
-    stop
-else (Sí)
-    :Presentar directorio de cuentas\ny catálogo de los 7 roles oficiales (PU-01..PU-07);
-endif
+package "4. SCM Core y Líneas Base (5)" #FFFBEB {
+  entity "config_item\n(TRABAJO/SOPORTE/MAESTRA)" as T24
+  entity "ecs_version\n(SHA-256 inmutable)" as T25
+  entity "config_item_path_history\n(RENAME/MOVE/DELETE)" as T26
+  entity "baseline\n(202612160001 CU-20)" as T27
+  entity "baseline_item\n(CONGELADA trigger)" as T28
+  T24 -- T25
+  T24 -- T26
+  T27 -- T28
+  T25 -- T28
+}
 
-|Administrador de Configuración / Bibliotecario|
-if (¿Tipo de operación a ejecutar?) then (Alta de usuario)
-    :<color:white><b>FASE 2: Captura y Validación de Identidad</b></color>; <<#34495E>>
-    repeat
-        |Administrador de Configuración / Bibliotecario|
-        :Ingresar código, nombre completo, correo corporativo,\ncredencial inicial, rol(es) y proyectos asignados;
-        |TraceFlow SCM|
-        :Validar obligatoriedad, unicidad de correo/código\ny validez del perfil dentro de PU-01..PU-07;
-    repeat while (¿Datos y rol válidos?) is (No [E002/E003]: Indicar duplicidad o rol inválido)
-    -> Sí;
-    :Registrar cuenta en estado Activo,\nasociar roles/proyectos y registrar evento en bitácora;
-elseif (Modificar rol o proyectos [A001]) then
-    :Seleccionar cuenta existente y ajustar\nperfiles oficiales o proyectos asignados;
-    :Actualizar autorizaciones preservando\nel historial de acciones previas en auditoría;
-else (Desactivar cuenta [A002])
-    :Seleccionar cuenta y confirmar\ndesactivación lógica;
-    :Bloquear acceso futuro manteniendo íntegros\nlos registros históricos y firmas emitidas;
-endif
+package "5. Control de Cambios, Calidad y Auditoría (11)" #FFF5F5 {
+  entity "change_request\n(14 estados TB-07)" as T29
+  entity "impact_assessment\n(SoD-01)" as T30
+  entity "change_authorization\n(CU-30 Doble Llave)" as T31
+  entity "ccb_resolution" as T32A
+  entity "ccb_vote\n(SoD-05 irrevocable)" as T32B
+  entity "change_order (ECN)" as T33
+  entity "sync_lock\n(uq_active_sync_lock_per_ecs)" as T34
+  entity "qa_certification (CU-17/18)" as T35
+  entity "uat_acceptance (CU-29)" as T36
+  entity "incident_ticket\n(MOD-08 pendiente)" as T37
+  entity "audit_log\n(append-only SHA-256)" as T38
+  T29 -- T30
+  T29 -- T31
+  T29 -- T32A
+  T32A -- T32B
+  T29 -- T33
+  T33 -- T34
+  T33 -- T35
+  T33 -- T36
+  T29 -- T37
+  T08 -- T38
+}
 
-|TraceFlow SCM|
-:<color:white><b>FASE 3: Confirmación y Notificación</b></color>; <<#34495E>>
-:Mostrar confirmación en pantalla\ny emitir notificación al usuario afectado;
-stop
+T06 --> T08 : agrupa (DA-02)
+T08 --> T21 : vincula (DA-04)
+T08 --> T24 : cataloga ECS
+T08 --> T27 : congela LB
+T08 --> T29 : gobierna cambios
+
+note right of T10
+  40 tablas físicas totales (18 migraciones)
+  y 23 triggers en PostgreSQL 17.12.
+end note
 @enduml
 ```
 
@@ -7658,9 +7616,9 @@ stop
 
 ```plantuml
 @startuml DG-ACT-02
-title <b>DG-ACT-02: Flujo de Actividades — Crear y administrar proyectos (CU-02)</b>
+title <b>DG-ACT-02: Flujo de Actividades — Crear y administrar proyectos (CU-02 / CU-35)</b>
 
-skinparam ActivityMaxWidth 230
+skinparam ActivityMaxWidth 240
 skinparam ranksep 18
 skinparam nodesep 16
 skinparam defaultFontName Arial
@@ -7681,44 +7639,44 @@ skinparam activity {
     FontColor #2C3E50
 }
 
-|#EBF5FB|Analista de Requerimientos / Gestor|
+|#EBF5FB|Jefe de Proyecto (PU-09) / Bibliotecario (PU-05)|
 |#EAEDED|TraceFlow SCM|
 
-|Analista de Requerimientos / Gestor|
+|Jefe de Proyecto (PU-09) / Bibliotecario (PU-05)|
 start
-:<color:white><b>FASE 1: Apertura y Selección de Acción</b></color>; <<#34495E>>
-:Acceder al módulo de Administración de Proyectos;
+:<color:white><b>FASE 1: Apertura y Control de Competencias</b></color>; <<#34495E>>
+:Acceder al catálogo /projects o ficha /projects/:id;
 
 |TraceFlow SCM|
-if (¿Usuario autenticado con perfil Gestor autorizado?) then (No)
-    :[E001] Denegar operación administrativa\nsegún control de acceso;
+if (¿Acción de creación/inicialización por PU-09 con can_create_projects\no archivo de proyecto CERRADO por PU-05?) then (No)
+    :[E001] Denegar operación (HTTP 403 RBAC/DA-06);
     stop
 else (Sí)
-    :Presentar catálogo de proyectos\ny opciones de creación/edición;
+    :Habilitar opciones según rol y estado del proyecto;
 endif
 
-|Analista de Requerimientos / Gestor|
-if (¿Acción sobre el proyecto?) then (Nuevo proyecto)
-    :<color:white><b>FASE 2: Configuración y Aislamiento</b></color>; <<#34495E>>
-    repeat
-        |Analista de Requerimientos / Gestor|
-        :Ingresar código, nombre, cliente de ÉXODO S.A.C.,\ndescripción, fechas contractuales y equipo asignado;
+|Jefe de Proyecto (PU-09) / Bibliotecario (PU-05)|
+if (¿Operación a ejecutar?) then (Nuevo proyecto e inicialización en 6 etapas [PU-09])
+    :<color:white><b>FASE 2: Registro BORRADOR e Inicialización Híbrida</b></color>; <<#34495E>>
+    :Ingresar código, nombre, cliente, organización (DA-02)\ny avanzar en las 6 etapas del asistente;
+    |TraceFlow SCM|
+    while (¿Datos válidos, unicidad y membresía DA-06?) is (No [E002/E003])
+        |Jefe de Proyecto (PU-09) / Bibliotecario (PU-05)|
+        :Corregir código duplicado u organización;
         |TraceFlow SCM|
-        :Validar unicidad de código/nombre\ny coherencia de plazos contractuales;
-    repeat while (¿Datos del proyecto válidos?) is (No [E002/E003]: Indicar duplicado o fecha inválida)
-    -> Sí;
-    :Crear proyecto con espacio lógico aislado,\nasignar participantes y habilitar las 3 bibliotecas\n(Trabajo, Soporte y Maestra);
-elseif (Actualizar parámetros o equipo [A001]) then
-    :Seleccionar proyecto existente y editar\nparámetros o integrantes asignados;
-    :Validar cambios y actualizar expediente\nconservando historial de auditoría;
-else (Archivar / cerrar proyecto [A002])
-    :Seleccionar proyecto finalizado y confirmar cierre;
-    :Cambiar estado a Archivado conservando\nLíneas Base en modo solo lectura;
+    endwhile (Sí)
+    :Crear proyecto en estado BORRADOR y habilitar\nconfiguración de equipo, MIMCP, entregables, GitHub y activación DA-04;
+elseif (Gestionar ciclo operativo: suspender / reactivar / cerrar [PU-09]) then
+    :Ejecutar transición permitida y auditar en la misma transacción;
+    :Actualizar bloqueo o habilitación SCM según estado y RN-13;
+else (Archivar proyecto cerrado [PU-05])
+    :Confirmar archivo desde estado CERRADO\n(estado UI pendiente en backlog complementario);
+    :Transicionar a ARCHIVADO preservando líneas base\ny bitácora SHA-256 en modo solo lectura;
 endif
 
 |TraceFlow SCM|
-:<color:white><b>FASE 3: Confirmación y Aviso</b></color>; <<#34495E>>
-:Registrar evento en auditoría, confirmar en pantalla\ny notificar al Bibliotecario (PU-05) para alta de ECS;
+:<color:white><b>FASE 3: Confirmación y Registro Auditable</b></color>; <<#34495E>>
+:Registrar evento en audit_log y actualizar directorio/ficha;
 stop
 @enduml
 ```
@@ -8232,57 +8190,751 @@ skinparam roundcorner 8
 skinparam defaultFontName Arial
 skinparam packageStyle rectangle
 
-title <b>DG-INIT-01: Diagrama de Contexto del Sistema (TraceFlow SCM TO-BE)</b>
+title <b>DG-INIT-01: Diagrama de Contexto del Sistema (TraceFlow SCM Homologado)</b>
 
-actor "Administrador de Organización\n(PU-02 / Gestor)" as UserOrg
-actor "Líder Técnico / Arquitecto\n(PU-03)" as UserArch
-actor "Comité CCB y Equipo SCM\n(PU-04, PU-05, PU-06, PU-07)" as UserSCM
+actor "Administrador del Sistema\n(PU-08)" as UserSys
+actor "Owner / Admin Org\n(Instalación GitHub App)" as UserOrg
+actor "Jefe de Proyecto\n(PU-09 — 6 etapas + DA-04)" as UserProj
+actor "Equipo SCM / Cambios\n(PU-01..PU-07)" as UserSCM
 
-boundary "TraceFlow SCM\nPortal Web (SPA React 19)" as Frontend
-control "TraceFlow Core Backend\n(NestJS 11 Monolito Modular)" as Backend
-database "Base de Datos Central\n(PostgreSQL 17 / Supabase)" as Database
-entity "Plataforma GitHub\n(GitHub REST & GraphQL API v3/v4)" as GitHubAPI
-entity "GitHub Webhooks\n(HMAC-SHA256 Signatures)" as GitHubHooks
+boundary "TraceFlow SCM\nPortal Web (React 19 + Vite 8)" as Frontend
+control "TraceFlow Core Backend\n(NestJS 11 — 11 Módulos)" as Backend
+database "PostgreSQL 17.12\n(esquema traceflow — 40 tablas)" as Database
+entity "Plataforma GitHub\n(GitHub App REST API)" as GitHubAPI
+entity "GitHub Webhooks\n(HMAC-SHA256)" as GitHubHooks
 
-UserOrg --> Frontend : 1. Gestiona organización, crea proyecto\ny configura equipo autorizado (DA-02, DA-06)
-UserArch --> Frontend : 2. Configura metodología, cronograma\ny vincula/crea repositorio GitHub (DA-03)
-UserSCM --> Frontend : 3. Opera procesos SCM (RFC, ECN, Check-In/Out)\n[Condicionado a Proyecto ACTIVO (DA-04)]
+UserSys --> Frontend : Gestión global (/admin/users, PU-01..09,\ncan_create_projects, invitaciones)
+UserOrg --> Frontend : Organizaciones, membresías (DA-06)\ne instalaciones GitHub App
+UserProj --> Frontend : Inicialización 6 etapas (MIMCP, WBS,\nRACI, vínculo GitHub, activación DA-04)
+UserSCM --> Frontend : ECS, Líneas Base CU-20, RFC, CCB,\nECN, Check-Out/In, QA y UAT
 
-Frontend --> Backend : Llamadas REST seguras (/api/v1/*)\nCookie HttpOnly tf_session + CSRF
-
-Backend --> Database : Persistencia ACID, aislamiento multitenant\nCadena SHA-256 de auditoría (ADR-008)
-
-Backend --> GitHubAPI : Vincula/Crea repositorios, verifica permisos\nInstalación de GitHub App / OAuth (DA-03, DA-04)
-GitHubHooks --> Backend : Eventos asíncronos (push, pull_request, release)\nValidación de firma X-Hub-Signature-256
+Frontend --> Backend : API REST /api/v1/*\nCookie HttpOnly + x-session-token
+Backend --> Database : Transacciones ACID, triggers SoD,\nauditoría append-only SHA-256
+Backend --> GitHubAPI : fetchGitHubRead (8s + 1 retry)\nTokens JWT RS256 en memoria
+GitHubHooks --> Backend : POST /api/v1/github/webhook\nVerificación X-Hub-Signature-256
 @enduml
 ```
 
 ### DG-INIT-02 — Arquitectura por Componentes Backend TO-BE
 Fuente: [`DG-INIT-02.puml`](assets/diagramas/plantuml/diseno/DG-INIT-02.puml) | [SVG](assets/diagramas/render/diseno/DG-INIT-02.svg) | [PNG](assets/diagramas/render/diseno/DG-INIT-02.png)
 
+![DG-INIT-02](assets/diagramas/render/diseno/DG-INIT-02.svg)
+
+```plantuml
+@startuml
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+
+title <b>DG-INIT-02: Arquitectura por Componentes Backend Homologada (fe87552)</b>
+
+package "TraceFlow SCM Backend Application (NestJS 11)" {
+
+    package "Auth & UsersModule (MOD-01)" as ModAuth {
+        [AuthController / UsersController (PU-08)] as C_Auth
+        [AuthGuard / RolesGuard] as G_Roles
+    }
+
+    package "OrganizationsModule (MOD-10)" as ModOrg {
+        [OrganizationsController] as C_Org
+        [OrganizationsService] as S_Org
+        C_Org --> S_Org
+    }
+
+    package "ProjectsModule & MIMCP (MOD-02)" as ModProj {
+        [ProjectsController / MethodologiesController] as C_Proj
+        [ProjectsService / ProjectPlanningService] as S_Plan
+        C_Proj --> S_Plan
+    }
+
+    package "GitHubModule (MOD-11)" as ModGH {
+        [GitHubController / GitHubWebhookController] as C_GH
+        [GitHubService / ProjectActivationService] as S_Act
+        [HttpGitHubApiClient (fetchGitHubRead)] as S_GHClient
+        [GitHubEventProcessorService] as S_GHEvt
+        C_GH --> S_Act
+        S_Act --> S_GHClient
+        S_GHClient --> S_GHEvt
+    }
+
+    package "EcsModule (MOD-03 / CU-20)" as ModECS {
+        [EcsController / BaselinesController] as C_ECS
+        [EcsService (assertProjectActiveScm)] as S_ECS
+        C_ECS --> S_ECS
+    }
+
+    package "RfcsModule (MOD-04)" as ModRFC {
+        [RfcsController] as C_RFC
+        [RfcsService (assertProjectDa04Active)] as S_RFC
+        C_RFC --> S_RFC
+    }
+
+    package "EcnsModule (MOD-04 / 05 / 06)" as ModECN {
+        [EcnsController] as C_ECN
+        [EcnsService (Check-Out/In, QA, UAT)] as S_ECN
+        C_ECN --> S_ECN
+    }
+
+    package "AuditModule (MOD-07) & DatabaseModule" as ModAudit {
+        [AuditService (SHA-256)] as S_Audit
+        [DatabaseService (ACID)] as S_DB
+    }
+}
+
+database "PostgreSQL 17.12 (traceflow — 40 Tablas)" as PG {
+    [organization / member / user_invitation]
+    [project / project_setup / *_revision / MIMCP]
+    [github_integration / installation / github_event]
+    [config_item / ecs_version / baseline* / path_history]
+    [change_request / change_order / qa / uat / sync_lock]
+    [audit_log (append-only SHA-256)]
+}
+
+S_Plan ..> S_Act : Coherencia 6 etapas y 7 checks DA-04
+S_ECS ..> S_GHClient : Solo lectura commits/diff
+S_RFC ..> S_DB : Guarda DA-04 / DA-06 / SoD
+S_ECS ..> S_DB : Guarda DA-04 / RN-13 / CU-20
+S_ECN ..> S_DB : Check-Out/In / QA / UAT / Rollback
+S_Plan --> S_Audit
+S_Act --> S_Audit
+S_RFC --> S_Audit
+S_ECN --> S_Audit
+S_DB --> PG
+@enduml
+```
+
 ### DG-INIT-03 — Modelo de Organización y Multiproyecto
 Fuente: [`DG-INIT-03.puml`](assets/diagramas/plantuml/diseno/DG-INIT-03.puml) | [SVG](assets/diagramas/render/diseno/DG-INIT-03.svg) | [PNG](assets/diagramas/render/diseno/DG-INIT-03.png)
+
+![DG-INIT-03](assets/diagramas/render/diseno/DG-INIT-03.svg)
+
+```plantuml
+@startuml
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+
+title <b>DG-INIT-03: Modelo de Organización y Multiproyecto (DA-01, DA-02, DA-06)</b>
+
+package "Nivel Plataforma y Organización (DA-02 / DA-06)" {
+    class Organization {
+        +UUID id
+        +VARCHAR code
+        +VARCHAR name
+        +VARCHAR slug
+        +VARCHAR status (ACTIVE, SUSPENDED, ARCHIVED)
+    }
+
+    class OrganizationMember {
+        +UUID id
+        +UUID organization_id
+        +UUID user_id
+        +VARCHAR org_role (OWNER, ADMIN, MEMBER, AUDITOR)
+        +VARCHAR status (ACTIVE, SUSPENDED)
+    }
+
+    class AppUser {
+        +UUID id
+        +VARCHAR code
+        +VARCHAR email
+        +BOOLEAN can_create_projects
+        +VARCHAR status (ACTIVE, INACTIVE, SUSPENDED)
+    }
+
+    class UserInvitation {
+        +UUID id
+        +VARCHAR channel (EMAIL, GITHUB)
+        +INT intended_role_id (prohibido PU-08)
+        +VARCHAR status (PENDING..ACCEPTED)
+    }
+}
+
+package "Nivel Proyecto (DA-01: Espacio Aislado)" {
+    class Project {
+        +UUID id
+        +UUID organization_id
+        +VARCHAR code
+        +VARCHAR status (BORRADOR..ACTIVO..ARCHIVADO)
+        +VARCHAR active_baseline_version
+    }
+
+    class ProjectTeamRole {
+        +UUID id
+        +UUID project_id
+        +UUID user_id
+        +INT role_id (PU-01..PU-09)
+        +VARCHAR status (ACTIVE, INACTIVE)
+    }
+
+    class GitHubIntegration {
+        +UUID id
+        +UUID project_id
+        +BIGINT installation_id
+        +BIGINT github_repo_id
+        +VARCHAR repo_full_name
+        +VARCHAR validation_status (VALIDATED, UNLINKED, ...)
+    }
+
+    class ProjectMethodology {
+        +UUID id
+        +UUID project_id
+        +VARCHAR active_template_id
+        +UUID current_snapshot_id
+    }
+}
+
+Organization "1" *-- "0..*" Project : agrupa (DA-02)
+Organization "1" *-- "1..*" OrganizationMember : administra
+AppUser "1" <-- "0..*" OrganizationMember : pertenece (DA-06)
+Organization "1" *-- "0..*" UserInvitation : registra
+
+Project "1" *-- "1..*" ProjectTeamRole : asigna equipo (SoD)
+ProjectTeamRole --> AppUser : referencia usuario activo
+Project "1" *-- "0..1" GitHubIntegration : vincula (DA-04)
+Project "1" *-- "0..1" ProjectMethodology : adopta MIMCP
+
+note bottom of OrganizationMember
+  <b>Regla DA-06 y trg_check_project_team_role_org:</b>
+  Solo usuarios con membresía ACTIVE en la organización
+  pueden incorporarse o operar en sus proyectos.
+  PU-08 no ingresa a equipos operativos SCM.
+end note
+@enduml
+```
 
 ### DG-INIT-04 — Ciclo de Vida del Proyecto
 Fuente: [`DG-INIT-04.puml`](assets/diagramas/plantuml/diseno/DG-INIT-04.puml) | [SVG](assets/diagramas/render/diseno/DG-INIT-04.svg) | [PNG](assets/diagramas/render/diseno/DG-INIT-04.png)
 
+![DG-INIT-04](assets/diagramas/render/diseno/DG-INIT-04.svg)
+
+```plantuml
+@startuml
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName Arial
+
+title <b>DG-INIT-04: Máquina de Estados del Ciclo de Vida del Proyecto (CU-35)</b>
+
+[*] --> BORRADOR : Crear proyecto inicial\n(PU-09 con can_create_projects = true)
+
+state BORRADOR {
+    [*] --> DatosIdentidad
+    DatosIdentidad --> EquipoYRoles : Paso 2 (DA-06 + rol único auto)
+    EquipoYRoles --> MetodologiaYWBS : Paso 3 (MIMCP snapshot)
+    MetodologiaYWBS --> EntregablesRACI : Paso 4 (Entregables confirmados)
+}
+
+BORRADOR --> EN_CONFIGURACION : Guardado parcial (DA-05)
+EN_CONFIGURACION --> BORRADOR : Retorno al asistente
+
+BORRADOR --> PENDIENTE_VALIDACION : Paso 5 GitHub configurado\n(PU-09 solicita validación)
+EN_CONFIGURACION --> PENDIENTE_VALIDACION : Paso 5 GitHub configurado
+
+state PENDIENTE_VALIDACION {
+    [*] --> Evaluando7Compuertas
+    Evaluando7Compuertas : 1.team  2.methodology  3.planning  4.deliverables\n5.github (UPDATE_REF)  6.branches  7.webhook (RN-12)
+}
+
+PENDIENTE_VALIDACION --> EN_CONFIGURACION : Bloqueo HTTP 412 / Revocación\n(REMOTE_REJECTION o pérdida de precondiciones)
+
+PENDIENTE_VALIDACION --> ACTIVO : <b>Activación transaccional DA-04 (PU-09)</b>\n[7/7 compuertas + auditoría EVT-PRJ-SCM-ACTIVATED]
+
+state ACTIVO {
+    [*] --> OperacionSCM
+    OperacionSCM : • Catálogo ECS (CU-09) y Líneas Base (CU-20)\n• RFC / CCB / Doble Llave (CU-04..07, 30)\n• ECN / Check-Out / QA / UAT / Check-In (CU-08..29)\n• Custodia continua RN-13 (DA-04 + live activo)
+}
+
+ACTIVO --> SUSPENDIDO : Suspensión por PU-09\n[Bloqueo escrituras SCM RN-13]
+SUSPENDIDO --> ACTIVO : Reactivación por PU-09\n[Elegibilidad vigente + auditoría]
+
+ACTIVO --> CERRADO : Cierre contractual (PU-09)
+CERRADO --> ARCHIVADO : Archivo por PU-05 asignado\n[Consulta histórica; UI pendiente]
+
+state HISTORICO_PENDIENTE_GITHUB {
+    [*] --> ProyectoMigrado
+    ProyectoMigrado : Proyectos heredados\nSolo lectura histórica
+}
+
+HISTORICO_PENDIENTE_GITHUB --> PENDIENTE_VALIDACION : Regularización individual\n(PU-09 con repositorio dedicado)
+
+ARCHIVADO --> [*]
+@enduml
+```
+
 ### DG-INIT-05 — Asistente de Inicialización
 Fuente: [`DG-INIT-05.puml`](assets/diagramas/plantuml/diseno/DG-INIT-05.puml) | [SVG](assets/diagramas/render/diseno/DG-INIT-05.svg) | [PNG](assets/diagramas/render/diseno/DG-INIT-05.png)
+
+![DG-INIT-05](assets/diagramas/render/diseno/DG-INIT-05.svg)
+
+```plantuml
+@startuml
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName Arial
+
+title <b>DG-INIT-05: Flujo de Actividades del Asistente de Inicialización en 6 Etapas (DA-05)</b>
+
+|Jefe de Proyecto (PU-09)|
+start
+:Selecciona "Nuevo Proyecto" (can_create_projects = true)\ny elige Organización autorizada (DA-02);
+
+partition "Etapa 1: Datos Generales (Identidad)" {
+    :Ingresa código, nombre, clave, cliente y descripción;
+    :Crea proyecto BORRADOR y guarda avance inicial;
+}
+
+partition "Etapa 2: Equipo y Roles (DA-06 + SoD)" {
+    :Selecciona miembros activos de la organización (DA-06);
+    note right
+      Propuesta automática de rol único elegible
+      (getSingleEligibleOperationalRole) sujeta
+      a confirmación manual del PU-09.
+    end note
+    :Guarda borrador y confirma project_team_revision;
+}
+
+partition "Etapa 3: Metodología (MIMCP) y Cronograma WBS" {
+    :Selecciona plantilla tipada MIMCP (snapshot SHA-256)\ny ajusta fases/actividades WBS (project_planning_revision);
+}
+
+partition "Etapa 4: Entregables, ECS Sugeridos y RACI" {
+    :Confirma entregables y matriz RACI\nen project_deliverables_revision (diferenciada de GitHub/DA-04);
+}
+
+partition "Etapa 5: Integración GitHub (DA-03 / RN-12)" {
+    :Vincula repositorio de instalación autorizada (VALIDATED)\ny configura/confirma ramas (project_github_config_revision);
+    :Acredita UPDATE_REF por rama exacta y verifica webhook RN-12\n(refresco inmediato sin Ctrl+F5);
+}
+
+partition "Etapa 6: Validación 7 Compuertas y Activación DA-04" {
+    :Consulta GET /setup/activation-eligibility (withScmEligibilityContext);
+    if (¿7/7 Compuertas Aprobadas y sin bloqueo 412?) then (Sí)
+        :Confirma Activación (POST /projects/:id/activate);
+        |Sistema TraceFlow|
+        :Transición ACID a ACTIVO + da04_confirmed = true;
+        :Audita EVT-PRJ-SCM-ACTIVATED (SHA-256) y habilita ECS/LB/RFC/ECN;
+    else (No)
+        |Sistema TraceFlow|
+        :Diferencia TIMEOUT (PENDING) vs pérdida real (BLOCKED);
+        :Señala acción correctiva hacia la etapa correspondiente;
+    endif
+}
+
+stop
+@enduml
+```
 
 ### DG-INIT-06 — Modelo Entidad-Relación Conceptual TO-BE
 Fuente: [`DG-INIT-06.puml`](assets/diagramas/plantuml/diseno/DG-INIT-06.puml) | [SVG](assets/diagramas/render/diseno/DG-INIT-06.svg) | [PNG](assets/diagramas/render/diseno/DG-INIT-06.png)
 
+![DG-INIT-06](assets/diagramas/render/diseno/DG-INIT-06.svg)
+
+```plantuml
+@startuml
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+
+title <b>DG-INIT-06: Modelo Entidad-Relación de Inicialización, MIMCP y GitHub (Homologado)</b>
+
+entity "organization / organization_member" as ORG {
+    * id : UUID [PK]
+    --
+    * DA-02 / DA-06 (ACTIVE/SUSPENDED)
+    * org_role (OWNER, ADMIN, MEMBER, AUDITOR)
+}
+
+entity "app_user / user_invitation" as USR {
+    * id : UUID [PK]
+    --
+    * can_create_projects : BOOLEAN (PU-08)
+    * user_invitation [202611260009]
+    * trg_enforce_invitation_security (sin PU-08)
+}
+
+entity "project" as PRJ {
+    * id : UUID [PK]
+    --
+    * organization_id : UUID [FK]
+    * status : VARCHAR(40) (8 estados)
+    * active_baseline_version : VARCHAR(30)
+}
+
+entity "project_setup" as SETUP {
+    * id : UUID [PK]
+    --
+    * project_id : UUID [FK, UQ]
+    * wizard_step : INT [CHECK 1..5*]
+    * team/methodology/github/da04_confirmed
+    * draft_payload : JSONB
+}
+
+entity "methodology_template &\nproject_methodology_snapshot" as MIMCP {
+    * id / snapshot_version : INT
+    --
+    * content_hash / deterministic_hash : SHA-256
+    * is_current : BOOLEAN (uq_current)
+}
+
+entity "project_planning / team /\ndeliverables / github_config_revision" as REVS {
+    * id : UUID [PK]
+    --
+    * version : INT (NULL = borrador único)
+    * content_hash : VARCHAR(64)
+    * trg_preserve_confirmed_* (inmutable)
+}
+
+entity "organization_github_installation &\ngithub_integration" as GH {
+    * installation_id / github_repo_id : BIGINT
+    --
+    * validation_status (VALIDATED/UNLINKED/...)
+    * Tokens JWT RS256 efímeros en memoria
+}
+
+entity "github_event &\nconfig_item_path_history" as GHEVT {
+    * delivery_id : VARCHAR [UQ]
+    --
+    * claim_token : UUID (lease worker)
+    * correlation_status (AUTORIZADO/OUT_OF_BAND/...)
+    * applied_to_ecs : BOOLEAN
+}
+
+entity "config_item / ecs_version &\nbaseline / baseline_item" as SCM {
+    * config_item.current_library (TRABAJO/SOPORTE/MAESTRA)
+    * baseline.status (CONGELADA/OBSOLETA)
+}
+
+ORG ||--o{ PRJ : agrupa (DA-02)
+USR ||--o{ ORG : membresía (DA-06)
+PRJ ||--|| SETUP : estado 6 etapas / DA-04
+PRJ ||--o{ MIMCP : snapshot vigente
+PRJ ||--o{ REVS : revisiones confirmadas
+PRJ ||--o| GH : vínculo GitHub (DA-03)
+GH ||--o{ GHEVT : entregas RN-12 / correlación
+PRJ ||--o{ SCM : ECS y líneas base CU-20
+
+note bottom of SETUP
+  <b>Hallazgo documental registrado (DOC-MVP-04):</b>
+  La UI y el backend operan 6 etapas funcionales, pero
+  project_setup.wizard_step conserva CHECK (wizard_step BETWEEN 1 AND 5)
+  en 202611260002 (etapas 5–6 persistidas mediante revisiones y da04_confirmed).
+end note
+@enduml
+```
+
 ### DG-INIT-07 — Secuencia de Vinculación de Repositorio GitHub
 Fuente: [`DG-INIT-07.puml`](assets/diagramas/plantuml/diseno/DG-INIT-07.puml) | [SVG](assets/diagramas/render/diseno/DG-INIT-07.svg) | [PNG](assets/diagramas/render/diseno/DG-INIT-07.png)
+
+![DG-INIT-07](assets/diagramas/render/diseno/DG-INIT-07.svg)
+
+```plantuml
+@startuml
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName Arial
+
+title <b>DG-INIT-07: Vinculación de Repositorio GitHub, UPDATE_REF y RN-12 (CU-33)</b>
+
+actor "Owner / Admin Org\n(App GitHub)" as OrgAdmin
+actor "Jefe de Proyecto\n(PU-09)" as Jefe
+boundary "ProjectGitHubConfig\n/ Diagnostics (SPA)" as UI
+control "GitHubController\n(NestJS)" as GHCtrl
+control "GitHubService\n(Backend)" as GHService
+control "HttpGitHubApiClient\n(fetchGitHubRead 8s)" as GHClient
+entity "GitHub API v3 &\nWebhooks HMAC" as GitHub
+database "PostgreSQL 17.12\n(traceflow)" as DB
+control "AuditService\n(SHA-256)" as Audit
+
+OrgAdmin -> GitHub : Registra / autoriza instalación GitHub App\ny configura webhook (URL + secreto privado + TLS)
+OrgAdmin -> UI : Registra/sincroniza instalación orgánica\n(POST /github/installations o /organizations/:orgId/...)
+
+Jefe -> UI : Selecciona instalación, repo y ramas\n(acciones diferenciadas respecto Admin GitHub)
+UI -> GHCtrl : POST /api/v1/projects/:id/github/link
+activate GHCtrl
+GHCtrl -> GHService : linkRepository(projectId, dto, user)
+activate GHService
+
+GHService -> GHClient : Consulta instalación, repositorio y rama exacta\n(JWT RS256 efímero en memoria + reintento 8s)
+GHClient -> GitHub : GET /app/installations/{id} · GET /repos/{owner}/{repo}
+GitHub --> GHClient : Metadatos, permisos y validación de rama
+
+alt Instalación ajena (403) / vínculo UNLINKED previo o permiso ausente
+    GHService --> GHCtrl : Rechaza recuperación por revalidación simple\n(exige revinculación formal -> v2)
+    GHCtrl --> UI : 403 / 412 Diagnóstico y acción correctiva
+else Repositorio e instalación válidos
+    GHService -> DB : Persiste github_integration (VALIDATED, versión [vN..v1])\ny confirma project_github_config_revision
+    GHService -> Audit : logEvent('GITHUB_REPO_LINKED', projectId, SHA-256)
+    GHService --> GHCtrl : 200 OK (catálogo de ramas refrescado sin Ctrl+F5)
+    GHCtrl --> UI : Muestra vínculo VALIDATED, UPDATE_REF y badges RN-12
+end
+
+deactivate GHService
+deactivate GHCtrl
+@enduml
+```
 
 ### DG-INIT-08 — Secuencia de Creación de Nuevo Repositorio GitHub
 Fuente: [`DG-INIT-08.puml`](assets/diagramas/plantuml/diseno/DG-INIT-08.puml) | [SVG](assets/diagramas/render/diseno/DG-INIT-08.svg) | [PNG](assets/diagramas/render/diseno/DG-INIT-08.png)
 
+![DG-INIT-08](assets/diagramas/render/diseno/DG-INIT-08.svg)
+
+```plantuml
+@startuml
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName Arial
+
+title <b>DG-INIT-08: Flujo de Soporte en Borrador — Creación de Repositorio (Diferido)</b>
+
+actor "Jefe de Proyecto\n(PU-09 responsable)" as Jefe
+boundary "Asistente UI\n(React SPA)" as UI
+control "GitHubController\n(NestJS)" as GHCtrl
+control "GitHubService\n(Backend)" as GHService
+database "PostgreSQL 17.12\n(traceflow)" as DB
+
+note over Jefe, DB
+  <b>Alcance vigente en fe87552:</b>
+  POST /api/v1/projects/:id/github/create-draft permanece como contrato de soporte en borrador.
+  La operación productiva vigente del MVP utiliza repositorios preexistentes autorizados
+  bajo la instalación de GitHub App del cliente/organización (ver DG-INIT-07).
+end note
+
+Jefe -> UI : Define propuesta inicial de repositorio (nombre/org/visibilidad)
+UI -> GHCtrl : POST /api/v1/projects/:id/github/create-draft
+activate GHCtrl
+GHCtrl -> GHService : saveRepoCreationDraft(projectId, dto, user)
+activate GHService
+GHService -> DB : Guarda borrador en project_setup / draft_payload (sin creación remota en GitHub)
+DB --> GHService : OK
+GHService --> GHCtrl : 200 OK (Borrador guardado)
+deactivate GHService
+GHCtrl --> UI : Muestra propuesta pendiente de aprovisionamiento manual externo
+deactivate GHCtrl
+@enduml
+```
+
 ### DG-INIT-09 — Secuencia de Activación del Proyecto con Salvaguarda SCM
 Fuente: [`DG-INIT-09.puml`](assets/diagramas/plantuml/diseno/DG-INIT-09.puml) | [SVG](assets/diagramas/render/diseno/DG-INIT-09.svg) | [PNG](assets/diagramas/render/diseno/DG-INIT-09.png)
+
+![DG-INIT-09](assets/diagramas/render/diseno/DG-INIT-09.svg)
+
+```plantuml
+@startuml
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName Arial
+
+title <b>DG-INIT-09: Activación 7 Compuertas (DA-04) y Guardas de Escritura SCM (RN-13)</b>
+
+actor "Jefe de Proyecto\n(PU-09 responsable)" as Jefe
+boundary "ProjectActivationPanel\n(Paso 6 SPA)" as UI
+control "GitHubController\n(NestJS)" as GHCtrl
+control "ProjectActivationService\n& PlanningService" as ActSvc
+control "HttpGitHubApiClient\n(8s + 1 retry)" as GHClient
+database "PostgreSQL 17.12\n(traceflow)" as DB
+control "AuditService\n(SHA-256)" as Audit
+actor "Operador SCM\n(PU-01/05/06/09)" as Operador
+control "RfcsService / EcsService\n/ EcnsService" as ScmSvc
+
+== Etapa 6: Evaluación Unificada de 7 Compuertas y Activación DA-04 ==
+
+Jefe -> UI : Consulta elegibilidad / confirma activación (Etapa 6)
+UI -> GHCtrl : GET /setup/activation-eligibility | POST /projects/:id/activate
+activate GHCtrl
+GHCtrl -> ActSvc : evaluateEligibility / activateProject(id, user)
+activate ActSvc
+
+ActSvc -> ActSvc : withScmEligibilityContext\n(reutiliza lectura GitHub en la misma evaluación)
+ActSvc -> GHClient : Verifica instalación, rama UPDATE_REF y config webhook (RN-12)
+GHClient --> ActSvc : Live OK / TIMEOUT (PENDING) / REMOTE_REJECTION (BLOCKED)
+ActSvc -> DB : Verifica team, methodology, planning, deliverables\ny entregas reales PROCESSED en github_event (excluye ping/NONE)
+
+alt Falta alguna de las 7 compuertas o pérdida de elegibilidad
+    ActSvc --> GHCtrl : PreconditionFailedException (412 + errorCode + remoteFailureKind)
+    GHCtrl --> UI : 412 Muestra estado exacto e acción correctiva
+else 7/7 Compuertas Aprobadas
+    group Transacción única ACID con bloqueo FOR UPDATE (RN-15)
+        ActSvc -> DB : UPDATE project SET status = 'ACTIVO'\n& UPDATE project_setup SET da04_confirmed = true
+        ActSvc -> Audit : logEvent('EVT-PRJ-SCM-ACTIVATED', projectId, SHA-256)
+    end
+    ActSvc --> GHCtrl : 200 OK { status: 'ACTIVO', da04Confirmed: true }
+    GHCtrl --> UI : Proyecto ACTIVO — módulos ECS/LB/RFC/ECN habilitados
+end
+deactivate ActSvc
+deactivate GHCtrl
+
+== Custodia Continua en Operación SCM (RN-13) ==
+
+Operador -> ScmSvc : Mutación RFC / ECS / Línea Base / ECN
+activate ScmSvc
+ScmSvc -> DB : assertProjectDa04Active / assertProjectActiveScm\n(ACTIVO + da04_confirmed + VALIDATED + instalación ACTIVE + live)
+alt Degradación real de precondiciones (DA04_*)
+    ScmSvc --> Operador : HTTP 403 / 412 Bloqueo operativo SCM (sin falso bloqueo por timeout transitorio)
+else Elegible
+    ScmSvc --> Operador : Ejecuta operación SCM y registra auditoría SHA-256
+end
+deactivate ScmSvc
+@enduml
+```
 
 ### DG-INIT-10 — Mapa de Navegación del Frontend TO-BE
 Fuente: [`DG-INIT-10.puml`](assets/diagramas/plantuml/diseno/DG-INIT-10.puml) | [SVG](assets/diagramas/render/diseno/DG-INIT-10.svg) | [PNG](assets/diagramas/render/diseno/DG-INIT-10.png)
 
+![DG-INIT-10](assets/diagramas/render/diseno/DG-INIT-10.svg)
+
+```plantuml
+@startuml
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+
+title <b>DG-INIT-10: Mapa Real de Navegación Frontend (React Router 7 — AppRouter.tsx)</b>
+
+rectangle "Acceso Público" {
+    [LoginView (/login)] as Login
+}
+
+rectangle "Rutas Protegidas (ProtectedRoute + RoleGuard + AppLayout)" {
+
+    package "Inicio y Administración (PU-08)" {
+        [DashboardView (/dashboard)] as Dash
+        [AdminUsersView (/admin/users)] as Admin
+    }
+
+    package "Proyectos e Inicialización 6 Etapas (MOD-02 / MOD-11)" {
+        [ProjectsDirectoryView (/projects)] as ProjDir
+        [ProjectCreateWizard (/projects/new)] as ProjNew
+        [ProjectDetailView (/projects/:projectId)] as ProjDet
+        [MethodologySetupView (/projects/:id/setup\n?paso=datos|equipo|metodologia|entregables|github|activar)] as Setup
+    }
+
+    package "Configuración ECS y Líneas Base (MOD-03 / CU-20)" {
+        [ProjectEcsWorkspaceView\n(/projects/:id/ecs, /ecs, /baselines)] as ECS
+    }
+
+    package "Control de Cambios RFC (MOD-04)" {
+        [RfcListView (/rfcs)] as RfcList
+        [RfcCreateView (/rfcs/new)] as RfcNew
+        [RfcDetailView (/rfcs/:rfcId)] as RfcDet
+        [RfcEditView (/rfcs/:rfcId/edit)] as RfcEdit
+        [RfcImpactAnalysisView (/rfcs/:rfcId/impact-analysis)] as RfcImp
+        [RfcMinorApprovalView (/rfcs/:rfcId/minor-approval)] as RfcMin
+        [RfcCcbDeliberationView (/rfcs/:rfcId/ccb)] as RfcCcb
+    }
+
+    package "ECN, SCM Core, QA y UAT (MOD-05 / MOD-06)" {
+        [EcnsDirectoryView (/ecns, /scm/operations)] as EcnDir
+        [EcnDetailView (/ecns/:ecnId)] as EcnDet
+        [QA (/qa/validation/:rfcId) & UAT (/rfcs/:rfcId/uat)] as QaUat
+    }
+
+    package "ScreenPlaceholder (4 Rutas Pendientes Fase VI / MOD-08)" #FFF5F5 {
+        [/incidents & /incidents/:incidentId] as Inc
+        [/audit (Visor UI auditoría)] as Aud
+        [/reports (Exportación reportes)] as Rep
+    }
+}
+
+Login --> Dash : Login Argon2id + rol único
+Dash --> Admin : Exclusivo PU-08
+Dash --> ProjDir : Proyectos asignados
+ProjDir --> ProjNew : Exclusivo PU-09
+ProjDir --> ProjDet : Ver ficha e indicadores DA-04
+ProjDet --> Setup : Asistente 6 etapas y 7 compuertas
+ProjDet --> ECS : Gestión ECS y Líneas Base CU-20
+ProjDet --> RfcList : Expedientes RFC (DA-04 requerido en creación)
+RfcList --> RfcNew
+RfcList --> RfcDet
+RfcDet --> RfcEdit
+RfcDet --> RfcImp
+RfcDet --> RfcMin
+RfcDet --> RfcCcb
+RfcDet --> EcnDir
+EcnDir --> EcnDet
+EcnDet --> QaUat
+EcnDet ..> ECS : Promoción a Líneas Base CU-20
+@enduml
+```
+
 ### DG-INIT-11 — Arquitectura Operativa GitHub-SCM
 Fuente: [`DG-INIT-11.puml`](assets/diagramas/plantuml/diseno/DG-INIT-11.puml) | [SVG](assets/diagramas/render/diseno/DG-INIT-11.svg) | [PNG](assets/diagramas/render/diseno/DG-INIT-11.png)
+
+![DG-INIT-11](assets/diagramas/render/diseno/DG-INIT-11.svg)
+
+```plantuml
+@startuml
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+
+title <b>DG-INIT-11: Arquitectura Operativa GitHub-SCM (Activo vs Planificado)</b>
+
+package "GitHub (Autoridad de Repositorios, Ramas y Eventos)" as GH_ENV #EBF8FF {
+    entity "Repository & Branch\n(Rama autorizada UPDATE_REF)" as GH_REPO {
+        * github_repo_id : BIGINT
+        * repo_full_name : VARCHAR
+    }
+    entity "Git Commit & Diff\n(Lectura vía fetchGitHubRead)" as GH_COMMIT {
+        * commit_sha / tree_sha : VARCHAR(64)
+        * files / previous_filename
+    }
+    entity "Pull Request" as GH_PR {
+        * pr_number / head_sha
+    }
+    entity "Webhook HMAC-SHA256\n(push / pull_request)" as GH_HOOK {
+        * X-GitHub-Delivery
+        * X-Hub-Signature-256
+    }
+    GH_REPO ||--o{ GH_COMMIT
+    GH_REPO ||--o{ GH_PR
+    GH_REPO ||--o{ GH_HOOK
+}
+
+package "TraceFlow SCM — Implementado en fe87552" as TF_ENV #F0FFF4 {
+    entity "github_integration &\norganization_github_installation" as TF_GH {
+        * validation_status (VALIDATED/UNLINKED)
+        * Tokens JWT RS256 en memoria
+    }
+    entity "github_event (Worker lease)" as TF_EVT {
+        * delivery_id [UQ] / claim_token
+        * correlation_status (AUTORIZADO / OUT_OF_BAND / ...)
+    }
+    entity "config_item & config_item_path_history" as TF_ECS {
+        * file_path / current_library (TRABAJO/SOPORTE/MAESTRA)
+        * RENAME / MOVE / DELETE (applied_to_ecs)
+    }
+    entity "change_request / change_order /\nsync_lock / ecs_version / baseline" as TF_SCM {
+        * Correlación RFC/ECN/ECS (GIT-07)
+        * Líneas base CONGELADA (CU-20)
+    }
+    entity "audit_log (SHA-256)" as TF_AUD {
+        * GITHUB_OUT_OF_BAND_DETECTED
+        * GITHUB_GIT_SYNC_COMPLETED
+    }
+    TF_GH ||--o{ TF_EVT
+    TF_SCM ||--o{ TF_ECS
+    TF_EVT ..> TF_AUD
+}
+
+package "Alcance Futuro Planificado (Pendiente)" as TF_PEND #FFF5F5 {
+    entity "GitHub Checks API (RF-25)" as PEND_CHK {
+        * Policy Gate automático en PR (check-runs)
+    }
+    entity "incident_ticket (MOD-08 / RN-16)" as PEND_INC {
+        * Creación automática ante OUT_OF_BAND
+    }
+}
+
+GH_REPO .. TF_GH : Vínculo DA-03/DA-04 + UPDATE_REF
+GH_HOOK --> TF_EVT : Ingesta idempotente HMAC (RN-12)
+GH_COMMIT ..> TF_ECS : Comparador / lectura commits (sin auto-autorizar ECS)
+GH_PR ..> TF_SCM : Correlación evidencia ECN
+GH_PR ..> PEND_CHK : [Pendiente de implementación]
+TF_AUD ..> PEND_INC : [Pendiente de implementación MOD-08]
+@enduml
+```

@@ -2,60 +2,46 @@
 skinparam shadowing false
 skinparam roundcorner 8
 skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+skinparam nodesep 24
+skinparam ranksep 32
 
-title <b>DG-D06: Diagrama de Despliegue de TraceFlow SCM (Docker / Compose)</b>
+title <b>DG-D06: Topología de Despliegue Vigente (DEV / CERT / DEMO) y Objetivo Laboratorio</b>
 
-node "Dispositivo Cliente" as ClientNode <<Device>> {
-    component [Navegador Web\n(HTML5 / React SPA)] as WebClient
-}
+node "Estación Local Windows 11 (127.0.0.1)" as LocalHost {
 
-node "Servidor Físico / VM Host (Linux Ubuntu 22.04+ / Docker Engine)" as HostServer <<Node>> {
-    
-    node "Red Interna Docker: tf_network (Bridge)" as DockerNet {
-        
-        node "Contenedor: nginx_proxy" as NginxNode <<Container>> {
-            component [Nginx Reverse Proxy\n& SSL Terminator] as NginxComp
-            folder "/usr/share/nginx/html\n(Activos Estáticos SPA)" as StaticSPA
-            NginxComp --> StaticSPA : Entrega local
-        }
-
-        node "Contenedor: backend_replica_a" as BackendANode <<Container>> {
-            component [NestJS Monolith (Instance A)\nNode.js 24 LTS] as BackendA
-        }
-
-        node "Contenedor: backend_replica_b" as BackendBNode <<Container>> {
-            component [NestJS Monolith (Instance B)\nNode.js 24 LTS] as BackendB
-        }
-
-        node "Contenedor: postgresql_db" as DBNode <<Container>> {
-            database "PostgreSQL Server 16+\n(Esquema Relacional + JSONB)" as PGServer
-        }
-
-        node "Contenedor: backup_worker" as BackupNode <<Container>> {
-            component [Backup Cron Service\n(Snapshot DB + Storage + Manifest)] as BackupWorker
-        }
+    package "Entorno DEV Operativo (-Modo Desarrollo -GitHubLive)" #EBF8FF {
+        component [SPA React 19 / Vite\n(Puerto :5173, mode=api)] as DevSPA
+        component [NestJS 11 Backend\n(Puerto :3001, Node v22.17.1)] as DevAPI
+        component [ngrok\n(--inspect=false)] as DevNgrok
+        component [webhook-proxy.cjs (:3228)\nExclusivo POST /webhook] as DevProxy
+        DevSPA -down-> DevAPI : HTTP /api/v1/*
+        DevNgrok -down-> DevProxy : HTTPS local
+        DevProxy -down-> DevAPI : POST /api/v1/github/webhook
     }
 
-    folder "Volumen Host: tf_pg_data" as PGVolume <<Disk Volume>>
-    folder "Volumen Host: tf_ecs_storage" as StorageVolume <<Disk Volume>>
-    
-    PGServer -down-> PGVolume : Persistencia de Datos
-    BackendA -down-> StorageVolume : LocalStorageAdapter
-    BackendB -down-> StorageVolume : LocalStorageAdapter
-    
-    BackupWorker -up-> PGServer : pg_dump (TCP 5432)
-    BackupWorker -up-> StorageVolume : Empaquetado tar.gz
+    package "Entorno CERT (Pruebas Físicas Aisladas)" #F0FFF4 {
+        component [Runner Vitest / run-real-postgres.ts\n(--act*/--gcs*/--rfc* · resetAllowed=false)] as CertRunner
+    }
+
+    node "PostgreSQL 17.12 (127.0.0.1:5433 — Aislado de :5432)" as PG17 {
+        database "traceflow_mvp_dev\n(DEV + 202612160001 CU-20)" as DBDev
+        database "traceflow_cert\n(CERT · rol efímero)" as DBCert
+        database "traceflow_demo\n(DEMO · cuentas DEMO-01)" as DBDemo
+    }
+
+    DevAPI -down-> DBDev : traceflow_app (mínimo privilegio)
+    CertRunner -down-> DBCert : Acceso exclusivo y rol efímero
 }
 
-node "Servidor de Respaldo Secundario / Cloud S3" as RemoteBackupNode <<External System>> {
-    folder "/remote_backups/traceflow\n(Paquetes Maestros .pkg Cifrados AES-256)" as RemoteDisk
+cloud "GitHub App: TraceFlow-SCM-Dev" as GHApp {
+    [GitHub REST API & Webhooks HMAC-SHA256] as GHEndpoint
 }
 
-WebClient --> NginxComp : HTTPS (443)\nTLS 1.3 / Cookie HttpOnly
-NginxComp --> BackendA : HTTP Proxy (Balanceo Round-Robin)
-NginxComp --> BackendB : HTTP Proxy (Balanceo Round-Robin)
-BackendA --> PGServer : TCP (Pool SQL)
-BackendB --> PGServer : TCP (Pool SQL)
-BackupWorker --> RemoteDisk : Transferencia Segura Diaria (SSH/S3)
+DevAPI -right-> GHEndpoint : HTTPS solo lectura\n(tokens efímeros)
+GHEndpoint -down-> DevNgrok : push / pull_request\n(RN-12)
 
+node "Modalidad Contenerizada / Laboratorio (ADR-010)\n[PLANIFICADA — TODAVÍA NO CERTIFICADA]" as LabNode #FFF5F5 {
+    component [Nginx Proxy + Réplicas NestJS + PG Docker + Backup Worker\nMetas RNF-02/09 (99.9%, RPO<=24h, RTO<=2h) sin ejecución empírica aún] as LabStack
+}
 @enduml

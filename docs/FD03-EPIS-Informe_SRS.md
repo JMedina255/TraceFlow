@@ -1,6 +1,6 @@
 # Sistema de Gestión de Configuración de Software — TraceFlow SCM
 
-> **Documento de Especificación de Requerimientos de Software (SRS)** — Revisión Funcional v2.0 (Consolidación SRS-02, Bloques 01 y 02 — Pendiente de Aprobación CCB)
+> **Documento de Especificación de Requerimientos de Software (SRS)** — Revisión Funcional v2.1 (Homologación MVP sobre línea base `fe87552` — Pendiente de Aprobación CCB)
 
 **Institución:** Universidad Privada de Tacna — Facultad de Ingeniería — Escuela Profesional de Ingeniería de Sistemas (EPIS)
 **Curso:** Gestión de la Configuración de Software
@@ -18,7 +18,8 @@
 | **1.0** | JCM / RAA / RFL / AJR | RVA | RVA | 16/09/2026 | Versión 1.0 inicial de especificación académica EPIS-UPT. |
 | **1.1** | Equipo de Requisitos y GCSW | En revisión técnica | Pendiente CCB | 12/11/2026 | Conciliación integral de 31 casos de uso (`CU-04.1`, `CU-29`, `CU-30`), delimitación funcional y tratamiento normativo de diagramas y viabilidad. |
 | **1.2** | Equipo Arquitectura y GCSW | En revisión técnica | Pendiente CCB | 25/11/2026 | Alineación documental inicial (`DOC-02`), delimitación de capacidades implementadas y trazabilidad integral. |
-| **2.0** | Agente 01 (Documentación y Requisitos) | Pendiente CCB | Pendiente CCB | 25/11/2026 | Reestructuración funcional orientada al cliente (**SRS-02**): nuevo índice funcional, traslado del modelado técnico al SAD, integración del glosario del dominio, corrección piloto de `CU-04` y desarrollo completo de Bloques 01 (`CU-01`..`CU-03`) y 02 (`CU-04`..`CU-06`) con diagramas `DG-ACT-01`..`DG-ACT-06`. |
+| **2.0** | Agente 01 (Documentación y Requisitos) | En revisión técnica | Pendiente CCB | 25/11/2026 | Reestructuración funcional orientada al cliente (**SRS-02**): nuevo índice funcional, traslado del modelado técnico al SAD, integración del glosario del dominio, corrección piloto de `CU-04` y desarrollo completo de Bloques 01 (`CU-01`..`CU-03`) y 02 (`CU-04`..`CU-06`) con diagramas `DG-ACT-01`..`DG-ACT-06`. |
+| **2.1** | Equipo de Consolidación Documental (`DOC-MVP-02`) | En revisión técnica | Pendiente CCB | 16/12/2026 | Homologación funcional del SRS frente a la línea base `fe87552` ([`DIAGNOSTICO_DOCUMENTAL_MVP.md`](../DIAGNOSTICO_DOCUMENTAL_MVP.md)): incorporación normativa de `PU-08` y `PU-09` con diferenciación organizacional `OWNER/ADMIN`, asistente de 6 etapas, acreditación `DA-04` / `RN-12`, actualización de `TB-10` / `TB-12`..`TB-14`, narrativas de `CU-01..CU-35` y matriz diferenciada de capacidades certificadas, verificadas en DEV y pendientes. |
 
 ---
 
@@ -36,17 +37,18 @@
 - [3. Descripción General del Sistema y Usuarios Participantes](#3-descripción-general-del-sistema-y-usuarios-participantes)
   - [3.1. Qué ofrece TraceFlow SCM: capacidades por área funcional](#31-qué-ofrece-traceflow-scm-capacidades-por-área-funcional)
   - [3.2. Flujo integral del ciclo de vida del cambio (TO-BE v2)](#32-flujo-integral-del-ciclo-de-vida-del-cambio-to-be-v2)
-  - [3.3. Usuarios participantes y opciones por perfil (PU-01 a PU-07)](#33-usuarios-participantes-y-opciones-por-perfil-pu-01-a-pu-07)
+  - [3.3. Usuarios participantes y opciones por perfil (PU-01 a PU-09 y atribuciones organizacionales)](#33-usuarios-participantes-y-opciones-por-perfil-pu-01-a-pu-09-y-atribuciones-organizacionales)
   - [3.4. Políticas transversales y Segregación de Funciones (SoD)](#34-políticas-transversales-y-segregación-de-funciones-sod)
 - [4. Especificación de Requisitos](#4-especificación-de-requisitos)
-  - [4.1. Requisitos Funcionales (RF-01 a RF-18)](#41-requisitos-funcionales-rf-01-a-rf-18)
+  - [4.1. Requisitos Funcionales (RF-01 a RF-25)](#41-requisitos-funcionales-rf-01-a-rf-25)
   - [4.2. Requisitos No Funcionales (RNF-01 a RNF-09)](#42-requisitos-no-funcionales-rnf-01-a-rnf-09)
-  - [4.3. Reglas de Negocio (RN-01 a RN-09)](#43-reglas-de-negocio-rn-01-a-rn-09)
+  - [4.3. Reglas de Negocio (RN-01 a RN-17)](#43-reglas-de-negocio-rn-01-a-rn-17)
 - [5. Catálogo y Narrativas Funcionales de Casos de Uso](#5-catálogo-y-narrativas-funcionales-de-casos-de-uso)
   - [5.1. Diagramas de Casos de Uso (DG-05 a DG-10)](#51-diagramas-de-casos-de-uso-dg-05-a-dg-10)
   - [5.2. Matriz Resumen del Catálogo de Casos de Uso (TB-10)](#52-matriz-resumen-del-catálogo-de-casos-de-uso-tb-10)
   - [5.3. Narrativas Funcionales Reestructuradas — Bloques 01 y 02](#53-narrativas-funcionales-reestructuradas--bloques-01-y-02)
-  - [5.4. Casos de Uso Pendientes de Reestructuración (CU-07 a CU-30)](#54-casos-de-uso-pendientes-de-reestructuración-cu-07-a-cu-30)
+  - [5.4. Casos de Uso de Control de Cambios, Bibliotecas y Soporte (CU-07 a CU-30)](#54-casos-de-uso-de-control-de-cambios-bibliotecas-y-soporte-cu-07-a-cu-30)
+  - [5.5. Casos de Uso de Gobernanza Organizacional, Inicialización y Activación SCM (CU-31 a CU-35)](#55-casos-de-uso-de-gobernanza-organizacional-inicialización-y-activación-scm-cu-31-a-cu-35)
 - [6. Trazabilidad Funcional y Estado de Capacidades](#6-trazabilidad-funcional-y-estado-de-capacidades)
   - [6.1. Matrices de Trazabilidad Funcional (TB-12, TB-13 y TB-14)](#61-matrices-de-trazabilidad-funcional-tb-12-tb-13-y-tb-14)
   - [6.2. Estado funcional de capacidades entregadas frente al alcance aprobado](#62-estado-funcional-de-capacidades-entregadas-frente-al-alcance-aprobado)
@@ -79,9 +81,9 @@ Esta forma de trabajo generaba copias divergentes, pérdida de avances por sobre
 
 TraceFlow SCM gobierna el ciclo completo de Gestión de la Configuración de Software y Control de Cambios para múltiples proyectos de clientes de **ÉXODO S.A.C.** operando de forma aislada entre sí:
 
-- **Qué hace el sistema:** administración de usuarios y perfiles funcionales (`RF-01`); gestión y consulta aislada de proyectos (`RF-02`); registro y clasificación de Elementos de Configuración de Software (`RF-03`); registro, subsanación y validación inicial de Solicitudes de Cambio (`RF-04`); evaluación técnica de impacto y clasificación Menor/Mayor (`RF-05`); deliberación colegiada del Comité de Control de Cambios (`RF-06`) y autorización delegada para cambios menores; emisión formal de Órdenes de Cambio (`RF-07`); gestión de las tres bibliotecas mediante operaciones controladas de extracción y reintegración (`RF-08`, `RF-09`); pruebas unitarias, certificación de calidad, re-testeo y aceptación de usuario (`RF-10`, `RF-11`); reversión controlada y cancelación de órdenes (`RF-12`); congelamiento de líneas base (`RF-13`); cierre formal diferenciado y notificaciones (`RF-14`); gestión de incidencias y derivación a solicitudes de cambio (`RF-15`); trazabilidad histórica, auditoría e integridad (`RF-16`, `RF-17`) y emisión de reportes (`RF-18`).
+- **Qué hace el sistema:** administración global de usuarios, invitaciones y perfiles funcionales (`RF-01`); gobernanza organizacional y membresías (`RF-19`); inicialización guiada en 6 etapas, metodología y entregables (`RF-02`, `RF-20`, `RF-22`); integración GitHub live, webhooks `RN-12` y salvaguarda de activación `DA-04` (`RF-21`, `RF-23`); registro y trazabilidad Git de Elementos de Configuración de Software (`RF-03`, `RF-24`); registro, subsanación y validación inicial de Solicitudes de Cambio (`RF-04`); evaluación técnica de impacto y clasificación Menor/Mayor (`RF-05`); deliberación colegiada del Comité de Control de Cambios (`RF-06`) y autorización delegada (*Doble Llave*) para cambios menores; emisión formal de Órdenes de Cambio (`RF-07`); gestión de las tres bibliotecas mediante operaciones controladas de extracción y reintegración (`RF-08`, `RF-09`); pruebas unitarias, certificación de calidad, re-testeo y aceptación de usuario (`RF-10`, `RF-11`); reversión controlada y cancelación de órdenes (`RF-12`); congelamiento de líneas base (`RF-13`); cierre formal diferenciado y notificaciones (`RF-14`); gestión de incidencias y derivación a solicitudes de cambio (`RF-15`); supervisión y puertas de gobernanza Git (`RF-25`); trazabilidad histórica, auditoría e integridad SHA-256 (`RF-16`, `RF-17`) y emisión de reportes (`RF-18`).
 - **Qué excluye el alcance:** soporte físico de hardware, administración de redes externas y procesos comerciales, contables o de facturación de ÉXODO S.A.C.
-- **Delimitación entre alcance aprobado y estado de construcción:** todos los requisitos funcionales (`RF-01` a `RF-18`), reglas de negocio (`RN-01` a `RN-09`) y casos de uso (`CU-01` a `CU-30` y `CU-04.1`) permanecen aprobados y vigentes como alcance completo del sistema. Las diferencias entre lo ya operativo y lo planificado para siguientes hitos de desarrollo se registran en la Sección 6.2 sin recortar los requisitos aprobados.
+- **Delimitación entre alcance aprobado y estado de construcción:** todos los requisitos funcionales (`RF-01` a `RF-25`), no funcionales (`RNF-01` a `RNF-09`), reglas de negocio (`RN-01` a `RN-17`) y casos de uso (`CU-01` a `CU-35`, incluyendo `CU-04.1`) permanecen vigentes como alcance oficial del sistema. La diferenciación explícita entre lo implementado, lo certificado técnicamente, lo pendiente de aceptación manual (Fase V) y lo pendiente de construcción operativa (Fases VI+ y futuras iteraciones) se registra en la Sección 6.2 sin suprimir requisitos aprobados.
 
 ## 1.4. Terminología y glosario del dominio
 
@@ -109,8 +111,11 @@ Con el fin de garantizar una lectura uniforme por parte del cliente y de todos l
 | **Reversión** | `Rollback` | Procedimiento ejecutado en la Biblioteca de Trabajo para restituir un ECS a su última versión estable ante fallos no subsanados en pruebas o rechazo en aceptación de usuario. |
 | **Incidencia** | `INC` | Reporte operativo de falla o anomalía atendido en mesa de soporte que puede ser resuelto o derivado formalmente a una nueva Solicitud de Cambio (`RFC`). |
 | **Registro de Auditoría** | `EVT` | Bitácora histórica inalterable de operaciones críticas realizadas por los usuarios, con identificación del responsable, perfil, fecha y verificación de integridad. |
-| **Control de Acceso Basado en Roles** | `RBAC` | Política de seguridad que restringe cada pantalla y operación exclusivamente a los perfiles funcionales habilitados para ello. |
-| **Segregación de Funciones** | `SoD` | Principio de control interno que impide que una misma persona concentre facultades incompatibles en un mismo trámite (por ejemplo: evaluar o aprobar su propia solicitud, o certificar en calidad el código que implementó). |
+| **Control de Acceso Basado en Roles** | `RBAC` | Política de seguridad que restringe cada pantalla y operación exclusivamente al perfil efectivo activo en sesión (`PU-01`..`PU-09`) y a las membresías vigentes del proyecto/organización. |
+| **Segregación de Funciones** | `SoD` | Principio de control interno que impide que una misma persona concentre facultades incompatibles en un mismo trámite o plataforma (por ejemplo: evaluar o aprobar su propia solicitud, certificar en QA el código que implementó, o mezclar administración global `PU-08` con operación SCM de proyectos). |
+| **Acreditación de Activación SCM** | `DA-04` | Registro formal persistido tras superar las 7 compuertas de elegibilidad (equipo, metodología, WBS, entregables RACI, vínculo GitHub live, ramas/permisos y webhook `RN-12`) que habilita el paso a estado `ACTIVO` y las operaciones RFC/ECS/ECN. |
+| **Aislamiento Organizacional y Membresía** | `DA-02` / `DA-06` | Garantía multitenant según la cual todo proyecto pertenece a una organización (`DA-02`) y ningún colaborador opera o es asignado sin cuenta y membresía organizacional `ACTIVE` (`DA-06`). |
+| **Evidencia de Escritura Git** | `UPDATE_REF` | Acreditación verificada en modo live sobre la rama principal exacta de la configuración GitHub confirmada, exigida junto con el webhook `RN-12` antes de activar formalmente un proyecto. |
 
 *(Las equivalencias técnicas entre este glosario y los nombres de tablas o componentes de programación se documentan en [`GLOSARIO.md`](GLOSARIO.md) y [`MATRIZ_NOMENCLATURA.md`](MATRIZ_NOMENCLATURA.md)).*
 
@@ -246,119 +251,123 @@ El proceso propuesto (**TO-BE v2**) articula diez etapas secuenciales y controla
 
 ![Diagrama DG-11: Diagrama de Estados del Ciclo de Vida de la RFC](assets/diagramas/render/generales/DG-11.svg)
 
-## 3.3. Usuarios participantes y opciones por perfil (`PU-01` a `PU-07`)
+## 3.3. Usuarios participantes y opciones por perfil (`PU-01` a `PU-09` y atribuciones organizacionales)
 
-Cada participante opera en TraceFlow SCM con un **perfil efectivo único por sesión**, accediendo únicamente a las opciones habilitadas para su rol dentro de los proyectos asignados:
+Cada participante opera en TraceFlow SCM con un **perfil efectivo único por sesión** (`PU-01` a `PU-09`), complementado por **atribuciones organizacionales (`OWNER` / `ADMIN` / `MEMBER` / `AUDITOR`)** en su organización (`DA-02`, `DA-06`) para la gestión institucional e instalaciones de GitHub App:
 
-**Tabla TB-09: Matriz de Perfiles y Roles de Usuario del Sistema (PU-01 a PU-07)**
+**Tabla TB-09: Matriz de Perfiles Canónicos y Atribuciones del Sistema (`PU-01` a `PU-09`)**
 
-| ID | Tipo de Usuario / Actor | Descripción | Nivel Técnico | Funciones en el Sistema TraceFlow SCM |
-| :--- | :--- | :--- | :--- | :--- |
-| PU-01 | Solicitante | Persona (interna o del cliente) que identifica una necesidad de cambio y origina el trámite mediante un RFC. | Básico | Registrar Solicitudes de Cambio (RFC), subsanar información observada, consultar el estado de tickets/solicitudes y recibir notificaciones de cierre o rechazo. |
-| PU-02 | Analista de Requerimientos / Gestor | Responsable de la recepción, validación formal y clasificación inicial de las solicitudes de cambio. | Avanzado | Registrar y validar RFC, solicitar subsanación de datos, clasificar tipo y criticidad, registrar causales de no aprobación, actualizar el plan de gestión del proyecto y derivar incidencias a RFC. |
-| PU-03 | Arquitecto / Especialista Técnico | Responsable del análisis de impacto técnico de los cambios propuestos. | Experto | Realizar análisis de impacto en arquitectura y dependencias, estimar esfuerzo/costo/tiempo, generar el Informe Técnico de Impacto y registrar/clasificar nuevos ECS. |
-| PU-04 | Comité de Control de Cambios (CCB) | Grupo colegiado de decisión que evalúa la viabilidad técnica y aprueba o rechaza formalmente los cambios. | Avanzado | Evaluar el informe técnico y solicitudes, aprobar o rechazar RFC, emitir Órdenes de Cambio (ECN/ECO), auditar acciones del sistema y formalizar cierres. |
-| PU-05 | Administrador de Configuración / Bibliotecario | Responsable de administrar las bibliotecas (Trabajo, Soporte, Maestra), los bloqueos y las líneas base. | Experto | Ejecutar Check-Out/Check-In entre bibliotecas, aplicar y liberar bloqueos de sincronización, ejecutar rollback, establecer y congelar líneas base, validar integridad (SHA-256) y generar reportes. |
-| PU-06 | Ingeniero de Software / Desarrollador | Consultor técnico que implementa el cambio aprobado sobre el ECS en la Biblioteca de Trabajo. | Medio | Recibir Orden de Cambio y ECS autorizado, implementar modificaciones, ejecutar pruebas unitarias locales y corregir defectos reportados por QA. |
-| PU-07 | Equipo de Calidad / Testing | Responsable de validar funcional y técnicamente el cambio antes de su integración a la Biblioteca Maestra. | Medio | Ejecutar pruebas de integración y validación funcional, emitir Certificación de Conformidad, reportar no conformidades y hallazgos, y re-testear correcciones. |
-Nota: Elaboración Propia
+| ID | Tipo de Usuario / Actor | Ámbito | Nivel Técnico | Funciones en el Sistema TraceFlow SCM | Restricciones / Separación SoD |
+| :--- | :--- | :--- | :---: | :--- | :--- |
+| `PU-01` | Solicitante | Proyecto (`SCM`) | Básico | Registrar Solicitudes de Cambio (`RFC`), subsanar o desistir expedientes observados (`CU-04.1`), consultar sus trámites, registrar aceptación `UAT` (`CU-29`) y reportar incidencias (`CU-23`). | Solo opera sobre RFC de su autoría; sin acceso a catálogos ECS/ECN ni creación de proyectos. |
+| `PU-02` | Analista de Requerimientos / Gestor SCM | Proyecto (`SCM`) | Avanzado | Validar y admitir, observar o desestimar RFC (`CU-05`), emitir 1ra firma en *Doble Llave* (`CU-30`), emitir órdenes ECN (`CU-08`), consultar proyectos/ECS y derivar incidencias (`CU-25`). | No crea proyectos ni ejecuta Check-Out/In ni administración global de cuentas (`PU-08`). |
+| `PU-03` | Arquitecto / Especialista Técnico | Proyecto (`SCM`) | Experto | Elaborar el Informe Técnico de Impacto y clasificación Menor/Mayor (`CU-06`), emitir 2da firma en *Doble Llave* (`CU-30`), consultar arquitectura/ECS y trazabilidad. | `SoD-01`: no evalúa RFC propia ni vota CCB; no registra cuentas ni activa proyectos. |
+| `PU-04` | Comité de Control de Cambios (`CCB`) | Proyecto (`SCM`) | Avanzado | Deliberar, emitir voto irrevocable y resolver Cambios Mayores (`CU-07`), emitir ECN (`CU-08`) y auditar trazabilidad y expedientes (`CU-27`). | Voto único inmutable por sesión CCB; no ejecuta desarrollo, QA ni administración global. |
+| `PU-05` | Administrador de Configuración / Bibliotecario SCM | Proyecto (`SCM`) | Experto | Custodiar catálogos `ECS` y bibliotecas (`TRABAJO`, `SOPORTE`, `MAESTRA`), ejecutar Check-Out/In y `sync_lock` (`CU-10..12`), rollback (`CU-21`), líneas base congeladas (`CU-20`) y archivado desde `CERRADO` (`CU-35`). | **Ya no administra cuentas globales** (transferido a `PU-08` desde `202611260009`); exclusivo en promoción a `MAESTRA` y congelamiento `CU-20`. |
+| `PU-06` | Ingeniero de Software / Desarrollador | Proyecto (`SCM`) | Medio | Implementar cambios autorizados en Biblioteca de Trabajo sobre ECN asignadas (`CU-14`), vincular evidencia Git (`commits`/`PR`), ejecutar pruebas unitarias (`CU-15`) y corregir hallazgos QA. | Solo sobre ECN donde figure asignado; prohibido certificar QA o ejecutar Check-In/Out. |
+| `PU-07` | Equipo de Calidad / Testing (`QA`) | Proyecto (`SCM`) | Medio | Ejecutar verificación funcional y técnica en Biblioteca de Soporte (`CU-16`), emitir Certificación de Conformidad (`CU-17`) o no conformidad con retorno (`CU-18`, `CU-19`). | `SoD-02`: no certifica RFC propia ni ECN implementada por la misma persona física. |
+| `PU-08` | Administrador del Sistema | Plataforma Global | Experto | Exclusivo para gestión de directorio de usuarios, altas/bajas, rotación de credenciales Argon2id, asignaciones globales de perfiles, invitaciones pendientes y habilitación `can_create_projects` (`/admin/users`, `CU-01`). | **Aislamiento total SCM:** prohibido crear o activar proyectos, integrar equipos `DA-06` o ejecutar acciones en ECS, RFC, ECN y líneas base (`HTTP 403`). |
+| `PU-09` | Jefe de Proyecto | Plataforma (`can_create_projects`) + Proyecto | Avanzado | Crear proyectos en `BORRADOR` (`CU-02`), liderar el asistente de inicialización en 6 etapas (`CU-32`, `CU-34`, propuesta de equipo, metodología/WBS, entregables RACI), configurar ramas/vínculo GitHub del proyecto (`CU-33`), catalogar ECS iniciales (`CU-09` pre-ECN) y ejecutar la Activación SCM `DA-04` y transiciones de ciclo de vida (`CU-35`). | Requiere membresía `ACTIVE` en la organización y asignación como responsable (`manager_id`); no sustituye al CCB, Doble Llave ni custodia de `MAESTRA`/`CU-20`. |
+
+> **Diferenciación explícita entre perfiles SCM (`PU-01..PU-09`) y atribuciones organizacionales (`OWNER` / `ADMIN`):** La pertenencia institucional a una organización cliente (`organization_member`) otorga alcance multitenant (`OWNER`, `ADMIN`, `MEMBER`, `AUDITOR`). En código vigente (`OrganizationsController`, `GitHubController`), registrar o sincronizar instalaciones de **GitHub App** (`POST /api/v1/github/installations`, `POST /organizations/:orgId/github-installations`), configurar URL/secreto del webhook en GitHub y aprobar membresías organizacionales corresponde a **Owner / Admin activo de la organización** (junto con `PU-08` según corresponda en administración global), mientras que **vincular un repositorio específico a un proyecto, configurar ramas/estrategia y activar SCM** corresponde al **Jefe de Proyecto responsable (`PU-09`)**. Ninguna atribución organizacional sustituye los perfiles operativos `PU-01..PU-07` en el flujo de cambios.
 
 ## 3.4. Políticas transversales y Segregación de Funciones (`SoD`)
 
-1. **Aislamiento por proyecto:** Ningún usuario puede visualizar o operar sobre solicitudes o elementos de proyectos que no tenga expresamente asignados.
-2. **Propiedad de trámites del Solicitante (`PU-01`):** El Solicitante únicamente visualiza, subsana o acepta en UAT las solicitudes de su propia autoría.
-3. **Prohibición de autoevaluación y autoaprobación:** Quien registra una RFC tiene prohibido admitirla como Gestor, dictaminar su impacto técnico como Arquitecto o votar su aprobación en el CCB.
-4. **Doble Llave obligatoria en Cambios Menores:** La autorización delegada exige dos firmas de personas físicas distintas (Gestor y Arquitecto).
-5. **Separación entre desarrollo y aseguramiento de calidad:** Quien implementa un cambio no puede certificarlo en QA.
+1. **Aislamiento multitenant por organización y proyecto (`DA-02`, `DA-06`):** Todo proyecto pertenece a una organización y ningún usuario sin membresía `ACTIVE` y asignación vigente puede visualizar o operar sobre expedientes o artefactos del proyecto.
+2. **Separación estricta entre administración global (`PU-08`) y operación SCM:** El Administrador del Sistema (`PU-08`) administra cuentas, invitaciones y habilitación `can_create_projects`, pero tiene prohibido integrar equipos de proyecto o intervenir en configuración, ECS, RFC, ECN o líneas base.
+3. **Propiedad de trámites del Solicitante (`PU-01`):** El Solicitante únicamente visualiza, subsana o acepta en UAT las solicitudes de su propia autoría.
+4. **Prohibición de autoevaluación y autoaprobación (`SoD-01`):** Quien registra una RFC tiene prohibido admitirla como Gestor, dictaminar su impacto técnico como Arquitecto o votar su aprobación en el CCB.
+5. **Doble Llave obligatoria en Cambios Menores:** La autorización delegada exige dos firmas de personas físicas distintas (`PU-02` Gestor y `PU-03` Arquitecto).
+6. **Separación entre desarrollo y aseguramiento de calidad (`SoD-02`):** Quien implementa un cambio (`PU-06`) o radica la RFC (`PU-01`) no puede certificarlo en QA (`PU-07`).
 
 ---
 
 # 4. Especificación de Requisitos
 
-## 4.1. Requisitos Funcionales (`RF-01` a `RF-18`)
+## 4.1. Requisitos Funcionales (`RF-01` a `RF-25`)
 
-**Tabla TB-04: Cuadro de Requerimientos Funcionales (RF-01 a RF-18)**
+**Tabla TB-04: Cuadro de Requerimientos Funcionales (`RF-01` a `RF-25`)**
 
 | ID | Requerimiento Funcional | Descripción | Prioridad |
 | :--- | :--- | :--- | :--- |
-| RF-01 | Gestión de Usuarios y Roles | El sistema debe permitir registrar usuarios y asignar los roles del flujo de cambios (Solicitante, Analista de Requerimientos/Gestor, Arquitecto/Especialista Técnico, CCB, Administrador de Configuración/Bibliotecario, Ingeniero de Software/Desarrollador, Equipo de Calidad/Testing), restringiendo las acciones disponibles según el rol. | Alta |
-| RF-02 | Gestión de Proyectos | El sistema debe permitir crear y administrar múltiples proyectos de clientes de ÉXODO S.A.C. de forma aislada entre sí. | Alta |
-| RF-03 | Identificación de ECS | El sistema debe permitir registrar y clasificar los Elementos de Configuración (código, documentos, esquemas de BD) de cada proyecto. | Alta |
-| RF-04 | Registro de Solicitudes de Cambio (RFC) | El sistema debe permitir al Solicitante registrar una Solicitud de Cambio indicando descripción, justificación, prioridad, ECS afectado y fecha, y permitir su subsanación cuando la información esté incompleta. | Alta |
-| RF-05 | Clasificación y Análisis de Impacto | El sistema debe permitir al Arquitecto/Especialista Técnico registrar el análisis de impacto técnico (arquitectura, dependencias, riesgos, esfuerzo, tiempo y costo), evaluando la afectación de la Triple Restricción para emitir el dictamen formal de clasificación en Cambio Menor o Cambio Mayor. | Alta |
-| RF-06 | Evaluación y Aprobación de Cambios Mayores por el CCB | El sistema debe permitir al Comité de Control de Cambios (CCB) evaluar colegiadamente las solicitudes clasificadas como Cambios Mayores, deliberar sobre su viabilidad técnica y de gestión, registrar la votación y aprobarlas o rechazarlas fundamentando las causales en acta formal. | Alta |
-| RF-07 | Gestión y Emisión de Órdenes de Cambio (ECN/ECO) | El sistema debe permitir generar y formalizar la Orden de Cambio (ECN/ECO) una vez autorizada la solicitud, sea mediante resolución colegiada del CCB para Cambios Mayores o mediante autoridad operativa delegada compartida (Analista de Requerimientos/Gestor y Arquitecto/Especialista Técnico) para Cambios Menores, actualizando el plan del proyecto asociado. | Media |
-| RF-08 | Gestión de Bibliotecas de Software | El sistema debe administrar al menos tres bibliotecas por proyecto (Biblioteca de Trabajo, Biblioteca de Soporte y Biblioteca Maestra), permitiendo mover un ECS entre ellas mediante operaciones de Check-Out y Check-In. | Alta |
-| RF-09 | Control de Versiones y Bloqueos de Sincronización | El sistema debe registrar cada Check-in/Check-out de un ECS con autor, fecha y descripción del cambio, y aplicar/liberar bloqueos de sincronización que impidan la edición concurrente del mismo ECS en la Biblioteca de Trabajo. | Alta |
-| RF-10 | Gestión de Pruebas, Certificación QA y Aceptación del Usuario | El sistema debe permitir al Equipo de Calidad registrar los resultados de pruebas de integración y validación funcional emitiendo la Certificación de Conformidad técnica, y permitir al Solicitante/Usuario Final registrar las pruebas de aceptación y suscribir el Acta de Aceptación formal en el entorno controlado de validación previo a la liberación. | Alta |
-| RF-11 | Reevaluación y Re-testeo | El sistema debe permitir registrar ciclos de corrección de defectos y re-testeo sobre un cambio no conforme, hasta su certificación o hasta agotar los reintentos permitidos. | Media |
-| RF-12 | Rollback y Cancelación de Órdenes de Cambio | El sistema debe permitir al Administrador de Configuración ejecutar un rollback del ECS en la Biblioteca de Trabajo y cancelar la Orden de Cambio cuando el re-test no sea superado exitosamente o ante rechazo formal insubsanable en la aceptación del usuario. | Alta |
-| RF-13 | Gestión de Líneas Base | El sistema debe permitir crear y congelar líneas base a partir de un ECS verificado al momento del Check-In a la Biblioteca Maestra/Soporte, registrando la versión resultante tras contar con la certificación de QA y la aceptación del usuario. | Alta |
-| RF-14 | Cierre Formal del Cambio y Notificaciones | El sistema debe registrar el cierre formal de una Solicitud de Cambio bajo uno de cuatro estados terminales mutuamente excluyentes (Cerrado – Implementado, Rechazado Técnico, Rechazado Administrativo o Cancelado – Fallo No Subsanado), consolidar la trazabilidad completa del expediente y notificar formalmente al Solicitante y a las partes interesadas. | Alta |
-| RF-15 | Gestión de Incidencias y Soporte | El sistema debe permitir registrar, dar seguimiento y derivar incidencias reportadas por consultores o clientes hacia una nueva Solicitud de Cambio. | Media |
-| RF-16 | Trazabilidad de Configuración | El sistema debe permitir visualizar las relaciones entre los ECS, las Solicitudes de Cambio, las Órdenes de Cambio y las líneas base a lo largo del tiempo. | Alta |
-| RF-17 | Auditoría e Integridad | El sistema debe registrar las acciones críticas de los usuarios en cada etapa del flujo y validar la integridad de los artefactos mediante checksums (SHA-256). | Alta |
-| RF-18 | Generación de Reportes | El sistema debe permitir generar reportes de estado del flujo de cambios, inventario de ECS y actas de cambios, con posibilidad de exportación. | Media |
-| RF-19 | Gestión de Organizaciones y Membresías (INIT-H01) | El sistema debe permitir administrar organizaciones cliente (DA-02) y delimitar membresías institucionales previas como requisito para asignación a proyectos (DA-06). | Alta |
-| RF-20 | Asistente Híbrido de Inicialización de Proyectos (INIT-H01) | El sistema debe guiar la inicialización de proyectos en 5 pasos secuenciales con guardado borrador autosave (DA-01, DA-05). | Alta |
-| RF-21 | Integración y Vinculación de Repositorios GitHub (INIT-H01) | El sistema debe permitir vincular repositorios remotos existentes o crear nuevos repositorios en GitHub mediante GitHub App y webhooks seguros (DA-03). | Alta |
-| RF-22 | Planificación de Metodologías, Fases y Entregables (INIT-H01) | El sistema debe permitir definir la metodología (Scrum, Cascada, Híbrida), cronograma de fases, hitos de control y entregables asociados a ECS. | Media |
-| RF-23 | Salvaguardas de Ciclo de Vida y Activación SCM (INIT-H01) | El sistema debe exigir la validación de la integración GitHub para activar el proyecto (DA-04) y bloquear operaciones SCM en proyectos inactivos. | Crítica |
-| RF-24 | Identificación, Mapeo y Trazabilidad Git de ECS (INIT-H01-R) | El sistema debe mapear de forma unívoca cada ECS con el repositorio GitHub del proyecto (`github_repo_id`), su ruta relativa (`file_path`) y sus versiones físicas (`git_blob_sha`, `git_commit_sha`), manteniendo el historial inmutable de renombres/movimientos (`config_item_path_history`) y retiro lógico. | Alta |
-| RF-25 | Supervisión y Puertas de Gobernanza SCM en GitHub (INIT-H01-R) | El sistema debe evaluar las 5 Puertas de Gobernanza SCM en Pull Requests vía GitHub Checks API (`Policy Gate`) y detectar automáticamente cambios fuera de flujo (*out-of-band*), generando incidencias y alertas de auditoría. | Alta |
+| RF-01 | Gestión de Usuarios y Roles | El sistema debe permitir al Administrador del Sistema (`PU-08`) registrar usuarios, administrar invitaciones, asignar roles del catálogo canónico de nueve perfiles (`PU-01` a `PU-09`) y otorgar la habilitación `can_create_projects`, restringiendo las acciones disponibles según el perfil efectivo único por sesión y las reglas SoD. | Alta |
+| RF-02 | Gestión de Proyectos | El sistema debe permitir al Jefe de Proyecto autorizado (`PU-09`) crear en `BORRADOR` y administrar múltiples proyectos de clientes de ÉXODO S.A.C. dentro de su organización (`DA-02`), garantizando aislamiento estricto entre proyectos. | Alta |
+| RF-03 | Identificación de ECS | El sistema debe permitir registrar, editar metadatos y clasificar Elementos de Configuración (`ECS`: código, documentos, esquemas BD) por proyecto y librería, vinculándolos a rutas y ramas de GitHub sin permitir la alteración directa de versiones controladas fuera de ECN/RFC (`PU-05`/`PU-09` según etapa). | Alta |
+| RF-04 | Registro de Solicitudes de Cambio (RFC) | El sistema debe permitir al Solicitante (`PU-01`) registrar una Solicitud de Cambio sobre proyectos en estado `ACTIVO` (`DA-04`) indicando descripción, justificación, prioridad, ECS afectado y fecha, y permitir su subsanación o desistimiento cuando sea observada (`CU-04.1`). | Alta |
+| RF-05 | Clasificación y Análisis de Impacto | El sistema debe permitir al Arquitecto (`PU-03`) registrar el análisis de impacto técnico (arquitectura, dependencias, riesgos, esfuerzo, tiempo y costo), evaluando la afectación a la Triple Restricción para emitir el dictamen formal de clasificación en Cambio Menor o Cambio Mayor (`CU-06`). | Alta |
+| RF-06 | Evaluación y Aprobación de Cambios Mayores por el CCB | El sistema debe permitir al Comité de Control de Cambios (`CCB`, `PU-04`) evaluar colegiadamente las solicitudes clasificadas como Cambios Mayores, deliberar sobre su viabilidad técnica y de gestión, registrar votación individual irrevocable con quórum y aprobarlas o rechazarlas fundamentando las causales en acta formal. | Alta |
+| RF-07 | Gestión y Emisión de Órdenes de Cambio (ECN/ECO) | El sistema debe permitir generar y formalizar la Orden de Cambio (`ECN`) una vez autorizada la RFC (`CU-08`), sea mediante resolución del CCB (`PU-04`) o mediante autorización delegada de Doble Llave (`PU-02` + `PU-03`), asignando desarrollador elegible (`PU-06`). | Alta |
+| RF-08 | Gestión de Bibliotecas de Software | El sistema debe administrar las tres bibliotecas por proyecto (**Trabajo**, **Soporte** y **Maestra**), permitiendo mover un ECS entre ellas mediante operaciones de Check-Out (`PU-05`), envío de implementación (`PU-06` -> `SOPORTE`) y Check-In formal (`PU-05` -> `MAESTRA`). | Alta |
+| RF-09 | Control de Versiones y Bloqueos de Sincronización | El sistema debe registrar cada Check-In/Check-Out de un ECS con versión SemVer, autor, fecha y descripción del cambio, y aplicar/liberar bloqueos exclusivos de sincronización (`sync_lock`) que impidan la edición concurrente del mismo ECS en la Biblioteca de Trabajo. | Alta |
+| RF-10 | Gestión de Pruebas, Certificación QA y Aceptación del Usuario | El sistema debe permitir al Equipo de Calidad (`PU-07`) emitir la Certificación de Conformidad técnica en Biblioteca de Soporte (`CU-17`), y al Solicitante autor (`PU-01`) registrar la validación y aceptación formal `UAT` (`CU-29`) como doble requisito previo al Check-In a Maestra. | Alta |
+| RF-11 | Reevaluación y Re-testeo | El sistema debe permitir registrar devoluciones de no conformidad desde QA hacia implementación (`NO_CONFORME -> EN_IMPLEMENTACION`) y ciclos de corrección y re-testeo hasta su certificación o decisión de reversión (`CU-18`, `CU-19`). | Media |
+| RF-12 | Rollback y Cancelación de Órdenes de Cambio | El sistema debe permitir al Bibliotecario SCM (`PU-05`) ejecutar rollback del ECS en la Biblioteca de Trabajo, liberar el `sync_lock` (`ROLLBACK`), restaurar el estado previo en Maestra y cancelar la Orden de Cambio cuando exista fallo insubsanable (`RN-08`). | Alta |
+| RF-13 | Gestión de Líneas Base | El sistema debe permitir al Bibliotecario SCM (`PU-05`) crear y congelar líneas base inmutables (`CONGELADA`) a partir de versiones autorizadas (`COMMITTED`) en `MAESTRA`/`SOPORTE` (`CU-20`) y consultar trazabilidad histórica sin permitir mutación posterior. | Alta |
+| RF-14 | Cierre Formal del Cambio y Notificaciones | El sistema debe registrar el cierre formal de una RFC bajo cuatro estados terminales mutuamente excluyentes (`IMPLEMENTADA`, `RECHAZADA`, `DESESTIMADA`, `CANCELADA`), consolidar la trazabilidad completa del expediente y emitir constancia auditada del cierre. | Alta |
+| RF-15 | Gestión de Incidencias y Soporte | El sistema debe permitir registrar, dar seguimiento y derivar incidencias reportadas por consultores o clientes hacia una nueva Solicitud de Cambio (`MOD-08`, alcance aprobado pendiente de construcción operativa). | Media |
+| RF-16 | Trazabilidad de Configuración | El sistema debe permitir visualizar la matriz bidireccional entre ECS, rutas Git históricas, líneas base, RFC, ECN y eventos de auditoría/GitHub a lo largo del tiempo. | Alta |
+| RF-17 | Auditoría e Integridad | El sistema debe registrar las acciones críticas de los usuarios en bitácora append-only con encadenamiento criptográfico SHA-256 (`audit_log`) y verificar la integridad de versiones e historial sin permitir eliminación ni alteración. | Alta |
+| RF-18 | Generación de Reportes | El sistema debe permitir generar y exportar reportes de estado del flujo de cambios, inventario de ECS, líneas base, actividad GitHub y auditoría (`Fase VI`, pendiente de construcción operativa sobre datos ya registrados). | Media |
+| RF-19 | Gestión de Organizaciones y Membresías (INIT-H01) | El sistema debe permitir administrar organizaciones cliente (`DA-02`) y validar membresías institucionales `ACTIVE` previas como requisito obligatorio para asignación y operación en proyectos (`DA-06`). | Alta |
+| RF-20 | Asistente Híbrido de Inicialización de Proyectos (INIT-H01) | El sistema debe guiar la inicialización de proyectos por `PU-09` en **6 etapas secuenciales diferenciadas** (`1` Datos generales, `2` Equipo y roles con propuesta automática de rol único elegible sujeta a confirmación manual, `3` Metodología y cronograma WBS, `4` Entregables y matriz RACI, `5` Integración GitHub y `6` Activación final `DA-04`) con persistencia incremental de borradores y revisiones (`DA-01`, `DA-05`). | Alta |
+| RF-21 | Integración y Vinculación de Repositorios GitHub (INIT-H01) | El sistema debe separar el registro/sincronización organizacional de instalaciones de GitHub App (atribución de Owner/Admin organizacional) de la configuración Git, consulta en solo lectura de repositorios/ramas/commits, acreditación `UPDATE_REF`, vinculación `VALIDATED`, desvinculación `UNLINKED`, revinculación y webhooks HMAC-SHA256 ejecutados por `PU-09` en modo live sin fallback silencioso (`DA-03`, `DA-04`). | Alta |
+| RF-22 | Planificación de Metodologías, Fases y Entregables (INIT-H01) | El sistema debe permitir definir la plantilla metodológica (Cascada, Scrum, Híbrida/DevSecOps), snapshot inmutable, cronograma WBS de fases e hitos, y directorio versionado de entregables y ECS candidatos con cobertura RACI completa. | Alta |
+| RF-23 | Salvaguardas de Ciclo de Vida y Activación SCM (INIT-H01) | El sistema debe evaluar las 7 precondiciones de elegibilidad SCM (equipo, metodología, planificación WBS, entregables RACI, GitHub live con `UPDATE_REF`, ramas/permisos y webhook operativo `RN-12`) para habilitar la transición formal a `ACTIVO` (`DA-04`), distinguir fallos remotos transitorios (`TIMEOUT`) de rechazos/pérdidas reales de precondición y bloquear operaciones de escritura RFC/ECS/ECN en proyectos no activos o sin `DA-04` vigente (`RN-13`). | Crítica |
+| RF-24 | Identificación, Mapeo y Trazabilidad Git de ECS (INIT-H01-R) | El sistema debe mapear de forma unívoca cada ECS con el repositorio GitHub del proyecto (`github_repo_id`), su ruta relativa (`file_path`) y referencia de commits/ramas en solo lectura, manteniendo el historial inmutable de renombres/movimientos (`config_item_path_history`), comparador de versiones y retiro lógico sin que un commit remoto auto-autorice una versión ECS. | Alta |
+| RF-25 | Supervisión y Puertas de Gobernanza SCM en GitHub (INIT-H01-R) | El sistema debe recibir entregas reales de webhooks GitHub, correlacionarlas con RFC/ECN/ECS y detectar cambios fuera de flujo (*out-of-band*) generando alertas inmutables `GITHUB_OUT_OF_BAND_DETECTED` y exposición en el expediente ECN; asimismo contempla como alcance futuro la evaluación de las 5 Puertas de Gobernanza en Pull Requests vía GitHub Checks API (`Policy Gate`) y la generación automática de tickets de incidencia. | Alta |
 
 ## 4.2. Requisitos No Funcionales (`RNF-01` a `RNF-09`)
 
-**Tabla TB-05: Cuadro de Requerimientos No Funcionales (RNF-01 a RNF-09)**
+**Tabla TB-05: Cuadro de Requerimientos No Funcionales (`RNF-01` a `RNF-09`)**
 
 | ID | Atributo de Calidad | Descripción | Prioridad |
 | :--- | :--- | :--- | :--- |
-| RNF-01 | Seguridad | El sistema debe utilizar protocolos de transferencia segura (HTTPS/SSH) y control de acceso basado en roles (RBAC). | Alta |
-| RNF-02 | Disponibilidad | El sistema debe garantizar un tiempo de actividad (uptime) del 99.9% durante los periodos críticos de proyecto. | Alta |
-| RNF-03 | Integridad | El sistema debe verificar la integridad de los artefactos almacenados mediante checksums (SHA-256). | Alta |
-| RNF-04 | Usabilidad | La interfaz debe permitir que un nuevo consultor se familiarice con el flujo de trabajo en menos de 3 horas. | Media |
-| RNF-05 | Escalabilidad | El sistema debe soportar más de 50 proyectos simultáneos sin degradar el rendimiento de las operaciones. | Media |
-| RNF-06 | Rendimiento | Las operaciones de consulta de historial o comparación de versiones no deben exceder los 3 segundos de respuesta. | Baja |
-| RNF-07 | Compatibilidad | El sistema debe ser compatible con entornos de desarrollo de uso común (Visual Studio Code, IntelliJ IDEA, Android Studio). | Alta |
-| RNF-08 | Mantenibilidad | La arquitectura debe permitir actualizaciones y parches sin requerir la detención total del servicio. | Media |
-| RNF-09 | Respaldo | El sistema debe programar copias de seguridad automáticas diarias del repositorio central. | Alta |
+| RNF-01 | Seguridad | El sistema debe utilizar protocolos de transferencia segura (HTTPS/TLS) y control de acceso basado en roles (`RBAC`) por perfil efectivo único (`PU-01`..`PU-09`) con segregación de funciones (`SoD`). | Alta |
+| RNF-02 | Disponibilidad | El sistema debe garantizar un tiempo de actividad (uptime) del 99.9% durante los periodos críticos de proyecto y tolerancia controlada ante latencias transitorias de servicios GitHub externos. | Alta |
+| RNF-03 | Integridad | El sistema debe verificar la integridad de los registros críticos mediante encadenamiento criptográfico SHA-256 en bitácora append-only y triggers de inmutabilidad sobre versiones congeladas. | Alta |
+| RNF-04 | Usabilidad | La interfaz debe permitir que un nuevo consultor se familiarice con el flujo guiado de trabajo en menos de 3 horas. | Media |
+| RNF-05 | Escalabilidad | El sistema debe soportar más de 50 proyectos simultáneos aislados por organización sin degradar el rendimiento de las operaciones. | Media |
+| RNF-06 | Rendimiento | Las operaciones de consulta local de historial o comparación deben responder en objetivo inferior a 3 segundos (sujeto en consultas GitHub en vivo a la latencia de `api.github.com` y reutilización intra-petición). | Baja |
+| RNF-07 | Compatibilidad | El sistema debe ser compatible con navegadores web modernos y flujos Git estándar desde entornos de desarrollo comunes (VS Code, IntelliJ IDEA, Android Studio). | Alta |
+| RNF-08 | Mantenibilidad | La arquitectura modular debe permitir actualizaciones incrementales, migraciones idempotentes con rollback y pruebas aisladas sin requerir detención prolongada del servicio. | Media |
+| RNF-09 | Respaldo | El sistema debe contar con procedimientos verificados de copia de seguridad con verificación SHA-256 y lectura completa (`pg_restore`) y planificación de respaldo automático diario. | Alta |
 Nota: Elaboración Propia
 
 ### Criterios medibles de verificación y operabilidad orientados al servicio
 
-- **RNF-01 (Seguridad):** Todo acceso exige autenticación previa, comunicaciones cifradas en tránsito y restricción efectiva de menús y acciones según el perfil asignado (`PU-01`..`PU-07`) y el proyecto del usuario.
-- **RNF-02 (Disponibilidad):** Meta de disponibilidad operativa del **99.9%** en periodos críticos de entrega, respaldada por procedimientos de continuidad y recuperación definidos en la arquitectura.
-- **RNF-03 (Integridad):** Toda operación crítica y artefacto versionado genera constancia verificable que permite detectar alteraciones no autorizadas.
-- **RNF-04 (Usabilidad):** Los flujos principales (como registro de RFC, revisión inicial y evaluación) se organizan en pantallas guiadas con validaciones explícitas para que un nuevo consultor los adopte en **menos de 3 horas**.
-- **RNF-05 (Escalabilidad):** Capacidad planificada para administrar más de **50 proyectos simultáneos** sin pérdida de aislamiento ni degradación en las consultas.
-- **RNF-06 (Rendimiento):** Las consultas de expedientes, historiales y comparaciones de versiones deben responder en un tiempo objetivo **inferior a 3 segundos**.
-- **RNF-07 (Compatibilidad):** Accesible mediante navegadores web modernos desde los equipos habituales de consultores que utilizan entornos como Visual Studio Code, IntelliJ IDEA o Android Studio.
-- **RNF-08 (Mantenibilidad):** Organización funcional modular que facilita actualizaciones evolutivas sin detener el negocio de forma prolongada.
-- **RNF-09 (Respaldo):** Programación automatizada de copias de seguridad diarias del repositorio central y registros institucionales (sujeta a homologación formal de metas de recuperación ante desastres por el CCB).
+- **RNF-01 (Seguridad):** Todo acceso exige autenticación Argon2id previa con sesión opaca y restricción efectiva de rutas y operaciones según el perfil efectivo asignado (`PU-01`..`PU-09`), membresía `DA-06` y aislamiento de proyecto.
+- **RNF-02 (Disponibilidad):** Meta de disponibilidad operativa del **99.9%** en periodos críticos de entrega, respaldada por recuperación controlada y reintento único en lecturas GitHub sin relajar guardas de seguridad.
+- **RNF-03 (Integridad):** Toda operación crítica, revisión confirmada y artefacto versionado genera constancia verificable en bitácora `SHA-256` encadenada y reglas de inmutabilidad relacional.
+- **RNF-04 (Usabilidad):** Los flujos principales (asistente de 6 etapas, registro/evaluación RFC, gestión ECS y cierre ECN) se organizan en pantallas guiadas con propuesta asistida de roles y diagnóstico explicativo de precondiciones para adopción en **menos de 3 horas**.
+- **RNF-05 (Escalabilidad):** Capacidad planificada para administrar más de **50 proyectos simultáneos** sin pérdida de aislamiento organizacional ni degradación en consultas locales.
+- **RNF-06 (Rendimiento):** Respuesta objetivo **inferior a 3 segundos** en consultas locales y optimización intra-petición en evaluaciones de elegibilidad SCM para evitar llamadas remotas redundantes.
+- **RNF-07 (Compatibilidad):** Accesible mediante navegadores web modernos junto con repositorios GitHub integrados vía GitHub App y flujos estándar de trabajo (`VS Code`, `IntelliJ`, CLI Git).
+- **RNF-08 (Mantenibilidad):** Monolito modular en capas con contratos declarativos, tipado estricto y pruebas físicas en entorno aislado.
+- **RNF-09 (Respaldo):** Respaldos verificables con huella SHA-256, ACL exclusiva y prueba de lectura completa `pg_restore` (sujeto a homologación final del CCB para calendario productivo en nube).
 
-## 4.3. Reglas de Negocio (`RN-01` a `RN-09`)
+## 4.3. Reglas de Negocio (`RN-01` a `RN-17`)
 
-**Tabla TB-06: Cuadro de Reglas de Negocio (RN-01 a RN-09)**
+**Tabla TB-06: Cuadro de Reglas de Negocio (`RN-01` a `RN-17`)**
 
 | ID | Nombre de la Regla | Descripción | Autoridad | Situación Actual (Problemática) |
 | :--- | :--- | :--- | :--- | :--- |
-| RN-01 | Aprobación Obligatoria Previa a Modificación e Integración | Ningún ECS puede ser modificado ni transferido a la Biblioteca de Trabajo sin una Orden de Cambio (ECN/ECO) emitida formalmente por el CCB (para Cambios Mayores) o bajo autoridad operativa delegada compartida entre el Analista de Requerimientos/Gestor y el Arquitecto/Especialista Técnico (para Cambios Menores). Asimismo, la integración definitiva a la Biblioteca Maestra exige las debidas certificaciones de calidad y aceptación del usuario. | Comité de Control de Cambios (CCB) / Autoridad Operativa Delegada | Se modificaban e integraban cambios directamente sin autorización formal. |
-| RN-02 | Identificación Unívoca de Versiones | Toda línea base establecida tras un Check-In a la Biblioteca Maestra debe estar identificada con un estándar de versionamiento (mayor.menor.parche). | Administrador de Configuración / Bibliotecario | Se usaban nombres de carpetas y archivos comprimidos con nombres arbitrarios. |
-| RN-03 | Trazabilidad de Cambios | Todo Check-in registrado debe incluir un mensaje descriptivo y estar asociado a una Orden de Cambio (ECN/ECO) previamente emitida. | Administrador de Configuración / Bibliotecario y Analista de Requerimientos / Gestor | No existía registro de quién ni por qué se modificaba el código. |
-| RN-04 | Restricción de Bibliotecas Congeladas | Un ECS almacenado en la Biblioteca Maestra no puede modificarse directamente; cualquier corrección exige un nuevo ciclo completo de RFC, Check-Out y Check-In. | Administrador de Configuración / Bibliotecario | Los consultores editaban directamente los archivos entregados al cliente. |
-| RN-05 | Evaluación Técnica y Clasificación Obligatoria | Ninguna Solicitud de Cambio puede ser autorizada (por vía delegada o por el CCB) sin contar previamente con un Informe Técnico de Impacto elaborado por el Arquitecto/Especialista Técnico que evalúe arquitectura, dependencias, riesgos y el impacto sobre la Triple Restricción (alcance, tiempo y costo), dictaminando si clasifica como Cambio Menor o Mayor. | Arquitecto / Especialista Técnico | Los cambios se aprobaban sin análisis técnico documentado ni evaluación de impacto en la triple restricción. |
-| RN-06 | Bloqueo de Sincronización Obligatorio | Todo ECS que ingresa a la Biblioteca de Trabajo mediante Check-Out debe quedar bloqueado para otros usuarios hasta su Check-In o rollback. | Administrador de Configuración / Bibliotecario | Varios consultores editaban el mismo archivo de forma simultánea, generando sobreescrituras. |
-| RN-07 | Diferenciación de Resultados Formales de Cierre | Toda Solicitud de Cambio debe cerrarse formalmente bajo uno de cuatro resultados terminales y mutuamente excluyentes: Cerrado – Implementado (Check-In y Línea Base conformes tras QA y UAT), Rechazado Técnico (inviabilidad dictaminada por el CCB), Rechazado Administrativo (decisión del CCB o de la autoridad delegada por alcance/costo/prioridad) o Cancelado por Fallo No Subsanado (fallo en re-test de QA o rechazo insubsanable en UAT con rollback ejecutado). | Comité de Control de Cambios (CCB) / Autoridad Operativa Delegada / Administrador de Configuración | No existía distinción formal entre los motivos de cierre ni cobertura para el cierre exitoso. |
-| RN-08 | Reversión Obligatoria ante Fallo No Subsanado | Si el re-test posterior a una corrección no es superado exitosamente, o si se formula rechazo insubsanable en la aceptación del usuario, el Administrador de Configuración debe ejecutar un rollback del ECS en la Biblioteca de Trabajo antes de cancelar la Orden de Cambio. | Administrador de Configuración / Bibliotecario | El código con errores permanecía en el entorno de trabajo sin reversión formal. |
-| RN-09 | Doble Validación Previa al Check-In a Biblioteca Maestra | Ningún ECS modificado puede ser transferido a la Biblioteca Maestra ni congelado en una nueva Línea Base sin contar concurrentemente con la Certificación de Conformidad técnica emitida por el Equipo de Calidad/Testing y el Acta de Aceptación formal suscrita por el Solicitante/Usuario Final en el entorno controlado de validación previo a la liberación. | Equipo de Calidad / Testing y Solicitante / Usuario Final | El código se integraba y entregaba al cliente sin pruebas formales ni aceptación documentada. |
-| RN-10 | Pertenencia Obligatoria a Organización (DA-02) | Todo proyecto debe pertenecer a una organización registrada en el sistema; no se admiten proyectos globales o huérfanos. | Administrador de Organización / Gestor (`PU-02`) | No existía el concepto de organización como tenant raíz. |
-| RN-11 | Incorporación Exclusiva de Usuarios Registrados (DA-06) | Solo los usuarios con cuenta activa y membresía en la organización pueden ser asignados al equipo de un proyecto. | Administrador de Organización / Gestor (`PU-02`) | Se asignaban colaboradores sin validación de pertenencia institucional. |
-| RN-12 | Integración GitHub Obligatoria para Activación (DA-04) | Ningún proyecto puede activarse operacionalmente si no cuenta con un repositorio GitHub vinculado, con permisos verificados y webhook validado. | Jefe de Proyecto responsable (`PU-09`) para la decisión de ciclo de vida, con Gestor (`PU-02`) y Arquitecto (`PU-03`) en sus competencias técnicas. | Los proyectos operaban sin respaldo físico en Git. |
-| RN-13 | Bloqueo Estricto de Operaciones SCM en Proyectos Inactivos | Se prohíbe registrar RFCs, emitir órdenes o modificar bibliotecas en proyectos en estado `BORRADOR`, `EN_CONFIGURACION`, `SUSPENDIDO` o `ARCHIVADO`. | Guardián del Sistema (`ProjectActiveGuard`) | Se admitían RFCs sobre proyectos incompletos o cerrados. |
-| RN-14 | Persistencia Parcial de Estado Borrador (DA-05) | El progreso del asistente de inicialización se almacena de forma incremental en borrador (`JSONB`) sin forzar restricciones relacionales duras. | Sistema TraceFlow | La creación requería un solo envío síncrono sin posibilidad de pausa. |
-| RN-15 | Inmutabilidad de Transición de Estados de Proyecto | Toda transición de CU-35 se registra en la bitácora inmutable de auditoría SHA-256 en la misma transacción que el cambio de estado. | Sistema TraceFlow / Módulo de Auditoría | Los cambios de estado no contaban con encadenamiento criptográfico. |
-| RN-16 | Correlación Obligatoria Commit/PR con Expediente SCM | Todo commit o Pull Request en ramas controladas debe correlacionarse obligatoriamente con una RFC admisible y una Orden de Cambio autorizada (`ECN`). Commits sin correlación activan protocolo de incidencia por cambio no autorizado. | Módulo de Integración GitHub / Motor SCM | Commits directos en Git se realizaban sin expediente de cambio. |
-| RN-17 | Custodia e Historial Inmutable de Rutas de ECS | Queda prohibida la eliminación física (`DELETE`) de un ECS ante un `git rm` (debe transicionar a `RETIRED`). Todo `git mv` debe registrarse en `config_item_path_history` asociando la ruta previa, nueva ruta y commit SHA. | Gestor de Configuración / Motor SCM | Los renombres de archivos rompían la trazabilidad histórica de versiones. |
+| RN-01 | Aprobación Obligatoria Previa a Modificación e Integración | Ningún ECS puede ser modificado en el flujo de cambio ni transferido a la Biblioteca de Trabajo sin una Orden de Cambio (`ECN`) emitida formalmente tras dictamen del CCB (`PU-04`) o *Doble Llave* (`PU-02` + `PU-03`). La catalogación inicial `pre-ECN` corresponde a `PU-05`/`PU-09` sin habilitar edición directa de versiones autorizadas; la integración definitiva a Biblioteca Maestra exige certificaciones QA y UAT. | Comité de Control de Cambios (`CCB`) / Autoridad Operativa Delegada | Se modificaban e integraban cambios directamente sin autorización formal. |
+| RN-02 | Identificación Unívoca de Versiones | Toda versión formal integrada mediante Check-In a Biblioteca Maestra y toda línea base congelada debe seguir un estándar SemVer (`mayor.menor.parche`) e inmutabilidad tras congelamiento. | Administrador de Configuración / Bibliotecario (`PU-05`) | Se usaban nombres de carpetas y archivos comprimidos con nombres arbitrarios. |
+| RN-03 | Trazabilidad de Cambios | Todo Check-In registrado debe incluir descripción, código de versión e historial asociado a una Orden de Cambio (`ECN`) previamente emitida, con bitácora SHA-256 de decisiones. | Bibliotecario (`PU-05`) y Analista / Gestor (`PU-02`) | No existía registro de quién ni por qué se modificaba el código. |
+| RN-04 | Restricción de Bibliotecas Congeladas | Un ECS almacenado en la Biblioteca Maestra o incluido en una Línea Base congelada no puede modificarse directamente ni sobreescribir su versión; cualquier modificación formal exige un nuevo ciclo RFC → ECN → Check-Out → QA/UAT → Check-In. | Administrador de Configuración / Bibliotecario (`PU-05`) | Los consultores editaban directamente los archivos entregados al cliente. |
+| RN-05 | Evaluación Técnica y Clasificación Obligatoria | Ninguna Solicitud de Cambio puede ser autorizada (por Doble Llave o CCB) sin Informe Técnico de Impacto (`CU-06`) elaborado por `PU-03` distinto del solicitante (`SoD-01`), dictaminando Cambio Menor o Mayor. | Arquitecto / Especialista Técnico (`PU-03`) | Los cambios se aprobaban sin análisis técnico documentado ni impacto cuantificado. |
+| RN-06 | Bloqueo de Sincronización Obligatorio | Todo ECS que ingresa a Biblioteca de Trabajo mediante Check-Out queda bloqueado exclusivamente (`sync_lock ACTIVE`) hasta su Check-In o rollback formal (`uq_active_sync_lock_per_ecs`). | Administrador de Configuración / Bibliotecario (`PU-05`) | Varios consultores editaban el mismo archivo simultáneamente, generando sobreescrituras. |
+| RN-07 | Diferenciación de Resultados Formales de Cierre | Toda RFC cierra formalmente bajo cuatro estados terminales mutuamente excluyentes: `IMPLEMENTADA` (Check-In conforme tras QA y UAT), `RECHAZADA` (dictamen negativo CCB o Doble Llave), `DESESTIMADA` (admisión negativa o desistimiento en subsanación) o `CANCELADA` (fallo no subsanado con rollback). | `CCB` / Autoridad Delegada / Bibliotecario (`PU-05`) / `PU-02` | No existía distinción formal entre causales de cierre. |
+| RN-08 | Reversión Obligatoria ante Fallo No Subsanado | Ante fallo insubsanable en QA o cancelación operativa antes de Check-In, el Bibliotecario (`PU-05`) debe ejecutar rollback del ECS en Trabajo liberando `sync_lock` (`ROLLBACK`), restaurando estado en Maestra y cancelando la ECN. | Administrador de Configuración / Bibliotecario (`PU-05`) | El código defectuoso permanecía bloqueado o sin reversión formal. |
+| RN-09 | Doble Validación Previa al Check-In a Biblioteca Maestra | Ningún ECS modificado puede pasar a Biblioteca Maestra sin contar concurrentemente con Certificación QA (`CONFORME`, `PU-07` con `SoD-02`) y Acta de Aceptación UAT (`ACEPTADO`, `PU-01` autor original). | Equipo QA (`PU-07`) y Solicitante (`PU-01`) | El código se integraba sin pruebas independientes ni aceptación de usuario. |
+| RN-10 | Pertenencia Obligatoria a Organización (DA-02) | Todo proyecto debe pertenecer a una organización registrada en el sistema; no se admiten proyectos globales ni huérfanos. | Owner / Admin de Organización y `PU-09` (bajo membresía) | No existía el concepto de organización como tenant raíz. |
+| RN-11 | Incorporación Exclusiva de Usuarios Registrados y Activos (DA-06) | Solo los usuarios con cuenta `ACTIVE` y membresía organizacional `ACTIVE` (excluyendo `PU-08` por SoD) pueden integrar el equipo del proyecto o ser propuestos/confirmados en roles SCM. | Jefe de Proyecto (`PU-09`) / Owner Organizacional | Se asignaban colaboradores sin validación de pertenencia institucional ni cuenta activa. |
+| RN-12 | Integración GitHub y Webhook Operativo Obligatorios para Activación (DA-04) | Ningún proyecto pasa a `ACTIVO` sin acreditar las 7 precondiciones: equipo sin conflictos SoD, metodología MIMCP, planificación WBS, entregables RACI, repositorio GitHub live (`VALIDATED` con evidencia vigente `UPDATE_REF`), ramas/permisos efectivos y webhook operativo (`OPERATIONAL_LIVE`: secreto configurado, HTTPS/TLS, suscripciones `push` y `pull_request`, y al menos una entrega real `PROCESSED` del repositorio autorizado con correlación distinta de `NONE`, excluyendo `ping`, simuladas o fallidas). La indisponibilidad remota transitoria (`TIMEOUT`) se diferencia de rechazos (`401/403/404`) o pérdida efectiva de precondiciones sin degradar falsamente `DA-04` ya persistida. | Jefe de Proyecto responsable (`PU-09`) + Owner/Admin org para instalación GitHub App | Los proyectos operaban sin respaldo físico en Git ni verificación real de webhooks. |
+| RN-13 | Bloqueo Estricto de Operaciones SCM en Proyectos Inactivos o Sin DA-04 | Se prohíbe registrar RFCs, emitir órdenes ECN, gestionar ECS en escritura o congelar líneas base en proyectos en estado `BORRADOR`, `EN_CONFIGURACION`, `SUSPENDIDO`, `ARCHIVADO` o sin acreditación `DA-04` persistida + vínculo `VALIDATED` + instalación `ACTIVE` (`RfcsService`, `EcsService`, `EcnsService`). | Guardas de servicio SCM (`RfcsService`, `EcsService`, `EcnsService`) | Se admitían RFCs o escrituras sobre proyectos incompletos, cerrados o desvinculados. |
+| RN-14 | Persistencia Parcial de Estado Borrador (DA-05) | El progreso del asistente de inicialización en 6 etapas se almacena incrementalmente en `project_setup` (`draft_payload JSONB`) y revisiones en borrador sin forzar restricciones finales prematuras. | Sistema TraceFlow (`ProjectsModule`) | La creación exigía envío único síncrono sin pausa ni recuperación. |
+| RN-15 | Inmutabilidad de Transición de Estados de Proyecto | Toda transición de `CU-35` (ej. `EVT-PRJ-SCM-ACTIVATED`) se registra en bitácora append-only SHA-256 en la misma transacción atómica que el cambio de estado. | Sistema TraceFlow / `AuditModule` | Los cambios de estado no tenían encadenamiento criptográfico atómico. |
+| RN-16 | Correlación Commit/PR con Expediente SCM y Detección Out-of-Band | Todo commit o Pull Request en ramas controladas se evalúa frente a RFC admisible, ECN vigente, `sync_lock` activo y rol técnico en el proyecto (`PU-06`/`PU-02`/`PU-03`/`PU-05`); los cambios sin respaldo se registran como `OUT_OF_BAND` con alerta criptográfica `GITHUB_OUT_OF_BAND_DETECTED` y visibilidad en ECN, sin auto-autorizar versiones ECS (la derivación automática hacia `incident_ticket` queda prevista para `MOD-08`). | `GitHubModule` (`GitHubEventProcessorService`) + `AuditModule` | Commits directos en Git se realizaban sin expediente de cambio ni registro de anomalía. |
+| RN-17 | Custodia e Historial Inmutable de Rutas de ECS | Queda prohibida la eliminación física (`DELETE`) de un ECS; todo traslado o renombre registrado en vinculación ECS o eventos Git autorizados se conserva en `config_item_path_history` preservando el estado canónico oficial ante cambios rechazados (`applied_to_ecs = false`). | `EcsModule` y `GitHubEventProcessorService` | Los renombres de archivos rompían la trazabilidad histórica de versiones. |
 
 Nota: Elaboración Propia
 
@@ -367,6 +376,9 @@ Nota: Elaboración Propia
 # 5. Catálogo y Narrativas Funcionales de Casos de Uso
 
 ## 5.1. Diagramas de Casos de Uso (`DG-05` a `DG-10`)
+
+> [!NOTE]
+> **Alcance de actualización gráfica (`DOC-MVP-04`):** Los diagramas generales embebidos a continuación (`DG-05` a `DG-10`) conservan sus identificadores canónicos; la incorporación visual explícita de `PU-08`, `PU-09` y la reasignación actualizada de `CU-01`, `CU-02` y `CU-31`..`CU-35` se ejecutará en **`DOC-MVP-04`** según el inventario de [`DIAGNOSTICO_DOCUMENTAL_MVP.md`](../DIAGNOSTICO_DOCUMENTAL_MVP.md).
 
 - **Vista General del Sistema (`DG-05`):**
 ![Diagrama DG-05: Diagrama General de Casos de Uso](assets/diagramas/render/generales/DG-05.svg)
@@ -392,42 +404,42 @@ Nota: Elaboración Propia
 
 | Cód. Orig. | ID Estándar | Nombre del Caso de Uso | Tipo | Actor Principal | Actores Secundarios | Módulo Relacionado | Requerimiento Asociado Explícito |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| CUS01 | CU-01 | Gestionar usuarios y roles | Secundario, administrativo | Administrador de Configuración / Bibliotecario | Usuarios del sistema | Gestión de Usuarios y Proyectos | RF-01 – Gestión de Usuarios y Roles |
-| CUS02 | CU-02 | Crear y administrar proyectos | Primario, administrativo | Analista de Requerimientos / Gestor | Administrador de Configuración / Bibliotecario | Gestión de Usuarios y Proyectos | RF-02 – Gestión de Proyectos |
-| CUS03 | CU-03 | Consultar proyecto | Secundario, de consulta | Analista de Requerimientos / Gestor | Usuarios autorizados | Gestión de Usuarios y Proyectos | RF-02 – Gestión de Proyectos |
-| CUS04 | CU-04 | Registrar Solicitud de Cambio (RFC) | Primario, operativo | Solicitante | Analista de Requerimientos / Gestor | Registro y Evaluación de la RFC | RF-04 – Registro de Solicitudes de Cambio (RFC) |
-| — | CU-04.1 | Subsanar Solicitud de Cambio (RFC) | Secundario, correctivo (Extensión <<extend>> de CU-04) | Solicitante | Analista de Requerimientos / Gestor | Registro y Evaluación de la RFC | RF-04 – Registro de Solicitudes de Cambio (RFC) |
-| CUS05 | CU-05 | Validar y clasificar la solicitud | Primario, operativo | Analista de Requerimientos / Gestor | Solicitante | Registro y Evaluación de la RFC | RF-04, RF-05 – Registro, Clasificación y Análisis de Impacto |
-| CUS06 | CU-06 | Realizar análisis de impacto técnico | Primario, analítico | Arquitecto / Especialista Técnico | Analista de Requerimientos / Gestor | Registro y Evaluación de la RFC | RF-05 – Clasificación y Análisis de Impacto |
-| CUS07 | CU-07 | Evaluar viabilidad y aprobar/rechazar | Primario, decisional | Comité de Control de Cambios (CCB) | Solicitante, Analista de Requerimientos | Registro y Evaluación de la RFC | RF-06 – Evaluación y Aprobación de Cambios Mayores por el CCB |
-| CUS08 | CU-08 | Emitir Orden de Cambio (ECN/ECO) | Primario, formalización | Comité de Control de Cambios (CCB) / Analista de Requerimientos / Gestor | Administrador de Configuración / Bibliotecario | Registro y Evaluación de la RFC | RF-07 – Gestión y Emisión de Órdenes de Cambio (ECN/ECO) |
-| CUS09 | CU-09 | Registrar ECS | Primario, configuración | Arquitecto / Especialista Técnico | Administrador de Configuración / Bibliotecario | Gestión de ECS y Bibliotecas | RF-03 – Identificación de ECS |
-| CUS10 | CU-10 | Efectuar Check-Out (Soporte → Trabajo) | Primario, operación SCM | Administrador de Configuración / Bibliotecario | Ingeniero de Software / Desarrollador | Gestión de ECS y Bibliotecas | RF-08, RF-09 – Gestión de Bibliotecas y Control de Versiones |
-| CUS11 | CU-11 | Aplicar bloqueo de sincronización | Secundario, soporte SCM | Administrador de Configuración / Bibliotecario | Ingeniero de Software / Desarrollador | Gestión de ECS y Bibliotecas | RF-09 – Control de Versiones y Bloqueos de Sincronización |
-| CUS12 | CU-12 | Efectuar Check-In (Trabajo → Maestra/Soporte) | Primario, operación SCM | Administrador de Configuración / Bibliotecario | Equipo de Calidad / Testing, Solicitante | Gestión de ECS y Bibliotecas | RF-08, RF-09, RF-10 – Gestión de Bibliotecas, Control de Versiones y Aceptación |
-| CUS13 | CU-13 | Consultar historial de versiones | Secundario, auditoría | Administrador de Configuración / Bibliotecario | Usuarios autorizados | Gestión de ECS y Bibliotecas | RF-09, RF-16 – Control de Versiones y Trazabilidad |
-| CUS14 | CU-14 | Implementar cambio en el ECS | Primario, desarrollo | Ingeniero de Software / Desarrollador | Administrador de Configuración / Bibliotecario | Implementación y Validación | RF-07, RF-09 – Orden de Cambio y Control de Versiones |
-| CUS15 | CU-15 | Ejecutar pruebas unitarias locales | Secundario, verificación | Ingeniero de Software / Desarrollador | Ninguno (Autocontenido) | Implementación y Validación | RF-10 – Gestión de Pruebas y Certificación de Conformidad |
-| CUS16 | CU-16 | Ejecutar pruebas de integración | Primario, validación QA | Equipo de Calidad / Testing | Ingeniero de Software / Desarrollador | Implementación y Validación | RF-10 – Gestión de Pruebas y Certificación de Conformidad |
-| CUS17 | CU-17 | Certificar conformidad del cambio | Primario, certificación | Equipo de Calidad / Testing | Administrador de Configuración / Bibliotecario | Implementación y Validación | RF-10 – Gestión de Pruebas y Certificación de Conformidad |
-| CUS18 | CU-18 | Reportar no conformidad | Alternativo, QA | Equipo de Calidad / Testing | Ingeniero de Software / Desarrollador | Implementación y Validación | RF-10 – Gestión de Pruebas y Certificación de Conformidad |
-| CUS19 | CU-19 | Reevaluar y re-testear | Alternativo, esencial | Equipo de Calidad / Testing | Ingeniero de Software / Desarrollador | Implementación y Validación | RF-11 – Reevaluación y Re-testeo |
-| CUS20 | CU-20 | Crear y congelar línea base | Primario, esencial | Administrador de Configuración / Bibliotecario | Equipo de Calidad / Testing, Solicitante | Líneas Base y Rollback | RF-13 – Gestión de Líneas Base |
-| CUS21 | CU-21 | Ejecutar rollback en Biblioteca de Trabajo | Alternativo, correctivo | Administrador de Configuración / Bibliotecario | Ingeniero de Software / Desarrollador | Líneas Base y Rollback | RF-12 – Rollback y Cancelación de Órdenes de Cambio |
-| CUS22 | CU-22 | Cancelar Orden de Cambio | Alternativo, cierre fallido | Administrador de Configuración / Bibliotecario | Solicitante, CCB | Líneas Base y Rollback | RF-12, RF-14 – Rollback, Cancelación y Cierre Formal |
-| CUS23 | CU-23 | Registrar incidencia | Primario, soporte | Solicitante | Analista de Requerimientos / Gestor | Incidencias y Soporte | RF-15 – Gestión de Incidencias y Soporte |
-| CUS24 | CU-24 | Consultar estado de ticket | Secundario, consulta | Solicitante | Analista de Requerimientos / Gestor | Incidencias y Soporte | RF-15 – Gestión de Incidencias y Soporte |
-| CUS25 | CU-25 | Derivar incidencia a RFC | Primario, transición | Analista de Requerimientos / Gestor | Solicitante | Incidencias y Soporte | RF-15 – Gestión de Incidencias y Soporte |
-| CUS26 | CU-26 | Validar integridad (checksum) | Secundario, seguridad | Administrador de Configuración / Bibliotecario | Ninguno (Autocontenido) | Trazabilidad, Auditoría y Reportes | RF-17, RNF-03 – Auditoría e Integridad |
-| CUS27 | CU-27 | Auditar acciones del sistema | Secundario, control | Comité de Control de Cambios (CCB) | Administrador de Configuración / Bibliotecario | Trazabilidad, Auditoría y Reportes | RF-16, RF-17 – Trazabilidad de Configuración y Auditoría |
-| CUS28 | CU-28 | Generar reportes de estado | Secundario, reporte | Administrador de Configuración / Bibliotecario | Gestores y Dirección de Proyecto | Trazabilidad, Auditoría y Reportes | RF-18 – Generación de Reportes |
-| CUS29 | CU-29 | Validar aceptación del cambio por el usuario (UAT) | Primario, validación usuario | Solicitante | Administrador de Configuración / Bibliotecario | Implementación y Validación | RF-10 – Gestión de Pruebas, Certificación QA y Aceptación del Usuario |
-| CUS30 | CU-30 | Autorizar Cambio Menor | Primario, decisional | Analista de Requerimientos / Gestor, Arquitecto / Especialista Técnico | Solicitante, Ingeniero de Software / Desarrollador | Registro y Evaluación de la RFC | RF-05, RF-07 – Clasificación, Análisis de Impacto y Gestión de Órdenes de Cambio |
-| — | CU-31 | Administrar Organizaciones y Membresías (INIT-H01) | Primario, administrativo | Administrador de Organización (`PU-02`) | Usuarios del sistema | Gestión de Organizaciones y Proyectos | RF-19 – Gestión de Organizaciones y Membresías (DA-02, DA-06) |
-| — | CU-32 | Inicializar Proyecto mediante Asistente Híbrido (INIT-H01) | Primario, configuración | Analista de Requerimientos / Gestor (`PU-02`), Arquitecto (`PU-03`) | Equipo del proyecto | Gestión de Organizaciones y Proyectos | RF-20 – Asistente Híbrido de Inicialización (DA-01, DA-05) |
-| — | CU-33 | Integrar y Validar Repositorio GitHub (INIT-H01) | Primario, integración | Arquitecto / Especialista Técnico (`PU-03`), Gestor (`PU-02`) | Administrador de Configuración | Integración de Repositorios | RF-21 – Integración GitHub (DA-03, DA-04) |
-| — | CU-34 | Configurar Metodología, Fases y Entregables (INIT-H01) | Secundario, planificación | Analista de Requerimientos / Gestor (`PU-02`), Arquitecto (`PU-03`) | Equipo del proyecto | Planificación y Metodología | RF-22 – Metodologías, Fases y Entregables |
-| — | CU-35 | Validar, Activar, Suspender, Reactivar, Cerrar y Archivar Proyecto (INIT-H01) | Primario, control | Jefe de Proyecto responsable (`PU-09`) para validar, activar, suspender, reactivar y cerrar. Bibliotecario asignado (`PU-05`) para archivar desde `CERRADO`. | Todos los roles asignados, dentro de sus competencias | Gestión de Organizaciones y Proyectos | RF-23, RN-12, RN-13, RN-15 y DG-INIT-09. HTTP 403 por autorización y 412 por precondiciones. |
+| CUS01 | CU-01 | Gestionar usuarios, roles e invitaciones | Primario, administrativo | Administrador del Sistema (`PU-08`) | Usuarios del sistema (`PU-01`..`PU-09`) | Gestión de Usuarios y Plataforma | RF-01 – Gestión de Usuarios y Roles |
+| CUS02 | CU-02 | Crear y administrar proyectos | Primario, administrativo | Jefe de Proyecto (`PU-09`, con `can_create_projects`) | Bibliotecario asignado (`PU-05`, archivado `CU-35`) | Gestión de Organizaciones y Proyectos | RF-02 – Gestión de Proyectos |
+| CUS03 | CU-03 | Consultar proyecto | Secundario, de consulta | Usuarios asignados (`PU-02`..`PU-05`, `PU-09`, `PU-08` lectura catálogo) | Equipo asignado (`PU-01`..`PU-09`) | Gestión de Organizaciones y Proyectos | RF-02 – Gestión de Proyectos |
+| CUS04 | CU-04 | Registrar Solicitud de Cambio (RFC) | Primario, operativo | Solicitante (`PU-01`) | Analista de Requerimientos / Gestor (`PU-02`) | Registro y Evaluación de la RFC | RF-04 – Registro de Solicitudes de Cambio (RFC) |
+| — | CU-04.1 | Subsanar o desistir Solicitud de Cambio (RFC) | Secundario, correctivo (Extensión <<extend>> de CU-04) | Solicitante (`PU-01`) | Analista de Requerimientos / Gestor (`PU-02`) | Registro y Evaluación de la RFC | RF-04 – Registro de Solicitudes de Cambio (RFC) |
+| CUS05 | CU-05 | Validar, admitir, observar o desestimar solicitud | Primario, operativo | Analista de Requerimientos / Gestor (`PU-02`) | Solicitante (`PU-01`) | Registro y Evaluación de la RFC | RF-04, RF-05 – Registro, Clasificación y Análisis de Impacto |
+| CUS06 | CU-06 | Realizar análisis de impacto técnico | Primario, analítico | Arquitecto / Especialista Técnico (`PU-03`) | Analista de Requerimientos / Gestor (`PU-02`) | Registro y Evaluación de la RFC | RF-05 – Clasificación y Análisis de Impacto |
+| CUS07 | CU-07 | Evaluar viabilidad y aprobar/rechazar en CCB | Primario, decisional | Comité de Control de Cambios (`PU-04`) | Solicitante (`PU-01`), Gestor (`PU-02`) | Registro y Evaluación de la RFC | RF-06 – Evaluación y Aprobación de Cambios Mayores por el CCB |
+| CUS08 | CU-08 | Emitir Orden de Cambio (ECN/ECO) | Primario, formalización | Analista / Gestor (`PU-02`) o Comité `CCB` (`PU-04`) | Bibliotecario (`PU-05`), Desarrollador (`PU-06`) | Control de Cambios y Órdenes | RF-07 – Gestión y Emisión de Órdenes de Cambio (ECN/ECO) |
+| CUS09 | CU-09 | Registrar, vincular y clasificar ECS | Primario, configuración | Bibliotecario SCM (`PU-05`) o Jefe de Proyecto (`PU-09`, pre-ECN) | Arquitecto (`PU-03`), equipo asignado | Gestión de ECS y Bibliotecas | RF-03, RF-24 – Identificación y Trazabilidad Git de ECS |
+| CUS10 | CU-10 | Efectuar Check-Out (Soporte/Maestra → Trabajo) | Primario, operación SCM | Administrador de Configuración / Bibliotecario (`PU-05`) | Ingeniero de Software / Desarrollador (`PU-06`) | Gestión de ECS y Bibliotecas | RF-08, RF-09 – Gestión de Bibliotecas y Control de Versiones |
+| CUS11 | CU-11 | Aplicar bloqueo de sincronización (`sync_lock`) | Secundario, soporte SCM | Administrador de Configuración / Bibliotecario (`PU-05`) | Ingeniero de Software / Desarrollador (`PU-06`) | Gestión de ECS y Bibliotecas | RF-09 – Control de Versiones y Bloqueos de Sincronización |
+| CUS12 | CU-12 | Efectuar Check-In (Soporte → Maestra) y cierre | Primario, operación SCM | Administrador de Configuración / Bibliotecario (`PU-05`) | Equipo QA (`PU-07`), Solicitante (`PU-01`) | Gestión de ECS y Bibliotecas | RF-08, RF-09, RF-10, RF-14 – Check-In y Cierre |
+| CUS13 | CU-13 | Consultar historial de versiones, rutas y trazabilidad | Secundario, auditoría | Usuarios asignados (`PU-02`..`PU-07`, `PU-09`) | Bibliotecario (`PU-05`) | Gestión de ECS y Bibliotecas | RF-09, RF-16, RF-24 – Trazabilidad y Comparación |
+| CUS14 | CU-14 | Implementar cambio en el ECS y asociar evidencia Git | Primario, desarrollo | Ingeniero de Software / Desarrollador (`PU-06`) | Bibliotecario (`PU-05`), Equipo QA (`PU-07`) | Implementación y Validación | RF-07, RF-09, RF-25 – Ejecución ECN y Correlación |
+| CUS15 | CU-15 | Ejecutar pruebas unitarias locales | Secundario, verificación | Ingeniero de Software / Desarrollador (`PU-06`) | Ninguno (Autocontenido previo al envío QA) | Implementación y Validación | RF-10 – Verificación local del desarrollador |
+| CUS16 | CU-16 | Ejecutar pruebas de integración | Primario, validación QA | Equipo de Calidad / Testing (`PU-07`) | Desarrollador (`PU-06`) | Implementación y Validación | RF-10 – Verificación técnica en Soporte |
+| CUS17 | CU-17 | Certificar conformidad del cambio (QA) | Primario, certificación | Equipo de Calidad / Testing (`PU-07`) | Bibliotecario (`PU-05`) | Implementación y Validación | RF-10 – Certificación técnica de conformidad |
+| CUS18 | CU-18 | Reportar no conformidad | Alternativo, QA | Equipo de Calidad / Testing (`PU-07`) | Desarrollador (`PU-06`) | Implementación y Validación | RF-10, RF-11 – Retorno de QA a implementación |
+| CUS19 | CU-19 | Reevaluar y re-testear | Alternativo, esencial | Equipo de Calidad / Testing (`PU-07`) | Desarrollador (`PU-06`) | Implementación y Validación | RF-11 – Reevaluación y Re-testeo |
+| CUS20 | CU-20 | Crear y congelar línea base | Primario, esencial | Administrador de Configuración / Bibliotecario (`PU-05`) | CCB (`PU-04`), Solicitante (`PU-01`) | Líneas Base y Rollback | RF-13 – Gestión de Líneas Base Inmutables |
+| CUS21 | CU-21 | Ejecutar rollback en Biblioteca de Trabajo | Alternativo, correctivo | Administrador de Configuración / Bibliotecario (`PU-05`) | Desarrollador (`PU-06`), QA (`PU-07`) | Líneas Base y Rollback | RF-12 – Rollback y liberación de `sync_lock` |
+| CUS22 | CU-22 | Cancelar Orden de Cambio | Alternativo, cierre fallido | Administrador de Configuración / Bibliotecario (`PU-05`) | Solicitante (`PU-01`), CCB (`PU-04`) | Líneas Base y Rollback | RF-12, RF-14 – Cancelación de ECN/RFC (`CANCELADA`) |
+| CUS23 | CU-23 | Registrar incidencia | Primario, soporte | Solicitante (`PU-01`) | Analista / Gestor (`PU-02`) | Incidencias y Soporte (`MOD-08` pendiente) | RF-15 – Gestión de Incidencias y Soporte |
+| CUS24 | CU-24 | Consultar estado de ticket | Secundario, consulta | Solicitante (`PU-01`) | Analista / Gestor (`PU-02`) | Incidencias y Soporte (`MOD-08` pendiente) | RF-15 – Gestión de Incidencias y Soporte |
+| CUS25 | CU-25 | Derivar incidencia a RFC | Primario, transición | Analista de Requerimientos / Gestor (`PU-02`) | Solicitante (`PU-01`) | Incidencias y Soporte (`MOD-08` pendiente) | RF-15 – Gestión de Incidencias y Soporte |
+| CUS26 | CU-26 | Validar integridad (checksum / SHA-256) | Secundario, seguridad | Bibliotecario (`PU-05`) / Motor `AuditModule` | Ninguno | Trazabilidad, Auditoría y Reportes | RF-17, RNF-03 – Auditoría e Integridad |
+| CUS27 | CU-27 | Auditar acciones del sistema | Secundario, control | Comité `CCB` (`PU-04`), `PU-02`, `PU-05` | Visor UI `/audit` pendiente (backend activo) | Trazabilidad, Auditoría y Reportes | RF-16, RF-17 – Trazabilidad y Bitácora SHA-256 |
+| CUS28 | CU-28 | Generar reportes de estado | Secundario, reporte | Bibliotecario (`PU-05`), `PU-02`, `PU-04` | Dirección de Proyecto | Trazabilidad, Auditoría y Reportes (`Fase VI`) | RF-18 – Generación de Reportes |
+| CUS29 | CU-29 | Validar aceptación del cambio por el usuario (UAT) | Primario, validación usuario | Solicitante (`PU-01` autor original) | Bibliotecario (`PU-05`) | Implementación y Validación | RF-10 – Aceptación del Usuario (UAT) |
+| CUS30 | CU-30 | Autorizar Cambio Menor (Doble Llave) | Primario, decisional | Analista / Gestor (`PU-02`) y Arquitecto (`PU-03`) físicos distintos | Solicitante (`PU-01`), Desarrollador (`PU-06`) | Registro y Evaluación de la RFC | RF-05, RF-07 – Doble Llave delegada |
+| — | CU-31 | Administrar Organizaciones y Membresías (INIT-H01) | Primario, administrativo | Owner / Admin de Organización y `PU-08` (membresías/alcance) | Usuarios institucionales (`DA-06`) | Gestión de Organizaciones y Proyectos | RF-19 – Gestión de Organizaciones y Membresías (`DA-02`, `DA-06`) |
+| — | CU-32 | Inicializar Proyecto mediante Asistente Híbrido de 6 Etapas (INIT-H01) | Primario, configuración | Jefe de Proyecto (`PU-09` responsable asignado) | Equipo asignado (`PU-01..PU-07`) | Gestión de Organizaciones y Proyectos | RF-20 – Asistente Híbrido de Inicialización en 6 Etapas (`DA-01`, `DA-05`) |
+| — | CU-33 | Integrar, Acreditar y Validar Repositorio GitHub (INIT-H01) | Primario, integración | Owner/Admin Org (instalación GitHub App) y Jefe de Proyecto (`PU-09`, vínculo/ramas/revalidación) | Sistema (`GitHubModule`, `GitHubEventProcessorService`) | Integración de Repositorios GitHub (`MOD-11`) | RF-21, RF-24, RF-25 – Integración GitHub, `UPDATE_REF` y `RN-12` (`DA-03`, `DA-04`) |
+| — | CU-34 | Configurar Equipo, Metodología, WBS y Entregables RACI (INIT-H01) | Secundario, planificación | Jefe de Proyecto (`PU-09` responsable asignado) | Equipo candidato (`DA-06`) | Planificación y Metodología (`MIMCP`) | RF-22 – Equipo, Metodologías, WBS y Entregables RACI |
+| — | CU-35 | Validar 7 Compuertas, Activar SCM (`DA-04`) y Ciclo de Vida del Proyecto (INIT-H01) | Primario, control | Jefe de Proyecto responsable (`PU-09`) para validar, activar, suspender, reactivar y cerrar. Bibliotecario asignado (`PU-05`) para archivar desde `CERRADO`. | Todos los perfiles dentro de sus competencias | Gestión de Organizaciones y Proyectos | RF-23, RN-12, RN-13, RN-15 y `ProjectActivationService` (HTTP 403/412). |
 
 ## 5.3. Narrativas Funcionales Reestructuradas — Bloques 01 y 02
 
@@ -449,21 +461,21 @@ Nota: Elaboración Propia
 | **Requisito ID** | `RF-01` — Gestión de Usuarios y Roles<br>`RN-01` — Aprobación Obligatoria Previa a Modificación e Integración *(marco de facultades acreditadas)* |
 | **Versión** | 2.0 (Consolidación SRS-02) |
 | **Autor** | C-SharkTeam — Agente 01 (Documentación y Requisitos) |
-| **Actores** | **Principal:** Administrador de Configuración / Bibliotecario (`PU-05`)<br>**Secundarios:** Usuarios del sistema (`PU-01` a `PU-07`) |
-| **Interacción** | Consola web de Administración de Usuarios y Roles |
-| **Descripción** | Permite administrar el directorio institucional de usuarios autorizados, registrando cuentas nuevas, asignando uno o más de los siete roles oficiales (`PU-01`..`PU-07`) y proyectos de ÉXODO S.A.C., actualizando asignaciones o desactivando lógicamente cuentas cuando corresponda, preservando íntegramente el historial de auditoría. |
+| **Actores** | **Principal:** Administrador del Sistema (`PU-08`, exclusivo gestión global sin operaciones SCM)<br>**Secundarios:** Usuarios del sistema (`PU-01` a `PU-09`) |
+| **Interacción** | Consola web de Administración de Usuarios, Roles e Invitaciones (`/admin/users`) |
+| **Descripción** | Permite al Administrador del Sistema (`PU-08`) administrar el directorio institucional de usuarios autorizados, registrando cuentas nuevas o invitaciones, asignando uno o más de los nueve roles oficiales (`PU-01`..`PU-09`), habilitando `can_create_projects` para `PU-09`, rotando credenciales Argon2id o desactivando lógicamente cuentas cuando corresponda, preservando íntegramente el historial de auditoría. |
 | **Referencias** | `RF-01`, `RN-01`, `TB-09`, `DG-06`, `DG-ACT-01` |
-| **Precondiciones** | 1. El operador ha iniciado sesión en TraceFlow SCM.<br>2. El rol activo de la sesión corresponde a **Administrador de Configuración / Bibliotecario (`PU-05`)**. |
-| **Postcondiciones** | **Éxito:** La cuenta queda creada, actualizada o desactivada en el directorio corporativo con sus roles oficiales y proyectos asociados, y se registra el evento en auditoría.<br>**Error o cancelación:** No se crean ni modifican cuentas en el directorio del sistema. |
+| **Precondiciones** | 1. El operador ha iniciado sesión en TraceFlow SCM.<br>2. El rol activo de la sesión corresponde a **Administrador del Sistema (`PU-08`)**. |
+| **Postcondiciones** | **Éxito:** La cuenta queda creada, actualizada o desactivada en el directorio corporativo con sus roles oficiales e historial preservado, y se registra el evento en auditoría.<br>**Error o cancelación:** No se crean ni modifican cuentas en el directorio del sistema. |
 
 ##### 1.2. Flujo normal de eventos
 
 | **Acción del Actor** | **Respuesta del Sistema** |
 | :--- | :--- |
 | **Fase 1: Acceso al directorio de usuarios y validación de perfil** | |
-| **1.** El Administrador de Configuración / Bibliotecario selecciona la opción **"Usuarios y Roles"** en el menú de administración. | **2.** El sistema verifica que el rol activo en sesión corresponda a **Administrador de Configuración / Bibliotecario (`PU-05`)** (`E001`) y presenta el directorio de cuentas registradas junto con el catálogo de los siete perfiles oficiales (`PU-01` a `PU-07`) y los proyectos activos. |
-| **Fase 2: Captura de datos de identidad y asignación de roles/proyectos** | |
-| **3.** El Administrador selecciona **"Registrar Usuario"** (`A001` para modificar existente, `A002` para desactivar/reactivar) e ingresa código de colaborador, nombre completo, correo corporativo, credencial inicial de acceso, perfil(es) asignado(s) y proyectos autorizados. Luego pulsa **"Guardar Usuario"**. | **4.** El sistema valida que los campos obligatorios estén completos, que el formato de correo sea válido, que no exista otro usuario con el mismo correo o código (`E002`) y que todos los perfiles seleccionados pertenezcan al catálogo oficial de los siete roles (`E003`). |
+| **1.** El Administrador del Sistema (`PU-08`) selecciona la opción **"Administración"** (`/admin/users`). | **2.** El sistema verifica que el rol activo en sesión corresponda a **Administrador del Sistema (`PU-08`)** (`E001`) y presenta el directorio de cuentas e invitaciones junto con el catálogo de los nueve perfiles oficiales (`PU-01` a `PU-09`). |
+| **Fase 2: Captura de datos de identidad y asignación de roles/habilitaciones** | |
+| **3.** El Administrador selecciona **"Registrar Usuario"** (`A001` para modificar existente, `A002` para desactivar/reactivar) e ingresa código de colaborador, nombre completo, correo corporativo, credencial inicial Argon2id, perfil(es) asignado(s) y habilitación `can_create_projects`. Luego pulsa **"Guardar Usuario"**. | **4.** El sistema valida que los campos obligatorios estén completos, que el formato de correo sea válido, que no exista otro usuario con el mismo correo o código (`E002`) y que todos los perfiles seleccionados pertenezcan al catálogo oficial de los nueve roles (`E003`). |
 | **Fase 3: Activación, registro de auditoría y notificación** | |
 | **5.** El Administrador confirma el alta en pantalla. | **6.** El sistema registra la nueva cuenta en estado **Activo** con sus permisos de acceso basados en roles (`RBAC`) y proyectos asignados, deja constancia en la bitácora de auditoría, muestra el mensaje de confirmación en pantalla y envía al colaborador la notificación con sus instrucciones de acceso inicial. |
 
@@ -475,7 +487,7 @@ Nota: Elaboración Propia
 
 | **Acción del Actor** | **Respuesta del Sistema** |
 | :--- | :--- |
-| **A001-1.** El Administrador busca y selecciona la cuenta existente, modifica los perfiles asignados (`PU-01`..`PU-07`) o los proyectos autorizados y confirma la actualización. | **A001-2.** El sistema valida que al menos permanezca un rol oficial válido (`E003`), actualiza las autorizaciones vigentes para futuras sesiones y conserva intacto el historial de decisiones y auditoría ejecutadas previamente por el usuario. |
+| **A001-1.** El Administrador (`PU-08`) busca y selecciona la cuenta existente, modifica los perfiles asignados (`PU-01`..`PU-09`) o `can_create_projects` y confirma la actualización. | **A001-2.** El sistema valida que al menos permanezca un rol oficial válido (`E003`), actualiza las autorizaciones vigentes para futuras sesiones y conserva intacto el historial de decisiones y auditoría ejecutadas previamente por el usuario. |
 
 ###### A002: Desactivar o reactivar lógicamente una cuenta de usuario
 * **Paso origen:** Paso 3.
@@ -487,9 +499,9 @@ Nota: Elaboración Propia
 
 ##### 1.4. Flujos de excepción
 
-###### E001: Operador sin perfil de Administrador de Configuración
+###### E001: Operador sin perfil de Administrador del Sistema (`PU-08`)
 * **Paso origen:** Paso 2.
-* **Condición de activación:** El usuario autenticado no posee el rol activo `PU-05`.
+* **Condición de activación:** El usuario autenticado no posee el rol activo `PU-08`.
 
 | **Acción del Actor** | **Respuesta del Sistema** |
 | :--- | :--- |
@@ -505,11 +517,11 @@ Nota: Elaboración Propia
 
 ###### E003: Intento de asignar un rol fuera del catálogo oficial
 * **Paso origen:** Paso 4 y `A001`.
-* **Condición de activación:** Se intenta asignar un perfil distinto a `PU-01`..`PU-07` o dejar al usuario sin rol.
+* **Condición de activación:** Se intenta asignar un perfil distinto a `PU-01`..`PU-09` o dejar al usuario sin rol.
 
 | **Acción del Actor** | **Respuesta del Sistema** |
 | :--- | :--- |
-| **E003-1.** El sistema detecta un perfil no reconocido o ausencia de rol oficial. | **E003-2.** El sistema rechaza la operación e indica que solo se admiten los siete perfiles oficiales del flujo SCM. Retorna al paso 3. |
+| **E003-1.** El sistema detecta un perfil no reconocido o ausencia de rol oficial. | **E003-2.** El sistema rechaza la operación e indica que solo se admiten los nueve perfiles oficiales (`PU-01`..`PU-09`). Retorna al paso 3. |
 
 ##### 1.5. Reglas de negocio aplicables
 * **`RN-01`:** Respalda que las facultades de decisión, evaluación y aprobación recaigan únicamente sobre cuentas formalmente acreditadas con los perfiles correspondientes.
@@ -519,10 +531,10 @@ Nota: Elaboración Propia
 * **Estado de cuenta de usuario:** `Inexistente` → `Activo` / `Desactivado`.
 
 ##### 1.7. Criterios de aceptación funcionales
-1. Solo el perfil `Administrador de Configuración / Bibliotecario (PU-05)` puede acceder a crear, modificar o desactivar cuentas.
-2. No se permiten cuentas con correo o código duplicado ni roles ajenos a los siete perfiles canónicos (`PU-01`..`PU-07`).
+1. Solo el perfil `Administrador del Sistema (PU-08)` puede acceder a crear, modificar, invitar o desactivar cuentas (`/api/v1/admin/*` y `/admin/users`), quedando excluido por SoD de proyectos SCM.
+2. No se permiten cuentas con correo o código duplicado ni roles ajenos a los nueve perfiles canónicos (`PU-01`..`PU-09`).
 3. La desactivación de un usuario bloquea su acceso futuro sin eliminar sus trámites, dictámenes ni registros históricos de auditoría.
-4. *Estado respecto al alcance aprobado:* el inicio de sesión seguro, la selección de perfil único por sesión y el control de acceso por rol están operativos; la interfaz web completa y operaciones interactivas de alta, edición y desactivación administrativa forman parte del requisito aprobado y permanecen pendientes de construcción (actualmente representadas en vista informativa).
+4. *Estado respecto al alcance aprobado:* **implementado y operativo** en backend (`UsersModule`) y frontend (`/admin/users`), con aislamiento `PU-08` certificado; la asignación específica a proyectos y roles SCM se realiza en `CU-34` por `PU-09` bajo verificación organizacional `DA-06`; permanece pendiente su validación manual integral en Fase V (`QA-02`) y despacho externo automatizado de correos (`SMTP`). *(Diagramas `DG-06`/`DG-ACT-01` pendientes de actualización visual a `PU-08` en `DOC-MVP-04`).*
 
 ##### 1.8. Diagramas correspondientes
 * **Diagrama de actividades (`DG-ACT-01`):**
@@ -617,7 +629,7 @@ Nota: Elaboración Propia
 1. Cada proyecto creado cuenta con identificador y denominación únicos, cliente asociado, equipo asignado y aislamiento estricto frente a otros proyectos.
 2. Ningún usuario fuera del equipo asignado a un proyecto puede visualizar sus datos ni tramitar cambios en él.
 3. Al archivarse un proyecto se impiden nuevas alteraciones conservando las líneas base e historial íntegro.
-4. *Estado respecto al alcance aprobado:* el catálogo corporativo de proyectos y las reglas de aislamiento por usuario ya están activos; las pantallas interactivas de alta, edición y archivado permanecen pendientes de construcción (actualmente en vista informativa).
+4. *Estado respecto al alcance aprobado:* creación aislada en `BORRADOR` (`POST /projects` por `PU-09` con `can_create_projects`), directorio (`/projects`), ficha integral (`/projects/:projectId`), asistente de 6 etapas (`/setup`) y activación formal `DA-04` (`CU-35`) están **implementados y certificados técnicamente** en `traceflow_cert`; permanecen pendientes las pantallas interactivas de cierre/archivado desde `CERRADO` y la validación manual integral en Fase V. *(Diagramas `DG-06`/`DG-ACT-02` pendientes de actualización visual en `DOC-MVP-04`).*
 
 ##### 2.8. Diagramas correspondientes
 * **Diagrama de actividades (`DG-ACT-02`):**
@@ -638,7 +650,7 @@ Nota: Elaboración Propia
 | **Requisito ID** | `RF-02` — Gestión de Proyectos<br>`RN-04` — Restricción de Bibliotecas Congeladas |
 | **Versión** | 2.0 (Consolidación SRS-02) |
 | **Autor** | C-SharkTeam — Agente 01 (Documentación y Requisitos) |
-| **Actores** | **Principal:** Analista de Requerimientos / Gestor (`PU-02`)<br>**Secundarios:** Usuarios autorizados de los perfiles `PU-01` a `PU-07` asignados al proyecto |
+| **Actores** | **Principal:** Usuario autorizado asignado al proyecto (`PU-02`..`PU-05`, `PU-09` y consulta administrativa `PU-08`)<br>**Secundarios:** Equipo asignado al proyecto (`PU-01`..`PU-09`) |
 | **Interacción** | Directorio General de Proyectos y Ficha Integral de Proyecto |
 | **Descripción** | Permite a los usuarios autorizados consultar la ficha consolidada de un proyecto asignado, visualizando sus datos generales, cliente, equipo participante, catálogo de Elementos de Configuración (`ECS`) y resumen de solicitudes de cambio activas, sin alterar la configuración ni permitir acceso a proyectos de otros clientes no asignados. |
 | **Referencias** | `RF-02`, `RN-04`, `CU-02`, `DG-06`, `DG-ACT-03` |
@@ -693,7 +705,7 @@ Nota: Elaboración Propia
 1. El directorio muestra únicamente los proyectos a los que pertenece el usuario autenticado.
 2. La consulta directa de un proyecto no asignado es rechazada explícitamente sin filtrar datos de clientes terceros.
 3. La ficha consolidada presenta información general, catálogo de ECS vinculados y acceso contextual conforme al perfil activo.
-4. *Estado respecto al alcance aprobado:* la consulta y validación de aislamiento por proyecto operan en el servicio del sistema y en el selector global de proyecto; la pantalla visual completa del Directorio y Ficha de Proyecto se encuentra actualmente en vista informativa en espera de su interfaz definitiva.
+4. *Estado respecto al alcance aprobado:* **implementado y operativo** en backend (`ProjectsController`) y frontend (`ProjectsDirectoryView.tsx` y `ProjectDetailView.tsx` con tablero de 6 etapas y navegación contextual ECS/ECN/RFC); pendiente de aceptación manual en Fase V (`QA-02`, `QA-04`).
 
 ##### 3.8. Diagramas correspondientes
 * **Diagrama de actividades (`DG-ACT-03`):**
@@ -826,7 +838,7 @@ Nota: Elaboración Propia
 3. Al confirmarse el envío válido, se asigna código correlativo único (`RFC-AAAA-NNNN`), se registra el estado inicial `REGISTRADA`, se emite el registro de auditoría y se presenta el comprobante con accesos al expediente y a la bandeja.
 4. Ante fallos de validación (`E002`, `E004`) o conectividad (`E005`), no se pierde la información digitada ni se crean registros parciales.
 5. **Prevención de solicitudes duplicadas *(Criterio de aceptación pendiente de validación)*:** El sistema deberá alertar o prevenir el registro duplicado de una RFC abierta con el mismo alcance sobre el mismo proyecto y ECS antes de radicarla; criterio pendiente de validación e implementación formal por el equipo y el CCB.
-6. *Brechas registradas respecto al alcance aprobado:* despacho automático de notificación al Gestor (`PU-02`), almacenamiento físico de archivos adjuntos, unificación de longitudes mínimas (10/20) entre interfaz y servidor, y ratificación de la declaración de veracidad.
+6. *Estado respecto al alcance aprobado:* **implementado y certificado técnicamente** en backend (`POST /api/v1/rfcs` con exigencia `ACTIVO` + `DA-04` + `VALIDATED`) y frontend (`/rfcs/new` con carga real de ECS). Permanecen pendientes como alcance aprobado futuro: despacho automático de notificaciones externas, almacenamiento binario físico de archivos adjuntos y detector automático de duplicados abiertos (`criterio 5`). *(Reflejo en UI/backend: títulos/campos homologados con `RfcCreateView` y `CreateRfcDto`).*
 
 ##### 4.8. Diagramas correspondientes
 * **Diagrama de actividades (`DG-ACT-04`):**
@@ -930,7 +942,7 @@ Nota: Elaboración Propia
 1. Solo el solicitante original autenticado como `PU-01` dentro del proyecto correspondiente puede editar una RFC en `EN_SUBSANACION`.
 2. El formulario muestra de forma visible el pliego de observaciones del Gestor junto a la información editable y un campo de notas de descargo.
 3. El reingreso exitoso retorna la RFC a `REGISTRADA` y el desistimiento confirmado exige motivo y transiciona de forma irreversible a `DESESTIMADA`.
-4. *Brechas registradas respecto al alcance aprobado:* el flujo completo opera actualmente de forma simulada en la interfaz del prototipo, quedando pendiente su integración definitiva con el servidor, el control automático de caducidad de plazo (`E004`), la homologación de categorías con `CU-04` *(la vista de subsanación lista `EVOLUTIVO` además de `CORRECTIVO`/`ADAPTATIVO`/`PERFECTIVO`)* y la conservación histórica de múltiples ciclos de subsanación.
+4. *Estado respecto al alcance aprobado:* **implementado y certificado técnicamente** en backend (`PATCH /api/v1/rfcs/:id/resubmit` para `RESUBMIT` y `WITHDRAW` en `traceflow_cert`) y frontend (`/rfcs/:rfcId/edit`). Permanecen pendientes: control automático de caducidad temporal (`E004`), almacenamiento binario físico de adjuntos y homologación de la categoría `EVOLUTIVO` frente a `CU-04`.
 
 ##### 4.1.8. Diagramas correspondientes
 * **Diagrama de actividades (`DG-ACT-04.1`):**
@@ -1059,7 +1071,7 @@ Nota: Elaboración Propia
    * Al admitir la RFC, el Expediente 360° actualiza el banner al estado verde de admisión y habilita para el Arquitecto (`PU-03`) el botón **"Realizar Análisis de Impacto Técnico"** (`CU-06`).
    * Al observar la RFC, el expediente actualiza el banner al estado ámbar, hace visible el pliego y habilita para el Solicitante original autor del trámite (`PU-01`) el botón **"Subsanar Solicitud"** (`CU-04.1`).
    * Al desestimar la RFC, el expediente pasa a solo lectura permanente, advirtiendo su archivo definitivo bajo `RN-07`.
-7. **Delimitación de capacidades simuladas en prototipo:** Las decisiones de triaje actualizan reactivamente el estado en cliente y la persistencia local (`useRfcStore` / `localStorage`). Los avisos de confirmación se presentan de forma síncrona en la interfaz; la emisión de notificaciones asíncronas vía SMTP/WebSockets hacia el Solicitante o Arquitecto, la persistencia en base de datos mediante el endpoint `PATCH /api/v1/rfcs/{id}/classify` y el almacenamiento físico de adjuntos permanecen formalmente identificados como componentes pendientes de integración backend.
+7. **Estado respecto al alcance aprobado (`CU-05`):** **implementado y certificado técnicamente** en backend PostgreSQL (`POST /api/v1/rfcs/:id/review` con acciones `ADMIT`, `OBSERVE`, `DISMISS` y auditoría SHA-256) y frontend conectado en modo API (`/rfcs/:rfcId`, `RfcDetailView.tsx`). Permanecen pendientes únicamente el despacho de notificaciones asíncronas externas (`SMTP`/WebSockets) y adjuntos físicos; pendiente validación manual de Fase V.
 
 ##### 5.8. Diagramas correspondientes
 * **Diagrama de actividades (`DG-ACT-05`):**
@@ -1156,7 +1168,7 @@ Nota: Elaboración Propia
 2. Todo informe emitido registra cuantitativamente esfuerzo (`> 0`), costo (`>= 0`), impacto en días (`>= 0`), al menos un ECS afectado, fundamentación técnica (`>= 15` caracteres), riesgos, plan de rollback y clasificación (`Cambio Menor` o `Cambio Mayor`).
 3. Una vez firmado, el Informe Técnico de Impacto queda inmutable y no permite emitir un segundo informe sobre la misma RFC.
 4. La emisión transiciona la RFC a `EN_EVALUACION` sin aprobarla automáticamente ni emitir orden de cambio todavía.
-5. *Brechas registradas respecto al alcance aprobado:* el módulo opera actualmente de forma simulada en la interfaz del prototipo, quedando pendiente su persistencia e imposición de reglas en el servidor, la mensajería de aclaraciones (`A001`) y las notificaciones automáticas hacia CCB/Autoridad Delegada.
+5. *Estado respecto al alcance aprobado:* **implementado y certificado técnicamente** en backend PostgreSQL (`POST /api/v1/rfcs/:id/impact-assessment`, tabla `impact_assessment`, trigger `trg_enforce_impact_assessment_sod` y estado `EN_EVALUACION` en `--rfc0103-only`) y frontend conectado (`/rfcs/:rfcId/impact-analysis`). Permanecen pendientes: mensajería interna automatizada de aclaraciones (`A001`) y notificaciones externas hacia CCB/Autoridad Delegada.
 
 ##### 6.8. Diagramas correspondientes
 * **Diagrama de actividades (`DG-ACT-06`):**
@@ -1165,10 +1177,10 @@ Nota: Elaboración Propia
 
 ---
 
-## 5.4. Casos de Uso Pendientes de Reestructuración (`CU-07` a `CU-30`)
+## 5.4. Casos de Uso de Control de Cambios, Bibliotecas y Soporte (`CU-07` a `CU-30`)
 
 > [!NOTE]
-> **Alcance de la entrega SRS-02:** Conforme al plan incremental aprobado, las siguientes **24 narrativas (`CU-07` a `CU-30`)** conservan íntegramente su especificación vigente de línea base y serán normalizadas al nuevo formato de 10 apartados y diagramas `DG-ACT-*` en las siguientes iteraciones tras la revisión de los Bloques 01 y 02.
+> **Actualización de homologación (`DOC-MVP-02`, base `fe87552`):** Las 24 narrativas (`CU-07` a `CU-30`) conservan íntegramente sus identificadores, flujos y reglas aprobadas. A continuación se mantienen sus especificaciones con notas explícitas de homologación en `CU-08`, `CU-09`, `CU-12`, `CU-20` y `CU-30` respecto a la implementación certificada en Fases III–IV (`EcsModule`, `RfcsModule`, `EcnsModule`), sin eliminar ningún caso pendiente (`CU-15`, `CU-16`, `CU-23`..`CU-28`).
 
 ### CU-07 — Evaluar Cambio Mayor en CCB
 
@@ -1257,7 +1269,7 @@ ightarrow$ Autorizada (o Rechazada)
 | **Código** | CU-08 |
 | **Nombre** | Emitir Orden de Cambio (ECN/ECO) |
 | **Tipo** | Primario, formalización |
-| **Actor principal** | Comité de Control de Cambios (CCB) / Analista de Requerimientos / Gestor (según tipo de cambio) |
+| **Actor principal** | Comité de Control de Cambios (`PU-04`) / Analista de Requerimientos / Gestor (`PU-02`) |
 | **Actores secundarios** | Administrador de Configuración / Bibliotecario, Ingeniero de Software / Desarrollador |
 | **Paquete / Módulo** | Control de Cambios y Órdenes |
 | **RF asociados** | RF-07 — Gestión y Emisión de Órdenes de Cambio (ECN/ECO) |
@@ -1326,34 +1338,34 @@ ightarrow$ Orden Emitida
 | **Código** | CU-09 |
 | **Nombre** | Registrar ECS |
 | **Tipo** | Primario, configuración |
-| **Actor principal** | Arquitecto / Especialista Técnico |
-| **Actores secundarios** | Administrador de Configuración / Bibliotecario |
-| **Paquete / Módulo** | Gestión de ECS y Bibliotecas |
-| **RF asociados** | RF-03 — Identificación de ECS |
-| **RN asociadas** | RN-01 — Aprobación Obligatoria Previa a Modificación e Integración<br>RN-02 — Identificación Unívoca de Versiones<br>RN-04 — Restricción de Bibliotecas Congeladas |
-| **Objetivo** | Identificar, clasificar e incorporar formalmente un nuevo Elemento de Configuración de Software (código fuente, esquema de base de datos o especificación técnica) en el inventario del proyecto, asignándole identificador unívoco y depositándolo en la biblioteca correspondiente. |
-| **Disparador** | Creación de nuevos módulos de código, especificaciones de diseño, esquemas o librerías que deben quedar bajo control formal de versiones. |
-| **Precondiciones** | 1. El proyecto se encuentra en estado activo.<br>2. El actor cuenta con rol de Arquitecto o Administrador de Configuración con permisos de catalogación. |
+| **Actor principal** | Bibliotecario SCM (`PU-05`) o Jefe de Proyecto asignado (`PU-09`, catalogación pre-ECN) |
+| **Actores secundarios** | Arquitecto / Especialista Técnico (`PU-03`), equipo asignado del proyecto |
+| **Paquete / Módulo** | Gestión de ECS y Bibliotecas (`EcsModule`) |
+| **RF asociados** | RF-03 — Identificación de ECS<br>RF-24 — Identificación, Mapeo y Trazabilidad Git de ECS |
+| **RN asociadas** | RN-01 — Aprobación Obligatoria Previa a Modificación e Integración<br>RN-02 — Identificación Unívoca de Versiones<br>RN-04 — Restricción de Bibliotecas Congeladas<br>RN-12 / RN-13 — Proyecto `ACTIVO` con `DA-04` y vínculo GitHub `VALIDATED`<br>RN-17 — Historial Inmutable de Rutas de ECS |
+| **Objetivo** | Identificar, clasificar, vincular con su ruta/rama en el repositorio GitHub autorizado e incorporar formalmente un Elemento de Configuración de Software (`ECS`: código fuente, esquema BD, documento, configuración o build) en el inventario del proyecto (`config_item`), bloqueando la alteración directa de versiones autorizadas fuera de ECN. |
+| **Disparador** | Necesidad de catalogar elementos iniciales o nuevos artefactos controlados del proyecto en estado `ACTIVO` (`DA-04`). |
+| **Precondiciones** | 1. El proyecto se encuentra en estado `ACTIVO` con `DA-04` persistido e integración GitHub `VALIDATED`.<br>2. El actor posee perfil activo `PU-05` o es el `PU-09` responsable asignado al proyecto (`EcsService`). |
 | **Postcondiciones** | El ECS queda registrado en el inventario oficial del proyecto con código unívoco, versión inicial (1.0.0) y firma de integridad depositado en la biblioteca designada. |
 | **Entradas** | Denominación del ECS, clasificación del artefacto (código, documento, esquema BD), descripción funcional, versión inicial, dependencias técnicas y archivo base. |
 | **Salidas / Entregables** | Ficha técnica de ECS registrada en el catálogo con código unívoco y registro de integridad inicial. |
 
 #### Flujo Principal
 
-1. El Arquitecto / Especialista Técnico selecciona la opción de registrar un nuevo Elemento de Configuración de Software (ECS) en el proyecto activo.
-2. TraceFlow SCM presenta el formulario de catalogación de ECS y la estructura jerárquica de componentes del sistema.
-3. El Arquitecto / Especialista Técnico ingresa el nombre del artefacto, selecciona su tipología, define la versión inicial, especifica las dependencias con otros componentes y adjunta el archivo base.
-4. TraceFlow SCM valida que la denominación sea unívoca en el proyecto, que la versión cumpla el estándar mayor.menor.parche (RN-02) y verifica la integridad del archivo mediante comprobación de suma (checksum).
-5. TraceFlow SCM registra formalmente el ECS en el catálogo, genera su código correlativo unívoco y lo deposita en la biblioteca designada bajo control de versiones.
-6. TraceFlow SCM emite confirmación de catalogación y notifica al Administrador de Configuración / Bibliotecario la disponibilidad del nuevo ECS para el flujo de cambios.
+1. El Bibliotecario SCM (`PU-05`) o el Jefe de Proyecto (`PU-09`, en la etapa de inicialización) selecciona la opción de registrar un nuevo Elemento de Configuración de Software (ECS) en el proyecto (`POST /api/v1/projects/:id/ecs`, guardando separación `RF-24` respecto de permisos remotos GitHub).
+2. TraceFlow SCM presenta el formulario de catalogación de ECS, tipos documentales/técnicos, librerías canónicas (`TRABAJO`, `SOPORTE`, `MAESTRA`) y selector de repositorio/ruta/rama autorizada desde GitHub en solo lectura.
+3. El usuario autorizado ingresa nombre, código/tipo, descripción, librería inicial (`TRABAJO` por defecto, `MAESTRA` protegida frente a modificaciones directas fuera de RFC/ECN), ruta o directorio vinculado en GitHub, rama autorizada, versión inicial (`mayor.menor.parche`, `RN-02`) y responsable interno (`PU-05`/`PU-06`/`PU-07`).
+4. TraceFlow SCM valida unicidad de denominación y ruta en el proyecto, el formato semántico (`RN-02`), la existencia del repositorio/ruta mediante consulta solo lectura cuando hay vínculo activo y la compatibilidad de permisos RBAC/SoD/`DA-06`.
+5. TraceFlow SCM persiste el ECS en `config_item`, registra el historial inicial de ruta/metadatos en `config_item_path_history` y escribe el asiento correspondiente en `audit_log` con encadenamiento SHA-256.
+6. TraceFlow SCM confirma el alta del ECS en el inventario del proyecto y lo deja disponible para líneas base (`CU-20`) y trazabilidad con RFC/ECN en `ACTIVO`.
 
 #### Flujos Alternativos
 
-- **A1 — Registro de ECS de especificación documental o manual de usuario**
+- **A1 — Registro de ECS documental o artefacto sin código ejecutable**
   - **Origen:** Paso 3 del Flujo Principal.
-  - **Condición de activación:** El elemento a incorporar es un documento formal y no código ejecutable.
+  - **Condición de activación:** El artefacto a incorporar corresponde a especificación, manual, acta o documento normativo.
   - **Secuencia:**
-    1. El Arquitecto selecciona la categoría documental y consigna los metadatos de formato y aprobación.
+    1. El Bibliotecario SCM (`PU-05`) o Jefe de Proyecto (`PU-09`) selecciona la tipología documental y librería aplicable (`SOPORTE` o `TRABAJO`), consignando la ruta en el repositorio o referencia documental.
   - **Convergencia:** Retorna al Paso 4 del Flujo Principal.
 
 #### Excepciones
@@ -1546,7 +1558,7 @@ ightarrow$ En Implementación
 | **Objetivo** | Transferir e integrar formalmente el ECS verificado y aceptado desde la Biblioteca de Soporte hacia la Biblioteca Maestra, generando el nuevo número de versión y liberando el bloqueo de sincronización. |
 | **Disparador** | Notificación de cumplimiento concurrente de la Certificación Técnica de QA y del Acta de Aceptación UAT del Solicitante. |
 | **Precondiciones** | 1. Orden de Cambio formalmente emitida (ECN/ECO vigente).<br>2. Certificación Técnica de Conformidad emitida por QA (CU-17).<br>3. Acta de Aceptación UAT formalmente suscrita por el Solicitante (CU-29).<br>4. ECS válido con integridad comprobada mediante suma de verificación.<br>5. Bloqueo de sincronización vigente sobre el ECS a nombre de la orden. |
-| **Postcondiciones** | 1. El ECS queda integrado de forma inmutable en la Biblioteca Maestra.<br>2. Se asigna la nueva versión oficial según estándar mayor.menor.parche (RN-02).<br>3. Se libera el bloqueo de sincronización del ECS (RN-06).<br>4. Se habilita la congelación de la nueva Línea Base (CU-20). |
+| **Postcondiciones** | 1. El ECS queda integrado de forma inmutable en la Biblioteca Maestra (`ecs_version COMMITTED`).<br>2. Se asigna la nueva versión oficial según estándar `mayor.menor.parche` (`RN-02`).<br>3. Se libera el bloqueo de sincronización del ECS (`CHECK_IN`, `RN-06`).<br>4. Se cierra la ECN (`CERRADA`), transiciona la RFC a **`IMPLEMENTADA`** y queda habilitado el congelamiento en Línea Base (`CU-20`). |
 | **Entradas** | Copia verificada del ECS, constancia de doble validación (QA + UAT) y metadatos de versión. |
 | **Salidas / Entregables** | Registro formal de Check-In en la Biblioteca Maestra y constancia de liberación de bloqueo de sincronización. |
 
@@ -2101,10 +2113,10 @@ ightarrow$ En Aceptación (o vía a Cancelada)
 | **Paquete / Módulo** | Líneas Base y Rollback |
 | **RF asociados** | RF-13 — Gestión de Líneas Base<br>RF-14 — Cierre Formal del Cambio y Notificaciones |
 | **RN asociadas** | RN-02 — Identificación Unívoca de Versiones<br>RN-04 — Restricción de Bibliotecas Congeladas<br>RN-07 — Diferenciación de Resultados Formales de Cierre<br>RN-09 — Doble Validación Previa al Check-In a Biblioteca Maestra |
-| **Objetivo** | Establecer, etiquetar y congelar formalmente una nueva Línea Base (Baseline) en la Biblioteca Maestra a partir de los ECS integrados tras el Check-In conforme, formalizando el cierre exitoso del cambio en estado `Implementada`. |
-| **Disparador** | Culminación exitosa de la operación de Check-In en la Biblioteca Maestra (CU-12). |
-| **Precondiciones** | 1. Check-In conforme ejecutado en la Biblioteca Maestra (CU-12) con doble validación aprobada (RN-09).<br>2. Inventario de ECS del proyecto consistente y auditado. |
-| **Postcondiciones** | 1. Nueva Línea Base congelada y etiquetada en la Biblioteca Maestra bajo estándar mayor.menor.parche (RN-02).<br>2. La RFC transiciona a estado terminal oficial **`Implementada`**.<br>3. Expediente cerrado formalmente y archivado con trazabilidad histórica completa. |
+| **Objetivo** | Establecer, etiquetar y congelar formalmente una nueva Línea Base (`Baseline CONGELADA`) en `traceflow.baseline` y `traceflow.baseline_item` a partir de versiones autorizadas (`COMMITTED`) en `MAESTRA`/`SOPORTE` (`CU-12` / hito formal), garantizando inmutabilidad física ante alteraciones posteriores. |
+| **Disparador** | Culminación exitosa de `CU-12` Check-In o necesidad del Bibliotecario (`PU-05`) de congelar un hito autorizado. |
+| **Precondiciones** | 1. Proyecto en estado `ACTIVO` con `DA-04` y vínculo GitHub `VALIDATED` (`RN-13`).<br>2. Versiones seleccionadas en estado `COMMITTED` dentro de `MAESTRA`/`SOPORTE` sin duplicidad en otra línea base vigente.<br>3. Actor con perfil exclusivo **`PU-05`** (`EcsService` / `BaselinesController`). |
+| **Postcondiciones** | 1. Nueva Línea Base congelada e inmutable (`trg_baseline_frozen_guard` y `trg_baseline_item_frozen_guard`) en el proyecto.<br>2. Trazabilidad histórica preservada (`RF-16`); en caso de obsolescencia posterior solo admite estado `OBSOLETA` sin borrado físico. |
 | **Entradas** | Catálogo de ECS en Biblioteca Maestra, etiqueta formal de versión y resolución de cierre. |
 | **Salidas / Entregables** | Certificado formal de Línea Base congelada y expediente de RFC cerrado en estado `Implementada`. |
 
@@ -2799,7 +2811,7 @@ ightarrow$ Cancelada
 | **Objetivo** | Resolver de forma ágil y compartida la aprobación o rechazo de una RFC clasificada técnicamente como Cambio Menor, asegurando la no afectación a la Triple Restricción. |
 | **Disparador** | Notificación de RFC en estado oficial `En Evaluación` con dictamen técnico de Cambio Menor. |
 | **Precondiciones** | 1. La RFC se encuentra en estado oficial **`En Evaluación`**.<br>2. Cuenta con Informe Técnico de Impacto formal que dictamina clasificación como **Cambio Menor** (RN-05). |
-| **Postcondiciones** | La RFC transiciona a estado oficial **`Autorizada`** (si ambos actores otorgan visto bueno) o a **`Rechazada`** / reescalada (si se deniega o excede límites). |
+| **Postcondiciones** | La RFC transiciona a estado oficial **`Autorizada`** (si ambos actores físicos distintos otorgan visto bueno), a **`Rechazada`** (si cualquiera deniega) o reescala a **`CCB`** (`CU-07`, `REESCALADO_CCB`). |
 | **Entradas** | Expediente de la RFC, Informe Técnico de Impacto de Cambio Menor, visto bueno del Analista y visto bueno del Arquitecto. |
 | **Salidas / Entregables** | Resolución de Autorización Delegada compartida registrada formalmente en el expediente. |
 
@@ -2849,11 +2861,154 @@ ightarrow$ Cancelada
 #### Trazabilidad
 - **RF:** RF-05, RF-07
 - **RN:** RN-01, RN-05, RN-07
-- **Estado(s):** En Evaluación $
-ightarrow$ Autorizada (o Rechazada)
+- **Estado(s):** En Evaluación → Autorizada (o Rechazada) / Reescalada (`REESCALADO_CCB`)
 - **DG relacionado:** DG-03, DG-04, DG-07, DG-11
 
 ---
+
+## 5.5. Casos de Uso de Inicialización Híbrida, Organizaciones e Integración GitHub (`CU-31` a `CU-35`)
+
+*(Los casos de uso `CU-31` a `CU-35` completan la formalización del bloque `INIT-H01` integrado en la arquitectura real de TraceFlow SCM, diferenciando explícitamente los roles organizacionales `OWNER`/`ADMIN` respecto de los perfiles SCM `PU-01..PU-09` y distinguiendo el estado técnico certificado frente a la aceptación manual pendiente en Fase V.)*
+
+### CU-31 — Administrar Organizaciones y Membresías (`INIT-H01`)
+
+#### Ficha descriptiva
+
+| Campo | Especificación |
+|---|---|
+| **Código / ID Estándar** | `CU-31` |
+| **Nombre** | Administrar Organizaciones y Membresías (`INIT-H01`) |
+| **Tipo** | Primario, administrativo |
+| **Actor Principal** | `Owner / Admin` de Organización y Administrador del Sistema (`PU-08`, alcance administrativo sin operación SCM) |
+| **Actores Secundarios** | Usuarios institucionales (`DA-06`) |
+| **Módulo Relacionado** | Gestión de Organizaciones y Proyectos (`OrganizationsModule`, `/admin/users`) |
+| **Requerimiento Asociado** | `RF-19` — Gestión de Organizaciones y Membresías (`DA-02`, `DA-06`) |
+| **Estado de Cumplimiento** | **Implementado y certificado técnicamente** (`ACT-01..ACT-10` en `traceflow_cert`); pendiente aceptación manual integral (Fase V). |
+
+#### Flujo Principal
+
+1. El usuario con atribución administrativa autorizada (`OWNER`/`ADMIN` de organización o `PU-08`) accede a la gestión de organizaciones o invitaciones/membresías.
+2. El sistema verifica aislamiento multitenant (`DA-02`) y membresía activa (`DA-06`), restringiendo estrictamente el listado y las operaciones a las organizaciones bajo competencia del actor.
+3. El actor registra o actualiza la organización, emite invitación institucional o gestiona la membresía organizacional y la capacidad `can_create_projects` para `PU-09`.
+4. TraceFlow SCM valida integridad referencial, ausencia de duplicidad, separación SoD (`PU-08` no puede operar flujos SCM operativos sobre proyectos) y persiste los cambios en `organizations`, `organization_members` e `invitations`.
+5. El sistema registra el evento con encadenamiento SHA-256 en `traceflow.audit_log`.
+
+#### Flujos Alternativos y Excepciones
+
+- **A1 — Intento de operación cross-tenant (`DA-02`/`DA-06`):** El sistema rechaza la consulta o mutación con `HTTP 403 Forbidden` y deja rastro en bitácora sin exponer datos de otra organización.
+- **A2 — Mezcla de competencias `PU-08` en flujo operativo SCM:** Las rutas operativas SCM de proyecto rechazan credenciales `PU-08` mediante guardas RBAC/SoD.
+
+---
+
+### CU-32 — Inicializar Proyecto mediante Asistente Híbrido de 6 Etapas (`INIT-H01`)
+
+#### Ficha descriptiva
+
+| Campo | Especificación |
+|---|---|
+| **Código / ID Estándar** | `CU-32` |
+| **Nombre** | Inicializar Proyecto mediante Asistente Híbrido de 6 Etapas (`INIT-H01`) |
+| **Tipo** | Primario, configuración |
+| **Actor Principal** | Jefe de Proyecto (`PU-09` con `can_create_projects = true` y membresía activa `DA-06`) |
+| **Actores Secundarios** | Equipo asignado (`PU-01..PU-07`) |
+| **Módulo Relacionado** | Gestión de Organizaciones y Proyectos (`ProjectsModule`, `/projects/:id`) |
+| **Requerimiento Asociado** | `RF-20` — Asistente Híbrido de Inicialización en 6 Etapas (`DA-01`, `DA-05`) |
+| **Estado de Cumplimiento** | **Implementado y certificado técnicamente** (`ACT-01..ACT-10`, `DEF-MVP-03`, `fe87552`); pendiente aceptación manual integral (Fase V). |
+
+#### Flujo Principal
+
+1. El Jefe de Proyecto (`PU-09`) crea un proyecto (`POST /api/v1/projects`) o abre el asistente de inicialización sobre un proyecto existente en estado inicial (`BORRADOR` / `EN_CONFIGURACION`).
+2. TraceFlow SCM habilita las **6 etapas operativas** persistentes en PostgreSQL: (1) Identidad y Organización (`DA-02`), (2) Metodología `MIMCP`, (3) Cronograma y WBS, (4) Equipo y Perfiles SoD, (5) Entregables y RACI, y (6) Integración GitHub y Activación SCM (`DA-04`).
+3. En cada etapa, el actor completa y guarda los datos correspondientes; al recargar la interfaz (`/projects/:id`), el estado completo se reconstruye desde PostgreSQL sin uso de `localStorage`.
+4. Durante la etapa de equipo, cuando un candidato posee un único perfil elegible dentro del proyecto, el sistema propone automáticamente dicho perfil para agilizar la captura, manteniendo confirmación manual obligatoria por `PU-09` y respeto a SoD.
+5. Al reverificar la integración GitHub en la Etapa 6, el catálogo de ramas y la vista previa de configuración se refrescan de inmediato sin requerir recarga forzada (`Ctrl+F5`).
+
+#### Flujos Alternativos y Excepciones
+
+- **E1 — Usuario `PU-09` sin `can_create_projects = true` o sin membresía `DA-06`:** Bloqueo explícito de creación o inicialización (`HTTP 403`).
+- **E2 — Perfil distinto de `PU-09` (`PU-01..PU-08`):** Sin acceso a acciones de creación o configuración del asistente (`RBAC`).
+
+---
+
+### CU-33 — Integrar, Acreditar y Validar Repositorio GitHub (`INIT-H01`)
+
+#### Ficha descriptiva
+
+| Campo | Especificación |
+|---|---|
+| **Código / ID Estándar** | `CU-33` |
+| **Nombre** | Integrar, Acreditar y Validar Repositorio GitHub (`INIT-H01`) |
+| **Tipo** | Primario, integración |
+| **Actor Principal** | **Owner/Admin de Organización** (alta y gestión orgánica de instalación GitHub App en GitHub) y **Jefe de Proyecto (`PU-09` responsable asignado)** (vinculación al proyecto, selección de ramas, revalidación y verificación webhook) |
+| **Actores Secundarios** | Sistema (`GitHubModule`, `GitHubEventProcessorService`) |
+| **Módulo Relacionado** | Integración de Repositorios GitHub (`MOD-11`, `GitHubModule`) |
+| **Requerimiento Asociado** | `RF-21`, `RF-24`, `RF-25` — Integración GitHub, `UPDATE_REF` y `RN-12` (`DA-03`, `DA-04`) |
+| **Estado de Cumplimiento** | **Certificado live** (`GIT-01..08`, `ACT-06`, `ACT-06-LIVE-NGROK` en `traceflow_cert`) y **verificado operativamente en DEV** (`JMedina255/Sistema_Gestion_Inventarios`, `PRJ-INV-001` webhook ngrok `OPERATIONAL_LIVE`). Pendiente aceptación manual integral (Fase V). |
+
+#### Flujo Principal
+
+1. El Owner/Admin de la organización autoriza la instalación de la GitHub App (`TraceFlow-SCM-Dev`) sobre el repositorio objetivo con permisos mínimos vigentes (`Contents: write`, `Metadata: read`, `Pull requests: read`).
+2. El Jefe de Proyecto (`PU-09`) selecciona la instalación autorizada, el repositorio (`owner/repo`) y las ramas acordes con la estrategia Git de la metodología confirmada, diferenciando explícitamente en la interfaz las acciones de administración de la App en GitHub frente a la vinculación del proyecto en TraceFlow.
+3. El sistema ejecuta la vinculación formal (`VALIDATED`, revisión `v1`) o revinculación posterior (`UNLINKED` → bloqueo `OPERATIONAL_BLOCKED` → revinculación formal `v2`, manteniendo historial `[v2, v1]` y prohibiendo recuperar un vínculo `UNLINKED` mediante simple revalidación).
+4. Para habilitar operaciones de escritura controlada o elegibilidad SCM, el vínculo acredita el permiso efectivo `UPDATE_REF` **exclusivamente sobre la referencia exacta autorizada** (prohibida la transferencia de acreditaciones desde otra rama o proyecto).
+5. En evaluación de webhook (`RN-12`), el receptor verifica firma HMAC-SHA256 (`x-hub-signature-256`), origen/instalación/repositorio autorizado, configuración TLS y existencia de entregas reales válidamente procesadas vinculadas al repositorio (`github_event`); si una entrega procesada no constituye evidencia elegible para `RN-12`, la interfaz explica el motivo técnico concreto.
+6. TraceFlow SCM mantiene estricta separación (`RF-24`) entre la capacidad técnica remota en GitHub y los permisos internos SCM (`PU-01..PU-09`) dentro del proyecto.
+
+#### Flujos Alternativos y Excepciones
+
+- **E1 — Webhook desactivado, secreto ausente o evidencia insuficiente (`RN-12`):** El evaluador diferencia estado histórico frente a disponibilidad operativa actual y bloquea la acreditación (`HTTP 412 Precondition Failed`).
+- **E2 — Error transitorio vs pérdida real de precondiciones (`DEF-MVP-03`):** El cliente `fetchGitHubRead` aplica reintento acotado y diferencia fallos transitorios de conectividad respecto de rechazos remotos o revocación real de permisos/instalación.
+
+---
+
+### CU-34 — Configurar Equipo, Metodología, WBS y Entregables RACI (`INIT-H01`)
+
+#### Ficha descriptiva
+
+| Campo | Especificación |
+|---|---|
+| **Código / ID Estándar** | `CU-34` |
+| **Nombre** | Configurar Equipo, Metodología, WBS y Entregables RACI (`INIT-H01`) |
+| **Tipo** | Secundario, planificación |
+| **Actor Principal** | Jefe de Proyecto (`PU-09` responsable asignado) |
+| **Actores Secundarios** | Equipo candidato (`PU-01..PU-07` con membresía `DA-06`) |
+| **Módulo Relacionado** | Planificación y Metodología (`MIMCP`, `ProjectsModule`) |
+| **Requerimiento Asociado** | `RF-22` — Equipo, Metodologías, WBS y Entregables RACI |
+| **Estado de Cumplimiento** | **Implementado y certificado técnicamente** (`ACT-02..ACT-05`, `ACT-10`, `fe87552`); pendiente aceptación manual integral (Fase V). |
+
+#### Flujo Principal
+
+1. El Jefe de Proyecto (`PU-09`) selecciona la metodología aplicable desde el catálogo tipado `MIMCP`, quedando reflejada la metodología confirmada real tanto en la ficha del proyecto como en el directorio principal.
+2. El actor ajusta fases, hitos WBS, integrantes del equipo (validando `DA-06` y SoD, con propuesta automática cuando exista un único perfil elegible sujeta a confirmación manual) y responsabilidades RACI sobre los entregables requeridos.
+3. El actor confirma explícitamente la definición de entregables y artefactos metodológicos, etapa diferenciada visualmente en el asistente respecto de la integración GitHub (`CU-33`) y la activación final (`CU-35`).
+4. TraceFlow SCM persiste los compromisos metodológicos en PostgreSQL y registra los asientos auditables SHA-256 correspondientes.
+
+---
+
+### CU-35 — Validar 7 Compuertas, Activar SCM (`DA-04`) y Ciclo de Vida del Proyecto (`INIT-H01`)
+
+#### Ficha descriptiva
+
+| Campo | Especificación |
+|---|---|
+| **Código / ID Estándar** | `CU-35` |
+| **Nombre** | Validar 7 Compuertas, Activar SCM (`DA-04`) y Ciclo de Vida del Proyecto (`INIT-H01`) |
+| **Tipo** | Primario, control |
+| **Actor Principal** | Jefe de Proyecto responsable (`PU-09`) para validación, activación, suspensión, reactivación y cierre; **Bibliotecario SCM asignado (`PU-05`)** para archivar desde `CERRADO` |
+| **Actores Secundarios** | Todos los perfiles dentro de sus competencias tras la activación |
+| **Módulo Relacionado** | Gestión de Organizaciones y Proyectos (`ProjectActivationService`, `ProjectsModule`) |
+| **Requerimiento Asociado** | `RF-23`, `RN-12`, `RN-13`, `RN-15` y compuerta transaccional `DA-04` (`HTTP 403/412`) |
+| **Estado de Cumplimiento** | **Implementado y certificado técnicamente** (`ACT-07..ACT-10`, `DEF-MVP-03`, `fe87552`) y **verificado en DEV** (`PRJ-INV-001` en estado `ACTIVO` con `DA-04` y 7/7 compuertas aprobadas); pendiente aceptación manual integral (Fase V). **Pendiente de implementación:** transición visual de archivado UI desde `CERRADO`/`HISTORICO_PENDIENTE_GITHUB`. |
+
+#### Flujo Principal
+
+1. El Jefe de Proyecto (`PU-09`) consulta el estado integral de elegibilidad de activación (`GET /api/v1/projects/:id/activation-eligibility` por UUID o código de proyecto).
+2. `ProjectActivationService` ejecuta `withScmEligibilityContext`, reutilizando la lectura GitHub común dentro de la misma evaluación (sin ocultar degradaciones futuras) y evalúa las **7 compuertas obligatorias**: identidad/organización, metodología confirmada, cronograma/WBS, equipo mínimo compatible con SoD, entregables/RACI confirmados, vínculo GitHub `VALIDATED` con `UPDATE_REF` vigente sobre la rama autorizada y evidencia webhook `RN-12`.
+3. La interfaz muestra el resumen de requisitos aprobados vs pendientes y las acciones correctivas aplicables para cada bloqueo (`HTTP 412`).
+4. Con las 7 compuertas en verde, `PU-09` confirma la activación (`POST /api/v1/projects/:id/activate`). El sistema ejecuta una transición transaccional atómica con control de concurrencia, cambia el estado a `ACTIVO`, registra la compuerta persistente `DA-04` y emite auditoría SHA-256.
+5. A partir de `ACTIVO` con `DA-04` y elegibilidad vigente, quedan habilitadas las operaciones de configuración (`CU-09`, `CU-20`) y control de cambios (`CU-04`..`CU-30`).
+6. Durante la operación posterior, `RfcsService`, `EcsService` y `EcnsService` verifican `RN-13`; ante pérdida efectiva de elegibilidad GitHub o suspensión, bloquean escrituras SCM (`HTTP 412`) diferenciando en todo momento degradación real frente a fallos transitorios de red.
+7. Para el cierre formal, `PU-09` transiciona a `CERRADO` y el Bibliotecario asignado (`PU-05`) conserva la atribución exclusiva de archivar proyectos cerrados conforme a `TB-09`.
 
 ---
 
@@ -2863,98 +3018,128 @@ ightarrow$ Autorizada (o Rechazada)
 
 ### TB-12 — Matriz de Trazabilidad: Requerimientos Funcionales vs Casos de Uso
 
-**Estado:** APROBADO
-**Fuente:** Derivada de las narrativas explícitas en `FD03-EPIS-Informe_SRS.md`, Sección 6.1.3 y actualización TO-BE v2
+**Estado:** HOMOLOGADO v2.1 (`DOC-MVP-02`)
+**Fuente:** Derivada de las narrativas y matrices actualizadas de `FD03-EPIS-Informe_SRS.md` (§4.1 y §5.2–§5.5) sobre línea base `fe87552`
 
 | ID RF | Nombre del Requerimiento Funcional | Casos de Uso que lo Instrumentan (Código Oficial / Original) | Sustento Documental (Campo Requerimiento Asociado en CU) |
 | :--- | :--- | :--- | :--- |
-| RF-01 | Gestión de Usuarios y Roles | CU-01 (CUS01) | Explícito en CUS01 |
-| RF-02 | Gestión de Proyectos | CU-02 (CUS02), CU-03 (CUS03) | Explícito en CUS02 y CUS03 |
-| RF-03 | Identificación de ECS | CU-09 (CUS09) | Explícito en CUS09 |
-| RF-04 | Registro de Solicitudes de Cambio (RFC) | CU-04 (CUS04), CU-05 (CUS05) | Explícito en CUS04 y CUS05 |
-| RF-05 | Clasificación y Análisis de Impacto | CU-05 (CUS05), CU-06 (CUS06), CU-30 | Explícito en CUS05, CUS06 y CU-30 (Evaluación de triple restricción y bifurcación Menor/Mayor) |
-| RF-06 | Evaluación y Aprobación por el CCB | CU-07 (CUS07) | Explícito en CUS07 (Exclusivo para Cambios Mayores) |
-| RF-07 | Gestión de Órdenes de Cambio | CU-08 (CUS08), CU-14 (CUS14), CU-30 | Explícito en CUS08 (Emisión formal ECN/ECO), CUS14 y CU-30 (Autorización y habilitación de emisión delegada) |
-| RF-08 | Gestión de Bibliotecas de Software | CU-10 (CUS10), CU-12 (CUS12) | Explícito en CUS10 y CUS12 |
-| RF-09 | Control de Versiones y Bloqueos de Sincronización | CU-10 (CUS10), CU-11 (CUS11), CU-12 (CUS12), CU-13 (CUS13), CU-14 (CUS14) | Explícito en CUS10, CUS11, CUS12, CUS13 y CUS14 |
-| RF-10 | Gestión de Pruebas y Certificación de Conformidad | CU-15 (CUS15), CU-16 (CUS16), CU-17 (CUS17), CU-18 (CUS18), CU-29 | Explícito en CUS15, CUS16, CUS17, CUS18 y CU-29 (Validación y aceptación del usuario - UAT) |
-| RF-11 | Reevaluación y Re-testeo | CU-19 (CUS19) | Explícito en CUS19 |
-| RF-12 | Rollback y Cancelación de Órdenes de Cambio | CU-21 (CUS21), CU-22 (CUS22) | Explícito en CUS21 y CUS22 |
-| RF-13 | Gestión de Líneas Base | CU-20 (CUS20) | Explícito en CUS20 |
-| RF-14 | Cierre Formal del Cambio y Notificaciones | CU-05 (CUS05), CU-07 (CUS07), CU-20 (CUS20), CU-22 (CUS22), CU-30 | Instrumenta los 4 estados terminales: Desestimado (CU-05), Rechazado (CU-07/CU-30), Cancelado (CU-22) e Implementado (CU-20 tras UAT) |
-| RF-15 | Gestión de Incidencias y Soporte | CU-23 (CUS23), CU-24 (CUS24), CU-25 (CUS25) | Explícito en CUS23, CUS24 y CUS25 |
-| RF-16 | Trazabilidad de Configuración | CU-13 (CUS13), CU-27 (CUS27) | Explícito en CUS13 y CUS27 |
-| RF-17 | Auditoría e Integridad | CU-26 (CUS26), CU-27 (CUS27) | Explícito en CUS26 y CUS27 |
-| RF-18 | Generación de Reportes | CU-28 (CUS28) | Explícito en CUS28 |
+| RF-01 | Gestión de Usuarios, Perfiles (`PU-01..PU-09`) e Invitaciones | CU-01 (CUS01), CU-31 | Explícito en CU-01 (`PU-08` en `/admin/users`) y CU-31 (membresías orgánicas) |
+| RF-02 | Gestión de Proyectos y Ciclo de Vida | CU-02 (CUS02), CU-03 (CUS03), CU-32, CU-35 | Explícito en CU-02 (`PU-09`), CU-03, CU-32 (asistente 6 etapas) y CU-35 (activación/cierre/archivo `PU-05`) |
+| RF-03 | Identificación y Catalogación de ECS | CU-09 (CUS09) | Explícito en CU-09 (`PU-05` y `PU-09` pre-ECN sobre `config_item`) |
+| RF-04 | Registro y Subsanación de Solicitudes de Cambio (RFC) | CU-04 (CUS04), CU-04.1, CU-05 (CUS05) | Explícito en CU-04, CU-04.1 y CU-05 (`RfcsService`) |
+| RF-05 | Clasificación y Análisis de Impacto | CU-05 (CUS05), CU-06 (CUS06), CU-30 | Explícito en CU-05, CU-06 (`impact_assessment`) y CU-30 (Menores/Mayores y reescalamiento) |
+| RF-06 | Evaluación y Aprobación por el CCB | CU-07 (CUS07) | Explícito en CU-07 (deliberación, votación con quórum y resolución CCB `PU-04`) |
+| RF-07 | Gestión de Órdenes de Cambio | CU-08 (CUS08), CU-14 (CUS14), CU-30 | Explícito en CU-08 (`PU-02`/`PU-04` emiten ECN/ECO), CU-14 y CU-30 |
+| RF-08 | Gestión de Bibliotecas de Software | CU-10 (CUS10), CU-12 (CUS12) | Explícito en CU-10 (Check-Out) y CU-12 (Check-In y cierre) |
+| RF-09 | Control de Versiones y Bloqueos de Sincronización | CU-10 (CUS10), CU-11 (CUS11), CU-12 (CUS12), CU-13 (CUS13), CU-14 (CUS14) | Explícito en CU-10..CU-14 (`ecs_version`, `sync_lock`) |
+| RF-10 | Gestión de Pruebas y Certificación de Conformidad | CU-15 (CUS15), CU-16 (CUS16), CU-17 (CUS17), CU-18 (CUS18), CU-29 | Explícito en CU-15/16 (alcance pendiente automatización), CU-17 (`PU-07`), CU-18 y CU-29 (`PU-01` UAT) |
+| RF-11 | Reevaluación y Re-testeo | CU-19 (CUS19) | Explícito en CU-19 |
+| RF-12 | Rollback y Cancelación de Órdenes de Cambio | CU-21 (CUS21), CU-22 (CUS22) | Explícito en CU-21 y CU-22 (`CANCELADA`) |
+| RF-13 | Gestión de Líneas Base Inmutables | CU-20 (CUS20) | Explícito en CU-20 (`baseline`, `baseline_item`, triggers `CONGELADA`) |
+| RF-14 | Cierre Formal del Cambio y Notificaciones | CU-05 (CUS05), CU-07 (CUS07), CU-12 (CUS12), CU-22 (CUS22), CU-30 | Instrumenta estados terminales `DESESTIMADA`, `RECHAZADA`, `CANCELADA` e `IMPLEMENTADA` (`CU-12` tras UAT/Check-In; SMTP pendiente) |
+| RF-15 | Gestión de Incidencias y Soporte (`MOD-08` pendiente) | CU-23 (CUS23), CU-24 (CUS24), CU-25 (CUS25) | Explícito en CU-23..CU-25 (alcance aprobado pendiente de UI/flujo) |
+| RF-16 | Trazabilidad de Configuración y Comparación | CU-13 (CUS13), CU-27 (CUS27), CU-33 | Explícito en CU-13 (ECS ↔ RFC ↔ ECN ↔ línea base ↔ commits GitHub) y CU-27 |
+| RF-17 | Auditoría SHA-256 e Integridad | CU-26 (CUS26), CU-27 (CUS27) | Explícito en CU-26 y CU-27 (`traceflow.audit_log` append-only; visor `/audit` pendiente) |
+| RF-18 | Generación de Reportes (`Fase VI` pendiente) | CU-28 (CUS28) | Explícito en CU-28 (pendiente Fase VI) |
+| RF-19 | Gestión de Organizaciones, Invitaciones y Aislamiento Multitenant | CU-31, CU-01 (CUS01) | Explícito en CU-31 (`DA-02`, `DA-06`, `Owner`/`Admin` Org y `PU-08`) |
+| RF-20 | Asistente Híbrido de Inicialización de Proyecto en 6 Etapas | CU-32, CU-02 (CUS02), CU-03 (CUS03) | Explícito en CU-32 (`DA-01`, `DA-05`, propuesta automática de perfil único) |
+| RF-21 | Integración Controlada de Repositorios GitHub App | CU-33 | Explícito en CU-33 (instalación por Owner/Admin Org; vinculación, ramas, `UPDATE_REF` y `RN-12` por `PU-09`) |
+| RF-22 | Gestión de Equipo, Metodologías (`MIMCP`), WBS y Entregables RACI | CU-34, CU-32 | Explícito en CU-34 (SoD, metodología real confirmada, RACI y entregables diferenciados) |
+| RF-23 | Validación de 7 Compuertas y Activación SCM (`DA-04`) | CU-35 | Explícito en CU-35 (`withScmEligibilityContext`, `DA-04`, diferenciación transitoria vs bloqueo real) |
+| RF-24 | Separación entre Permisos Internos SCM y Permisos Remotos GitHub | CU-09 (CUS09), CU-33 | Explícito en CU-09 y CU-33 (`EcsService` / `GitHubModule`) |
+| RF-25 | Correlación Bidireccional GitHub (`RFC`/`ECN`/`ECS`), Detección `OUT_OF_BAND` y `Policy Gate` | CU-14 (CUS14), CU-33 | Activo en correlación webhook/commit/PR y detección `OUT_OF_BAND` (`CU-14`, `GIT-07`); `Policy Gate` vía Checks API pendiente de implementación |
 
 ---
 
 ### TB-13 — Matriz de Trazabilidad: Reglas de Negocio vs Casos de Uso
 
-**Estado:** APROBADO
-**Fuente:** Derivada de las definiciones de políticas en `FD03-EPIS-Informe_SRS.md`, Sección 5.3 y de los flujos de la Sección 6.1.3 actualizados con TO-BE v2
+**Estado:** HOMOLOGADO v2.1 (`DOC-MVP-02`)
+**Fuente:** Reglas de negocio vigentes en §4.3 (`RN-01..RN-17`) y narrativas en §5.2–§5.5
 
 > [!NOTE]
-> Las relaciones directas se sustentan en los flujos principales, alternativos y de excepción de cada caso de uso conforme a la gobernanza TO-BE v2.
+> Las relaciones directas reflejan la gobernanza vigente sobre `PU-01..PU-09`, `Owner/Admin` organizacional y compuertas de inicialización y activación SCM (`DA-01..DA-06`).
 
 | ID RN | Regla de Negocio | Autoridad Responsable | Casos de Uso Directamente Vinculados | Casos de Uso con Afectación Operativa Directa | Estado de Trazabilidad |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| RN-01 | Aprobación Obligatoria de Integración | Comité de Control de Cambios (CCB) / Autoridad Operativa Delegada | CU-07 (Evaluar Cambio Mayor en CCB), CU-30 (Autorizar Cambio Menor), CU-12 (Check-In) | CU-08 (Emitir ECN/ECO) | APROBADO |
-| RN-02 | Identificación Unívoca de Versiones | Administrador de Configuración / Bibliotecario | CU-20 (Crear y congelar línea base), CU-12 (Check-In) | CU-13 (Consultar historial de versiones) | APROBADO |
-| RN-03 | Trazabilidad de Cambios | Administrador de Configuración / Bibliotecario y Analista | CU-08 (Emitir ECN/ECO), CU-12 (Check-In), CU-14 (Implementar cambio) | CU-27 (Auditar acciones) | APROBADO |
-| RN-04 | Restricción de Bibliotecas Congeladas | Administrador de Configuración / Bibliotecario | CU-04 (Registrar RFC), CU-10 (Check-Out), CU-12 (Check-In), CU-20 (Línea Base) | CU-09 (Registrar ECS) | APROBADO |
-| RN-05 | Evaluación Técnica Obligatoria y Clasificación | Arquitecto / Especialista Técnico | CU-06 (Análisis de impacto técnico), CU-07 (Evaluar Cambio Mayor), CU-30 (Autorizar Cambio Menor) | CU-05 (Validar y clasificar solicitud) | APROBADO |
-| RN-06 | Bloqueo de Sincronización Obligatorio | Administrador de Configuración / Bibliotecario | CU-10 (Check-Out), CU-11 (Aplicar bloqueo), CU-12 (Check-In), CU-21 (Rollback) | CU-14 (Implementar cambio en ECS) | APROBADO |
-| RN-07 | Diferenciación de Resultados y Estados de Cierre | Comité de Control de Cambios (CCB) / Autoridad Delegada / Administrador | CU-05 (Desestimar RFC), CU-07 (Rechazar Mayor), CU-30 (Rechazar Menor), CU-20 (Línea base - Implementado), CU-22 (Cancelar Orden) | CU-29 (Validar aceptación del cambio - UAT), CU-28 (Reportes) | APROBADO |
-| RN-08 | Reversión Obligatoria ante Fallo No Subsanado | Administrador de Configuración / Bibliotecario | CU-19 (Reevaluar y re-testear), CU-21 (Rollback en Trabajo), CU-22 (Cancelar Orden) | CU-18 (Reportar no conformidad) | APROBADO |
-| RN-09 | Validación Técnica de QA y Aceptación de Usuario (UAT) Previas a Biblioteca Maestra | Equipo de Calidad / Testing y Solicitante | CU-16 (Pruebas de integración), CU-17 (Certificar conformidad QA), CU-29 (Validar aceptación usuario - UAT), CU-12 (Check-In) | CU-18 (Reportar no conformidad), CU-19 (Reevaluar y re-testear) | APROBADO |
+| RN-01 | Aprobación Obligatoria de Integración | CCB (`PU-04`) / Doble Llave (`PU-02` + `PU-03`) | CU-07, CU-30, CU-12 | CU-08, CU-14 | HOMOLOGADO |
+| RN-02 | Identificación Unívoca de Versiones | Bibliotecario SCM (`PU-05`) / Sistema | CU-09, CU-12, CU-20 | CU-13 | HOMOLOGADO |
+| RN-03 | Trazabilidad de Cambios e Historial SHA-256 | Bibliotecario (`PU-05`), `PU-02`, `AuditModule` | CU-08, CU-12, CU-14, CU-27 | CU-13, CU-26 | HOMOLOGADO |
+| RN-04 | Restricción de Bibliotecas Congeladas (`MAESTRA` / `baseline`) | Bibliotecario SCM (`PU-05`) / Triggers PostgreSQL | CU-04, CU-10, CU-12, CU-20 | CU-09, CU-14 | HOMOLOGADO |
+| RN-05 | Evaluación Técnica Obligatoria y Clasificación | Arquitecto (`PU-03`) | CU-06, CU-07, CU-30 | CU-05 | HOMOLOGADO |
+| RN-06 | Bloqueo de Sincronización Obligatorio (`sync_lock`) | Bibliotecario SCM (`PU-05`) | CU-10, CU-11, CU-12, CU-21 | CU-14 | HOMOLOGADO |
+| RN-07 | Diferenciación de Resultados y Estados de Cierre | CCB (`PU-04`), `PU-02`, `PU-03`, `PU-05` | CU-05, CU-07, CU-12, CU-22, CU-30 | CU-20, CU-29, CU-28 | HOMOLOGADO |
+| RN-08 | Reversión Obligatoria ante Fallo No Subsanado | Bibliotecario SCM (`PU-05`) | CU-19, CU-21, CU-22 | CU-18 | HOMOLOGADO |
+| RN-09 | Validación Técnica QA y Aceptación Usuario (UAT) Previas a Maestra | QA (`PU-07`) y Solicitante autor (`PU-01`) | CU-17, CU-29, CU-12 | CU-15, CU-16, CU-18, CU-19 | HOMOLOGADO |
+| RN-10 | Separación Obligatoria entre Administración de Plataforma (`PU-08`) y Operación SCM (`PU-01..PU-07`, `PU-09`) | Guardas RBAC / SoD del Sistema | CU-01, CU-02, CU-31, CU-32 | Todos los CU operativos SCM (`CU-04..CU-30`, `CU-35`) | HOMOLOGADO |
+| RN-11 | Jerarquía de Autorización y Prohibición de Autoaprobación (`SoD`) | Motor SoD / PostgreSQL / `RfcsService` | CU-05, CU-06, CU-07, CU-17, CU-29, CU-30 | CU-04, CU-34 | HOMOLOGADO |
+| RN-12 | Elegibilidad Efectiva del Webhook GitHub App e Integridad de Entregas | Owner Org (App GitHub) y `PU-09` (`GitHubModule`) | CU-33, CU-35 | CU-14 (`OUT_OF_BAND` / correlación) | HOMOLOGADO |
+| RN-13 | Bloqueo Operativo SCM ante Pérdida de Elegibilidad (`HTTP 412`) | `ProjectActivationService`, `RfcsService`, `EcsService`, `EcnsService` | CU-35, CU-04, CU-09, CU-10, CU-12 | CU-08, CU-14 | HOMOLOGADO |
+| RN-14 | Inmutabilidad de Acreditación `UPDATE_REF` por Referencia Exacta e Invalidez de Revalidación sobre `UNLINKED` | `GitHubModule` / `PU-09` | CU-33, CU-35 | CU-10..CU-14 | HOMOLOGADO |
+| RN-15 | Secuencialidad e Integridad de Compuertas de Activación (`DA-04`) | `PU-09` / `ProjectActivationService` | CU-32, CU-34, CU-35 | CU-02, CU-03 | HOMOLOGADO |
+| RN-16 | Trazabilidad de Cambios Fuera de Banda (`OUT_OF_BAND`) | `GitHubEventProcessorService` / `PU-05` / `PU-02` | CU-14, CU-33 | CU-23..CU-25 (auto-ticket futuro) | HOMOLOGADO |
+| RN-17 | Principio de Mínimo Privilegio y Custodia de Secretos GitHub | Arquitectura de Seguridad / `PU-08` / Owner Org | CU-33, CU-35, CU-26 | CU-01, CU-31 | HOMOLOGADO |
 
 ---
 
 ### TB-14 — Matriz General de Trazabilidad SCM
 
-**Estado:** APROBADO
+**Estado:** HOMOLOGADO v2.1 (`DOC-MVP-02`)
 **Fuente:** Consolidada a partir de `TB-03`, `TB-04`, `TB-06`, `TB-09` y `TB-10`
 
 | Necesidad Detectada (TB-03) | Requerimiento Funcional (TB-04) | Regla de Negocio Asociada (TB-06) | Casos de Uso Instrumentadores (TB-10) | Actor / Rol Responsable Principal (TB-09) |
 | :--- | :--- | :--- | :--- | :--- |
-| Pérdida de fuentes (Código disperso sin control) | RF-02 (Gestión de Proyectos)<br>RF-03 (Identificación de ECS)<br>RF-08 (Gestión de Bibliotecas) | RN-04 (Restricción de Bibliotecas Congeladas)<br>RN-06 (Bloqueo de Sincronización) | CU-02, CU-03, CU-09, CU-10, CU-12 | Administrador de Configuración / Bibliotecario<br>Arquitecto / Especialista Técnico |
-| Modificaciones arbitrarias (Cambios informales) | RF-04 (Registro de RFC)<br>RF-05 (Clasificación e Impacto)<br>RF-06 (Evaluación por CCB)<br>RF-07 (Gestión de ECN/ECO) | RN-01 (Aprobación Obligatoria)<br>RN-05 (Evaluación Técnica Obligatoria)<br>RN-07 (Diferenciación de Estados de Cierre) | CU-04, CU-05, CU-06, CU-07, CU-08, CU-14, CU-30 | Solicitante<br>Analista de Requerimientos / Gestor<br>Arquitecto / Especialista Técnico<br>Comité de Control de Cambios (CCB) |
-| Confusión sobre la versión vigente (Sin baselines) | RF-09 (Control de Versiones / Bloqueos)<br>RF-13 (Gestión de Líneas Base) | RN-02 (Identificación Unívoca de Versiones)<br>RN-04 (Restricción de Bibliotecas Congeladas) | CU-10, CU-11, CU-12, CU-13, CU-20 | Administrador de Configuración / Bibliotecario |
-| No se identifica al responsable de una falla | RF-01 (Usuarios y Roles RBAC)<br>RF-16 (Trazabilidad de Configuración)<br>RF-17 (Auditoría e Integridad) | RN-03 (Trazabilidad de Cambios) | CU-01, CU-13, CU-26, CU-27 | Administrador de Configuración / Bibliotecario<br>Comité de Control de Cambios (CCB) |
-| Entregas al cliente sin validación previa | RF-10 (Gestión de Pruebas y Certificación de Conformidad y Aceptación)<br>RF-11 (Reevaluación y Re-test)<br>RF-12 (Rollback y Cancelación)<br>RF-14 (Cierre Formal del Cambio) | RN-08 (Reversión ante Fallo No Subsanado)<br>RN-09 (Validación Técnica de QA y UAT Previas a Maestra) | CU-15, CU-16, CU-17, CU-18, CU-19, CU-21, CU-22, CU-29 | Equipo de Calidad / Testing<br>Solicitante<br>Ingeniero de Software / Desarrollador<br>Administrador de Configuración / Bibliotecario |
-| Gestión de fallas de clientes hacia cambios | RF-15 (Gestión de Incidencias y Soporte) | *PENDIENTE DE VALIDACION* (Sin regla de negocio exclusiva para incidencias en SRS) | CU-23, CU-24, CU-25 | Solicitante<br>Analista de Requerimientos / Gestor |
-| Transparencia y reportería de gestión | RF-18 (Generación de Reportes) | *PENDIENTE DE VALIDACION* (Sin regla de negocio exclusiva para reportes en SRS) | CU-28 | Administrador de Configuración / Bibliotecario |
+| Gobernanza inicial caótica sin prerrequisitos ni aislamiento organizacional | RF-19, RF-20, RF-22, RF-23 | RN-10, RN-13, RN-15 (`DA-01..DA-06`) | CU-31, CU-32, CU-34, CU-35 | Owner/Admin Organización<br>Jefe de Proyecto (`PU-09`)<br>Administrador del Sistema (`PU-08`) |
+| Repositorios remotos desvinculados o acreditaciones inseguras sin control SCM | RF-21, RF-24, RF-25 | RN-12, RN-14, RN-16, RN-17 | CU-33, CU-14 | Owner/Admin Organización (GitHub App)<br>Jefe de Proyecto (`PU-09`, vínculo proyecto)<br>Bibliotecario SCM (`PU-05`) |
+| Pérdida de fuentes (Código disperso sin control) | RF-02, RF-03, RF-08 | RN-04, RN-06, RN-13 | CU-02, CU-03, CU-09, CU-10, CU-12 | Bibliotecario SCM (`PU-05`)<br>Jefe de Proyecto (`PU-09`, creación/alta inicial ECS) |
+| Modificaciones arbitrarias (Cambios informales) | RF-04, RF-05, RF-06, RF-07 | RN-01, RN-05, RN-07, RN-11 | CU-04, CU-04.1, CU-05, CU-06, CU-07, CU-08, CU-14, CU-30 | Solicitante (`PU-01`), Analista/Gestor (`PU-02`), Arquitecto (`PU-03`), CCB (`PU-04`) |
+| Confusión sobre la versión vigente (Sin baselines inmutables) | RF-09, RF-13 | RN-02, RN-04 | CU-10, CU-11, CU-12, CU-13, CU-20 | Bibliotecario SCM (`PU-05`) |
+| No se identifica al responsable de una falla | RF-01, RF-16, RF-17 | RN-03, RN-10 | CU-01, CU-13, CU-26, CU-27 | Administrador del Sistema (`PU-08` en CU-01)<br>Bibliotecario (`PU-05`), CCB (`PU-04`), `PU-02` |
+| Entregas al cliente sin validación previa | RF-10, RF-11, RF-12, RF-14 | RN-08, RN-09 | CU-15..CU-19, CU-21, CU-22, CU-29 | Equipo QA (`PU-07`), Solicitante (`PU-01`), Desarrollador (`PU-06`), Bibliotecario (`PU-05`) |
+| Gestión de fallas de clientes hacia cambios (`MOD-08` pendiente) | RF-15 | RN-16 (futuro auto-ticket `OUT_OF_BAND` pendiente) | CU-23, CU-24, CU-25 | Solicitante (`PU-01`), Analista/Gestor (`PU-02`) |
+| Transparencia y reportería de gestión (`Fase VI` pendiente) | RF-18 | *PENDIENTE DE REGLA EXCLUSIVA EN FASE VI* | CU-28 | Bibliotecario SCM (`PU-05`), Gestor (`PU-02`), CCB (`PU-04`) |
 
 ---
 
 ## 6.2. Estado funcional de capacidades entregadas frente al alcance aprobado
 
-Ningún requerimiento (`RF-01`..`RF-18`, `RNF-01`..`RNF-09`), regla de negocio (`RN-01`..`RN-09`) ni caso de uso aprobado (`CU-01`..`CU-30` y `CU-04.1`) ha sido recortado por encontrarse pendiente de programación. Su situación funcional actual se resume para seguimiento del cliente en las siguientes categorías:
+Ningún requerimiento (`RF-01`..`RF-25`, `RNF-01`..`RNF-09`), regla de negocio (`RN-01`..`RN-17`) ni caso de uso aprobado (`CU-01`..`CU-35` y `CU-04.1`) ha sido recortado por encontrarse pendiente de programación o de aceptación manual. Con corte en la línea base `fe87552` (Fases 0 a IV cerradas técnicamente; avance formal de hoja de ruta **44/69 = 63.8 %**), la situación real de las capacidades frente al alcance aprobado se diferencia explícitamente en cuatro niveles:
 
-| Grupo funcional / Casos de Uso | Estado actual frente al alcance aprobado | Observación funcional para ÉXODO S.A.C. |
+| Nivel de Situación Actual | Capacidades, Requisitos y Casos de Uso | Evidencia Real y Condiciones Vigentes |
 |---|---|---|
-| **Acceso seguro, consulta de proyecto asignado y registro inicial de RFC** (`CU-03`, `CU-04` base y auditoría base `CU-27`) | **Operativo integralmente** | Inicio de sesión por perfil único, aislamiento de proyectos por usuario, registro de nuevas RFCs en estado `REGISTRADA` y registro de bitácora de auditoría operan de extremo a extremo. Pendientes en `CU-04`: almacenamiento físico de adjuntos, notificaciones automáticas, validación contra duplicados, unificación de longitudes mínimas (10/20) y ratificación de declaración de veracidad. |
-| **Administración completa de usuarios y proyectos** (`CU-01` alta/edición/baja y `CU-02` creación/cierre UI) | **Operativo parcialmente** | La estructura de roles (`PU-01`..`PU-07`), aislamiento de proyectos y autenticación están activos; las pantallas administrativas interactivas de alta, edición y archivado permanecen pendientes de habilitación. |
-| **Subsanación, revisión inicial, impacto técnico, Doble Llave y deliberación CCB** (`CU-04.1`, `CU-05`, `CU-06`, `CU-30`, `CU-07`) | **Simulado en prototipo de interfaz** | Flujos interactivos completos validados en pantalla (asistentes, dictámenes, Triple Restricción, Doble Llave y votación CCB); pendientes de integración con el servidor corporativo y despacho real de notificaciones. |
-| **Ejecución de órdenes, bibliotecas SCM, QA, UAT, líneas base, rollback, incidencias y reportes** (`CU-08` a `CU-26`, `CU-28`, `CU-29`) | **Aprobado pendiente de implementación operativa** | Alcance funcional plenamente especificado y con modelo de soporte arquitectónico preparado; pendiente de construcción gradual de pantallas y servicios en las siguientes fases de desarrollo. |
+| **1. Certificado técnicamente (`traceflow_cert`)** | **`GIT-01..08`, `ACT-01..10`, `GCS-01..09`, `RFC-01..07`** (`CU-02`, `CU-04`, `CU-04.1`, `CU-05`..`CU-14`, `CU-17`..`CU-22`, `CU-29`..`CU-35` núcleo, `RF-02`..`RF-14`, `RF-16`, `RF-17` backend, `RF-19`..`RF-25` base) | Ejecutado y aprobado en suites unitarias, pruebas físicas aisladas sobre PostgreSQL 17 (`traceflow_cert`), recorridos Chromium headless y certificaciones live controladas sobre `JMedina255/TraceFlow_SCM_Sandbox` (`GIT-06`, `GIT-07`, `GIT-08`, `ACT-06` con webhook ngrok `OPERATIONAL_LIVE`). Reglas `RBAC`, `SoD`, `DA-01..DA-06`, `RN-12`, `RN-13`, `CONGELADA` (`CU-20`) y encadenamiento SHA-256 (`audit_log`) comprobados bajo transporte controlado y pruebas live dedicadas. |
+| **2. Implementado y verificado operativamente en DEV (`traceflow_mvp_dev`)** | **`CU-01` (`/admin/users` `PU-08`), `CU-03` (`/projects/:id`), `CU-32`..`CU-35` (asistente de 6 etapas y compuerta `DA-04`), `CU-20` en DEV y mejoras de consolidación (`DEF-MVP-03`, `fe87552`)** | Desplegado en entorno local `traceflow_mvp_dev` (`127.0.0.1:5433`, backend `3001`, frontend `5173`, `VITE_SERVICE_MODE=api`), con migración `202612160001` aplicada para privilegios mínimos de `baseline`/`baseline_item`. Proyecto piloto `PRJ-INV-001` vinculado a `JMedina255/Sistema_Gestion_Inventarios` (instalación `187993171`), `7/7` requisitos aprobados, webhook ngrok `OPERATIONAL_LIVE`, estado **`ACTIVO`** con `DA-04` persistido. Incluye 52 pruebas backend + 12 suites frontend aprobadas de consolidación (`fe87552`). |
+| **3. Pendiente de aceptación manual / QA integral (Fase V `QA-01..08`)** | **Recorrido E2E humano completo por `PU-01..PU-09`, validación de `CU-01` en DEV, ciclo completo `RFC`/`ECN`/`QA`/`UAT`/`Check-In`/`CU-20` sobre `PRJ-INV-001`, actas PCA/FCA y regresión candidata** | **Fase V aún NO ejecutada ni cerrada.** Registra la verificación operativa guiada por `GUIA_PRUEBAS_MANUALES_MVP.md` con las credenciales DEV vigentes; las funcionalidades construidas permanecen pendientes de dictamen formal de aceptación funcional por parte del equipo/cliente. |
+| **4. Pendiente de implementación (Fases VI+ y futuras iteraciones)** | **Reportes y auditoría visual (`Fase VI` `INF-01..07`: `CU-28` `/reports`, visor UI `/audit` de `CU-27`), módulo de incidencias (`MOD-08`: `CU-23`..`CU-25` `/incidents`, auto-incidencia `OUT_OF_BAND` `RN-16`), automatización `CU-15`/`CU-16`, `Policy Gate` GitHub Checks API (`RF-25`), archivo UI `CU-35` desde `CERRADO`/`HISTORICO_PENDIENTE_GITHUB`, envío SMTP real, WebSockets, almacenamiento binario de adjuntos RFC, detector automático de duplicados RFC y cierre documental/despliegue (`Fase VII`)** | Alcance formalmente preservado sin recortes; fuera del corte actual de Fases 0–IV y sin declarar completitud hasta su construcción y certificación futura. |
 
 ### Decisiones funcionales pendientes de aprobación por el responsable / CCB
 
-1. **Regla uniforme de longitudes en `CU-04`:** Aprobar la unificación en interfaz y servidor de **10–120 caracteres** para el título y **20 caracteres mínimos** para descripción detallada y justificación de negocio.
-2. **Declaración de veracidad en `CU-04`:** Confirmar si la casilla obligatoria de declaración de veracidad institucional en el Paso 4 se incorpora formalmente a `RF-04` / políticas operativas o se mantiene como confirmación simple de envío.
-3. **Prevención de solicitudes duplicadas en `CU-04`:** Validar el criterio funcional para detectar o bloquear automáticamente duplicados abiertos sobre un mismo proyecto y ECS.
-4. **Homologación de categorías de cambio (`CU-04` vs `CU-04.1`):** Definir si la categoría `EVOLUTIVO` presente en la vista de subsanación se incorpora también al registro inicial o se unifica en `CORRECTIVO`, `ADAPTATIVO` y `PERFECTIVO`.
-5. **Pendientes institucionales vigentes (`DOC-033` y `DOC-034`):** Dictamen del CCB sobre la enmienda híbrida SSOT y homologación de metas de recuperación ante desastres frente a `RNF-09`.
+1. **Regla uniforme de longitudes y declaración de veracidad en `CU-04`:** Ratificar si las validaciones actuales (`10–120` caracteres en título, `>=20` en descripción/justificación) y la confirmación de envío se formalizan con casilla de declaración institucional expresa.
+2. **Prevención automática de solicitudes RFC duplicadas (`CU-04`):** Aprobar la regla de detección o bloqueo de RFC abiertas concurrentes sobre un mismo proyecto y ECS.
+3. **Homologación de categorías de cambio (`CU-04` vs `CU-04.1`):** Confirmar la unificación o mantenimiento de `EVOLUTIVO` junto a `CORRECTIVO`, `ADAPTATIVO` y `PERFECTIVO`.
+4. **Pendientes institucionales vigentes (`DOC-033` y `DOC-034`) y `RNF-09`:** Dictamen del CCB sobre la enmienda híbrida SSOT y homologación de metas de recuperación ante desastres (`RNF-09`).
+5. **Validación de `Policy Gate` por GitHub Checks API (`RF-25`) y almacenamiento binario de adjuntos (`CU-04`):** Priorización en futuras iteraciones posteriores a Fase V.
 
-## 6.3. Remisión del modelado técnico al SAD
+## 6.3. Remisión del modelado técnico al SAD y referencias pendientes de homologación (`DOC-MVP-03` y `DOC-MVP-04`)
 
-Con el fin de mantener este SRS centrado en las necesidades del negocio y la especificación funcional comprensible para el cliente, todos los artefactos técnicos de diseño, modelado interno y persistencia fueron preservados y centralizados en el ámbito arquitectónico:
+Con el fin de mantener este SRS centrado en las necesidades del negocio y la especificación funcional comprensible para el cliente, todos los artefactos técnicos de diseño, modelado interno y persistencia se centralizan en el ámbito arquitectónico:
 
 - **Arquitectura lógica, física, seguridad, contratos API y modelo de datos:** [`docs/SAD_FINAL.md`](SAD_FINAL.md) y [`docs/DICCIONARIO_DATOS.md`](DICCIONARIO_DATOS.md).
-- **31 Diagramas de Secuencia de Análisis (`DG-SEQ-01`..`30` y `DG-SEQ-04.1`), 31 Diagramas BCE (`DG-AO-01`..`30` y `DG-AO-04.1`), Modelo de Dominio (`DG-12`) y disposición histórica (`DG-13`):** Preservados en [`docs/SAD_FINAL.md`](SAD_FINAL.md#27-preservación-de-modelos-técnicos-de-análisis-y-diseño-traslado-desde-srs), [`docs/FD04-EPIS-Informe_SAD_Analisis.md`](FD04-EPIS-Informe_SAD_Analisis.md) y [`docs/DIAGRAMS.md`](DIAGRAMS.md).
+- **Diagramas de Secuencia (`DG-SEQ-01`..`30`, `DG-SEQ-04.1`), BCE (`DG-AO-01`..`30`, `DG-AO-04.1`), Modelo de Dominio (`DG-12`) y disposición histórica (`DG-13`):** [`docs/SAD_FINAL.md`](SAD_FINAL.md#27-preservación-de-modelos-técnicos-de-análisis-y-diseño-traslado-desde-srs), [`docs/FD04-EPIS-Informe_SAD_Analisis.md`](FD04-EPIS-Informe_SAD_Analisis.md) y [`docs/DIAGRAMS.md`](DIAGRAMS.md).
 - **Secuencias técnicas de diseño, pantallas `SCREEN-01`..`20` y modelos UWE:** [`docs/FD05-EPIS-Informe_SAD_Diseno.md`](FD05-EPIS-Informe_SAD_Diseno.md).
-- **Estado técnico de desarrollo, pruebas y pendientes:** [`docs/ESTADO_DEL_PROYECTO.md`](ESTADO_DEL_PROYECTO.md) y [`docs/MATRIZ_TRAZABILIDAD.md`](MATRIZ_TRAZABILIDAD.md).
+- **Diagnóstico de brechas documentales y matrices de trazabilidad:** [`DIAGNOSTICO_DOCUMENTAL_MVP.md`](../DIAGNOSTICO_DOCUMENTAL_MVP.md), [`docs/MATRIZ_TRAZABILIDAD.md`](MATRIZ_TRAZABILIDAD.md) y [`docs/ESTADO_DEL_PROYECTO.md`](ESTADO_DEL_PROYECTO.md).
+
+### Referencias pendientes de homologación documental (`DOC-MVP-03` y `DOC-MVP-04`)
+
+Conforme al diagnóstico consolidado en [`DIAGNOSTICO_DOCUMENTAL_MVP.md`](../DIAGNOSTICO_DOCUMENTAL_MVP.md), la actualización de este SRS deja identificadas las siguientes referencias arquitectónicas y gráficas que permanecen desactualizadas y deberán homologarse en los incrementos posteriores:
+
+- **Pendientes en `DOC-MVP-03` (`docs/SAD_FINAL.md`, `docs/MATRIZ_TRAZABILIDAD.md` y `docs/DICCIONARIO_DATOS.md`):**
+  - `SAD_FINAL.md §8` y `§29`: actualizar topología operativa (NestJS `3001`, Vite `5173`, PostgreSQL `17.12` en `127.0.0.1:5433`, bases `traceflow_mvp_dev` / `traceflow_cert` / `traceflow_demo`, cliente `fetchGitHubRead` y túnel ngrok restringido en DEV).
+  - `SAD_FINAL.md §10` y `§12`–`§13`: incorporar esquema implementado de `organizations`, `organization_members`, `invitations`, compuerta `DA-04`, `project_deliverables`, `project_github_links`, `github_events`, `config_item_path_history`, `baseline`/`baseline_item` (con `202612160001_gcs_baseline_app_grants.sql`) y módulos NestJS reales (`OrganizationsModule`, `ProjectsModule`, `GitHubModule`, `EcsModule`, `BaselinesModule`, `RfcsModule`, `EcnsModule`, `AuditModule`).
+  - `SAD_FINAL.md §23` y `§28`: homologar matriz RBAC `PU-01..PU-09`, diferenciación `Owner/Admin` Org, reglas `DA-02`/`DA-06`, `SoD`, `RN-12` y `RN-13`.
+  - `SAD_FINAL.md §39` y `MATRIZ_TRAZABILIDAD.md`: actualizar estado de avance por módulo hasta la línea base `fe87552`.
+- **Pendientes en `DOC-MVP-04` (`docs/DIAGRAMS.md` y enlaces de diagramas del SRS):**
+  - **Diagramas estructurales y de casos de uso:** `DG-05`, `DG-06`, `D01` (perfiles `PU-01..PU-09` + `Owner/Admin`), `D02` (flujo completo `INIT-H01` + `CU-31..CU-35` + `CU-04.1`/`CU-20`/`CU-30`), `D06` (máquina de estados de proyecto y RFC/ECN) y `ER-ACTUAL` (tablas reales de PostgreSQL 17).
+  - **Diagramas de navegación e inicialización:** `UWE-NAV-01`..`UWE-NAV-08` (rutas reales `/admin/users`, `/projects/:id` 6 etapas, `/ecs`, `/baselines`, `/rfcs`, `/ecns`, `/qa`, pendientes `/reports`/`/incidents`/`/audit`) y familia `INIT-02`, `INIT-05`, `INIT-06`, `INIT-07`, `INIT-09`, `INIT-10`, `INIT-11`.
 
 ---
 
@@ -2962,10 +3147,10 @@ Con el fin de mantener este SRS centrado en las necesidades del negocio y la esp
 
 ## 7.1. Conclusiones
 
-1. **Consolidación funcional y gobernanza SCM:** Se formalizó la especificación de requisitos funcionales (`RF-01`..`RF-18`), atributos de calidad (`RNF-01`..`RNF-09`) y reglas de negocio (`RN-01`..`RN-09`) bajo los lineamientos de ISO/IEC/IEEE 29148, IEEE 828 e ISO/IEC 25010, estableciendo una línea base clara para erradicar la informalidad operativa diagnosticada en ÉXODO S.A.C.
-2. **Separación efectiva SRS vs. SAD:** El retiro de código fuente PlantUML, diagramas BCE, secuencias técnicas y referencias internas de infraestructura hacia `SAD_FINAL.md` y `DIAGRAMS.md` permite que el cliente y los usuarios finales comprendan de manera directa el comportamiento funcional del sistema sin perder trazabilidad técnica.
-3. **Estandarización del ciclo de control de cambios y Segregación de Funciones:** La definición de flujos detallados con fases, excepciones y diagramas de actividades (`DG-ACT-01`..`DG-ACT-06`) delimita con precisión las facultades de cada uno de los siete perfiles (`PU-01`..`PU-07`) y garantiza controles contra conflictos de interés en el registro, admisión y evaluación de impacto técnico.
-4. **Control de bibliotecas, doble validación y cumplimiento normativo:** El modelo de tres bibliotecas (Trabajo, Soporte y Maestra), bloqueos exclusivos, doble validación QA + UAT previa al Check-In y respaldo de líneas base con capacidad de reversión protege los activos de software de ÉXODO S.A.C. y sus clientes conforme al Decreto Legislativo N.° 822 y la Ley N.° 29733.
+1. **Consolidación funcional y gobernanza SCM homologada:** Se homologó la especificación de requisitos funcionales (`RF-01`..`RF-25`), atributos de calidad (`RNF-01`..`RNF-09`) y reglas de negocio (`RN-01`..`RN-17`) bajo lineamientos ISO/IEC/IEEE 29148, IEEE 828 e ISO/IEC 25010, integrando las compuertas reales de inicialización híbrida en 6 etapas, activación `DA-04` y validación GitHub `RN-12` sobre la línea base `fe87552`.
+2. **Transparencia entre alcance aprobado, certificación técnica y aceptación pendiente:** El documento distingue sin ambigüedad ni recortes qué capacidades están **certificadas técnicamente** (`Fases 0–IV`: `GIT-01..08`, `ACT-01..10`, `GCS-01..09`, `RFC-01..07`), qué elementos están **verificados operativamente en DEV** (`PRJ-INV-001` en `traceflow_mvp_dev`), qué sigue **pendiente de aceptación manual** (`Fase V` `QA-01..08`) y qué permanece **pendiente de implementación** (`Fase VI+`: `MOD-08`, `/reports`, visor `/audit`, `CU-15/16`, `Policy Gate` Checks API).
+3. **Estandarización del ciclo de control de cambios, RBAC `PU-01..PU-09` y Segregación de Funciones:** Las matrices y narrativas (`CU-01`..`CU-35` y `CU-04.1`) delimitan con precisión los nueve perfiles canónicos (`PU-01`..`PU-09`) y las atribuciones organizacionales (`OWNER`/`ADMIN`), preservando el aislamiento `PU-08`, la compatibilidad `DA-02`/`DA-06` y los controles SoD frente a conflictos de interés.
+4. **Control de bibliotecas, trazabilidad GitHub y cumplimiento normativo:** El modelo de tres bibliotecas (`TRABAJO`, `SOPORTE`, `MAESTRA`), bloqueos `sync_lock`, doble validación QA + UAT previa al Check-In, líneas base inmutables (`CU-20`) y auditoría SHA-256 append-only resguarda los activos de software conforme al Decreto Legislativo N.° 822 y la Ley N.° 29733.
 
 ## 7.2. Bibliografía
 

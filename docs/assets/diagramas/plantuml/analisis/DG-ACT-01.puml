@@ -1,7 +1,7 @@
 @startuml DG-ACT-01
-title <b>DG-ACT-01: Flujo de Actividades — Gestionar usuarios y roles (CU-01)</b>
+title <b>DG-ACT-01: Flujo de Actividades — Gestionar usuarios y roles (CU-01, PU-08)</b>
 
-skinparam ActivityMaxWidth 230
+skinparam ActivityMaxWidth 240
 skinparam ranksep 18
 skinparam nodesep 16
 skinparam defaultFontName Arial
@@ -22,43 +22,43 @@ skinparam activity {
     FontColor #2C3E50
 }
 
-|#F5EEF8|Administrador de Configuración / Bibliotecario|
+|#F5EEF8|Administrador del Sistema (PU-08)|
 |#EBF5FB|TraceFlow SCM|
 
-|Administrador de Configuración / Bibliotecario|
+|Administrador del Sistema (PU-08)|
 start
-:<color:white><b>FASE 1: Acceso y Selección de Operación</b></color>; <<#34495E>>
-:Acceder al módulo de Administración\nde Usuarios y Roles;
+:<color:white><b>FASE 1: Acceso y Validación Exclusiva PU-08</b></color>; <<#34495E>>
+:Acceder al módulo /admin/users\n(UsersController /AdminUsersView);
 
 |TraceFlow SCM|
-if (¿Rol activo corresponde a Administrador SCM [PU-05]?) then (No)
-    :[E001] Denegar acceso e informar\nrestricción de control de acceso;
+if (¿Rol activo corresponde a Administrador del Sistema [PU-08]?) then (No)
+    :[E001] Denegar acceso (HTTP 403)\ny mantener aislamiento SoD de PU-08;
     stop
 else (Sí)
-    :Presentar directorio de cuentas\ny catálogo de los 7 roles oficiales (PU-01..PU-07);
+    :Presentar directorio de usuarios, invitaciones\ny catálogo de los 9 roles (PU-01..PU-09);
 endif
 
-|Administrador de Configuración / Bibliotecario|
-if (¿Tipo de operación a ejecutar?) then (Alta de usuario)
-    :<color:white><b>FASE 2: Captura y Validación de Identidad</b></color>; <<#34495E>>
-    repeat
-        |Administrador de Configuración / Bibliotecario|
-        :Ingresar código, nombre completo, correo corporativo,\ncredencial inicial, rol(es) y proyectos asignados;
+|Administrador del Sistema (PU-08)|
+if (¿Tipo de operación a ejecutar?) then (Alta de usuario / invitación)
+    :<color:white><b>FASE 2: Captura, Roles y Autorización</b></color>; <<#34495E>>
+    :Ingresar código, nombre, correo, credencial Argon2id,\nperfiles PU-01..PU-09, can_create_projects o invitación;
+    |TraceFlow SCM|
+    while (¿Datos y reglas válidos\n(unicidad, PU-01..PU-09, sin invitar PU-08)?) is (No [E002/E003])
+        |Administrador del Sistema (PU-08)|
+        :Corregir duplicidad o restricción SoD\nen formulario /admin/users;
         |TraceFlow SCM|
-        :Validar obligatoriedad, unicidad de correo/código\ny validez del perfil dentro de PU-01..PU-07;
-    repeat while (¿Datos y rol válidos?) is (No [E002/E003]: Indicar duplicidad o rol inválido)
-    -> Sí;
-    :Registrar cuenta en estado Activo,\nasociar roles/proyectos y registrar evento en bitácora;
-elseif (Modificar rol o proyectos [A001]) then
-    :Seleccionar cuenta existente y ajustar\nperfiles oficiales o proyectos asignados;
-    :Actualizar autorizaciones preservando\nel historial de acciones previas en auditoría;
-else (Desactivar cuenta [A002])
-    :Seleccionar cuenta y confirmar\ndesactivación lógica;
-    :Bloquear acceso futuro manteniendo íntegros\nlos registros históricos y firmas emitidas;
+    endwhile (Sí)
+    :Persistir en app_user / user_role_assignment\no user_invitation y auditar SHA-256;
+elseif (Modificar rol, estado o can_create_projects) then
+    :Seleccionar cuenta y ajustar perfiles\no habilitar creación de proyectos para PU-09;
+    :Actualizar con revocación lógica (sin DELETE)\ny auditoría inmutable;
+else (Suspender o desactivar cuenta)
+    :Confirmar suspensión / baja lógica\n(ACTIVE -> SUSPENDED / INACTIVE);
+    :Revocar sesiones vigentes preservando\nhistorial y firmas previas;
 endif
 
 |TraceFlow SCM|
-:<color:white><b>FASE 3: Confirmación y Notificación</b></color>; <<#34495E>>
-:Mostrar confirmación en pantalla\ny emitir notificación al usuario afectado;
+:<color:white><b>FASE 3: Confirmación Administrativa</b></color>; <<#34495E>>
+:Confirmar operación en pantalla\n(sin acceso de PU-08 a proyectos ni RFCs/ECNs);
 stop
 @enduml

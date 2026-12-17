@@ -3,77 +3,54 @@ skinparam shadowing false
 skinparam roundcorner 8
 skinparam defaultFontName Arial
 
-title <b>DG-INIT-09: Secuencia de Activación del Proyecto con Salvaguarda SCM (DA-04)</b>
+title <b>DG-INIT-09: Activación 7 Compuertas (DA-04) y Guardas de Escritura SCM (RN-13)</b>
 
-actor "Jefe de Proyecto responsable\n(PU-09)" as Jefe
-boundary "Asistente / Ficha de Proyecto\n(React SPA)" as UI
-control "ProjectsController\n(NestJS)" as ProjCtrl
-control "ProjectLifecycleService\n(Backend)" as LifeService
-control "GitHubIntegrationRepository\n(Repo)" as GHRepo
-database "PostgreSQL 17\n(traceflow)" as DB
+actor "Jefe de Proyecto\n(PU-09 responsable)" as Jefe
+boundary "ProjectActivationPanel\n(Paso 6 SPA)" as UI
+control "GitHubController\n(NestJS)" as GHCtrl
+control "ProjectActivationService\n& PlanningService" as ActSvc
+control "HttpGitHubApiClient\n(8s + 1 retry)" as GHClient
+database "PostgreSQL 17.12\n(traceflow)" as DB
 control "AuditService\n(SHA-256)" as Audit
-actor "Solicitante\n(PU-01)" as Solicitante
-control "RfcsController\n(NestJS)" as RfcsCtrl
-control "ProjectActiveGuard\n(NestJS Guard)" as Guard
+actor "Operador SCM\n(PU-01/05/06/09)" as Operador
+control "RfcsService / EcsService\n/ EcnsService" as ScmSvc
 
-Jefe -> UI : 1. Solicita activación del proyecto en Paso 5 del Asistente
-UI -> ProjCtrl : POST /api/v1/projects/:id/activate
-activate ProjCtrl
+== Etapa 6: Evaluación Unificada de 7 Compuertas y Activación DA-04 ==
 
-ProjCtrl -> LifeService : activateProject(projectId, jefeUser)
-activate LifeService
+Jefe -> UI : Consulta elegibilidad / confirma activación (Etapa 6)
+UI -> GHCtrl : GET /setup/activation-eligibility | POST /projects/:id/activate
+activate GHCtrl
+GHCtrl -> ActSvc : evaluateEligibility / activateProject(id, user)
+activate ActSvc
 
-LifeService -> DB : Verificar responsable y membresía activa (DA-06)
-break Autorización insuficiente
-    LifeService --> ProjCtrl : 403 Forbidden
-    ProjCtrl --> UI : 403 Forbidden
-end
+ActSvc -> ActSvc : withScmEligibilityContext\n(reutiliza lectura GitHub en la misma evaluación)
+ActSvc -> GHClient : Verifica instalación, rama UPDATE_REF y config webhook (RN-12)
+GHClient --> ActSvc : Live OK / TIMEOUT (PENDING) / REMOTE_REJECTION (BLOCKED)
+ActSvc -> DB : Verifica team, methodology, planning, deliverables\ny entregas reales PROCESSED en github_event (excluye ping/NONE)
 
-LifeService -> GHRepo : findByProjectId(projectId)
-GHRepo --> LifeService : integrationRecord
-
-alt Falta elegibilidad del equipo o integración live validada, con permisos vigentes y webhook operativo
-    LifeService --> ProjCtrl : PreconditionFailedException
-    ProjCtrl --> UI : 412 Precondition Failed
-    UI --> Jefe : Mostrar los requisitos incumplidos
-else Equipo e integración SCM elegibles
-    group Transacción única de activación y auditoría (RN-15)
-    LifeService -> DB : UPDATE traceflow.project SET status = 'ACTIVO' WHERE id = :projectId
-    DB --> LifeService : OK
-
-    LifeService -> DB : Inicializar las 3 Bibliotecas (Trabajo, Soporte, Maestra)
-    DB --> LifeService : OK
-
-    LifeService -> Audit : logEvent('PROJECT_ACTIVATED', projectId, jefeUser, 'SUCCESS')
-    Audit --> LifeService : auditId
+alt Falta alguna de las 7 compuertas o pérdida de elegibilidad
+    ActSvc --> GHCtrl : PreconditionFailedException (412 + errorCode + remoteFailureKind)
+    GHCtrl --> UI : 412 Muestra estado exacto e acción correctiva
+else 7/7 Compuertas Aprobadas
+    group Transacción única ACID con bloqueo FOR UPDATE (RN-15)
+        ActSvc -> DB : UPDATE project SET status = 'ACTIVO'\n& UPDATE project_setup SET da04_confirmed = true
+        ActSvc -> Audit : logEvent('EVT-PRJ-SCM-ACTIVATED', projectId, SHA-256)
     end
-
-    LifeService --> ProjCtrl : { status: 'ACTIVO', activatedAt: NOW() }
-    ProjCtrl --> UI : 200 OK { message: "Proyecto formalmente activado." }
-    UI --> Jefe : Proyecto ACTIVO, procesos SCM habilitados
+    ActSvc --> GHCtrl : 200 OK { status: 'ACTIVO', da04Confirmed: true }
+    GHCtrl --> UI : Proyecto ACTIVO — módulos ECS/LB/RFC/ECN habilitados
 end
+deactivate ActSvc
+deactivate GHCtrl
 
-deactivate LifeService
-deactivate ProjCtrl
+== Custodia Continua en Operación SCM (RN-13) ==
 
-== Demostración de Salvaguarda SCM en Operación ==
-
-Solicitante -> RfcsCtrl : POST /api/v1/rfcs (Intento de registro de cambio)
-activate RfcsCtrl
-RfcsCtrl -> Guard : canActivate(context)
-activate Guard
-Guard -> DB : Consultar estado y elegibilidad SCM del proyecto
-DB --> Guard : estado y elegibilidad
-
-alt Estado distinto de ACTIVO o pérdida de elegibilidad
-    Guard --> RfcsCtrl : 412 Precondition Failed
-    RfcsCtrl --> Solicitante : Rechazo formal de registro de RFC (DA-04)
-else Proyecto ACTIVO y elegible
-    Guard --> RfcsCtrl : true (Acceso autorizado)
-    RfcsCtrl -> RfcsCtrl : Procede con creación y auditoría de RFC
-    RfcsCtrl --> Solicitante : 201 Created
+Operador -> ScmSvc : Mutación RFC / ECS / Línea Base / ECN
+activate ScmSvc
+ScmSvc -> DB : assertProjectDa04Active / assertProjectActiveScm\n(ACTIVO + da04_confirmed + VALIDATED + instalación ACTIVE + live)
+alt Degradación real de precondiciones (DA04_*)
+    ScmSvc --> Operador : HTTP 403 / 412 Bloqueo operativo SCM (sin falso bloqueo por timeout transitorio)
+else Elegible
+    ScmSvc --> Operador : Ejecuta operación SCM y registra auditoría SHA-256
 end
-deactivate Guard
-deactivate RfcsCtrl
-
+deactivate ScmSvc
 @enduml

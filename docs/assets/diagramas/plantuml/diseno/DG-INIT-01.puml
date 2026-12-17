@@ -4,35 +4,26 @@ skinparam roundcorner 8
 skinparam defaultFontName Arial
 skinparam packageStyle rectangle
 
-title <b>DG-INIT-01: Diagrama de Contexto del Sistema (TraceFlow SCM TO-BE)</b>
+title <b>DG-INIT-01: Diagrama de Contexto del Sistema (TraceFlow SCM Homologado)</b>
 
-actor "Administrador de Organización\n(PU-02 / Gestor)" as UserOrg
-actor "Líder Técnico / Arquitecto\n(PU-03)" as UserArch
-actor "Comité CCB y Equipo SCM\n(PU-04, PU-05, PU-06, PU-07)" as UserSCM
+actor "Administrador del Sistema\n(PU-08)" as UserSys
+actor "Owner / Admin Org\n(Instalación GitHub App)" as UserOrg
+actor "Jefe de Proyecto\n(PU-09 — 6 etapas + DA-04)" as UserProj
+actor "Equipo SCM / Cambios\n(PU-01..PU-07)" as UserSCM
 
-boundary "TraceFlow SCM\nPortal Web (SPA React 19)" as Frontend
-control "TraceFlow Core Backend\n(NestJS 11 Monolito Modular)" as Backend
-database "Base de Datos Central\n(PostgreSQL 17 / Supabase)" as Database
-entity "Plataforma GitHub\n(GitHub REST & GraphQL API v3/v4)" as GitHubAPI
-entity "GitHub Webhooks\n(HMAC-SHA256 Signatures)" as GitHubHooks
+boundary "TraceFlow SCM\nPortal Web (React 19 + Vite 8)" as Frontend
+control "TraceFlow Core Backend\n(NestJS 11 — 11 Módulos)" as Backend
+database "PostgreSQL 17.12\n(esquema traceflow — 40 tablas)" as Database
+entity "Plataforma GitHub\n(GitHub App REST API)" as GitHubAPI
+entity "GitHub Webhooks\n(HMAC-SHA256)" as GitHubHooks
 
-UserOrg --> Frontend : 1. Gestiona organización, crea proyecto\ny configura equipo autorizado (DA-02, DA-06)
-UserArch --> Frontend : 2. Configura metodología, cronograma\ny vincula/crea repositorio GitHub (DA-03)
-UserSCM --> Frontend : 3. Opera procesos SCM (RFC, ECN, Check-In/Out)\n[Condicionado a Proyecto ACTIVO (DA-04)]
+UserSys --> Frontend : Gestión global (/admin/users, PU-01..09,\ncan_create_projects, invitaciones)
+UserOrg --> Frontend : Organizaciones, membresías (DA-06)\ne instalaciones GitHub App
+UserProj --> Frontend : Inicialización 6 etapas (MIMCP, WBS,\nRACI, vínculo GitHub, activación DA-04)
+UserSCM --> Frontend : ECS, Líneas Base CU-20, RFC, CCB,\nECN, Check-Out/In, QA y UAT
 
-Frontend --> Backend : Llamadas REST seguras (/api/v1/*)\nCookie HttpOnly tf_session + CSRF
-
-Backend --> Database : Persistencia ACID, aislamiento multitenant\nCadena SHA-256 de auditoría (ADR-008)
-
-Backend --> GitHubAPI : Vincula/Crea repositorios, verifica permisos\nInstalación de GitHub App / OAuth (DA-03, DA-04)
-GitHubHooks --> Backend : Eventos asíncronos (push, pull_request, release)\nValidación de firma X-Hub-Signature-256
-
-note right of Backend
-  <b>Salvaguarda SCM (DA-04):</b>
-  Las operaciones SCM (RFC, ECN, Check-In)
-  quedan estrictamente bloqueadas (HTTP 412)
-  hasta que el proyecto complete la vinculación
-  GitHub y alcance el estado ACTIVO.
-end note
-
+Frontend --> Backend : API REST /api/v1/*\nCookie HttpOnly + x-session-token
+Backend --> Database : Transacciones ACID, triggers SoD,\nauditoría append-only SHA-256
+Backend --> GitHubAPI : fetchGitHubRead (8s + 1 retry)\nTokens JWT RS256 en memoria
+GitHubHooks --> Backend : POST /api/v1/github/webhook\nVerificación X-Hub-Signature-256
 @enduml

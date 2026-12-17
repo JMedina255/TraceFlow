@@ -28,6 +28,7 @@ import { ProjectGitHubConfig } from './ProjectGitHubConfig';
 import { ProjectGitHubDirectory } from './ProjectGitHubDirectory';
 import { BRANCH_WRITE_LABEL } from './githubDirectory';
 import { ProjectGitHubEvents } from './ProjectGitHubEvents';
+import { ProjectWizardSteps } from './ProjectWizardSteps';
 import {
   getGitHubCardHeadline,
   getGitHubCredentialChecklist,
@@ -428,6 +429,17 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
         </div>
       </header>
 
+      <ProjectWizardSteps
+        current={5}
+        completed={[
+          1,
+          2,
+          3,
+          4,
+          ...(state.kind === 'ready' && state.data.capabilities.projectActivation.enabled ? [5] : []),
+        ]}
+      />
+
       <div className="flex flex-wrap gap-2 border-b border-gray-200 pb-2" role="tablist" aria-label="Vistas de integración GitHub">
         <button
           type="button"
@@ -679,6 +691,26 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
             </div>
 
             <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm space-y-4" data-testid="org-installations-section">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                <div className="space-y-1">
+                  <p className="font-bold text-slate-900">
+                    Responsabilidad de Administrador GitHub / Organización (Owner / Admin)
+                  </p>
+                  <p className="text-[11px] text-slate-700 leading-relaxed">
+                    Instala la GitHub App en GitHub, otorga permisos <code className="rounded bg-white px-1">Contents: Read & write</code>,{' '}
+                    <code className="rounded bg-white px-1">Metadata: Read</code> y <code className="rounded bg-white px-1">Pull requests: Read</code>, habilita el webhook HTTPS con secreto HMAC y registra/revalida el Installation ID en la organización (DA-06).
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-bold text-indigo-950">
+                    Responsabilidad de Jefe de Proyecto (PU-09)
+                  </p>
+                  <p className="text-[11px] text-indigo-900 leading-relaxed">
+                    Explora el catálogo autorizado, define la estrategia de ramas y rutas ECS según MIMCP, guarda/confirma la revisión Git live, revalida ramas ante cambios en GitHub y ejecuta la activación formal DA-04.
+                  </p>
+                </div>
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2">
                 <div>
                   <h2 className="text-sm font-bold text-gray-950">Instalaciones organizacionales y repositorio</h2>
@@ -792,9 +824,14 @@ export function ProjectGitHubDiagnostics({ projectId, wizard = false }: ProjectG
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="text-xs font-bold text-gray-950">
-                          Registrar o sincronizar instalación organizacional ({installationsData.organization.code})
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-xs font-bold text-gray-950">
+                            Registrar o sincronizar instalación organizacional ({installationsData.organization.code})
+                          </p>
+                          <span className="rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-800">
+                            Admin / Owner de organización
+                          </span>
+                        </div>
                         <p className="text-[11px] text-gray-600">
                           Valida titularidad, estado no suspendido y permisos contra GitHub App antes de asociar por DA-06.
                         </p>

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  createCandidateSelectionDraft,
   createInitialTeamDraft,
+  getSingleEligibleOperationalRole,
   hasTeamDraftChanges,
   hydrateTeamFromRevision,
   serializeTeamDraftPayload,
@@ -270,4 +272,26 @@ test('serializeTeamDraftPayload emite UUID persistente (históricos y admin) y n
   for (const item of payload.assignments) {
     assert.doesNotMatch(item.userId, /^USR-/i);
   }
+});
+
+test('propone automáticamente un rol único operativo elegible para candidatos nuevos, sujeto a confirmación manual', () => {
+  const dir = baseDirectory();
+  const singleDev = dir.candidates[0]; // ['PU-06']
+  const multiReq = dir.candidates[2]; // ['PU-01', 'PU-02']
+  const globalAdmin = dir.candidates[3]; // ['PU-08']
+  const inactiveCandidate = { ...singleDev, id: 'u-inact', accountActive: false };
+  const suspendedMember = { ...singleDev, id: 'u-susp', membershipActive: false };
+
+  assert.equal(getSingleEligibleOperationalRole(singleDev), 'PU-06');
+  assert.equal(getSingleEligibleOperationalRole(multiReq), null);
+  assert.equal(getSingleEligibleOperationalRole(globalAdmin), null);
+  assert.equal(getSingleEligibleOperationalRole(inactiveCandidate), null);
+  assert.equal(getSingleEligibleOperationalRole(suspendedMember), null);
+
+  const proposedDraft = createCandidateSelectionDraft(singleDev);
+  assert.deepEqual(proposedDraft.assignedRoles, ['PU-06']);
+  assert.equal(proposedDraft.functionalTitle, 'Ingeniero de Software / Desarrollador');
+
+  const multiDraft = createCandidateSelectionDraft(multiReq);
+  assert.deepEqual(multiDraft.assignedRoles, []);
 });

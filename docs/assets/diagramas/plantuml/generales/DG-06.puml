@@ -4,28 +4,44 @@ skinparam roundcorner 8
 skinparam defaultFontName Arial
 left to right direction
 
-title <b>TraceFlow SCM - Casos de Uso: Administración de Usuarios y Proyectos</b>
+title <b>TraceFlow SCM - Casos de Uso: Usuarios, Organizaciones y Proyectos</b>
 
-actor "Administrador de Configuración / Bibliotecario" as ACT_ADM
-actor "Analista de Requerimientos / Gestor" as ACT_ANA
-actor "Usuarios del sistema" as ACT_USR
+actor "Administrador del Sistema\n(PU-08)" as ACT_SYS
+actor "Owner / Admin\nde Organización" as ACT_ORG
+actor "Jefe de Proyecto\n(PU-09)" as ACT_JEF
+actor "Bibliotecario SCM\n(PU-05)" as ACT_LIB
+actor "Equipo Asignado\n(PU-01..PU-07)" as ACT_USR
 
-rectangle "Módulo de Usuarios y Proyectos" {
-    usecase "CU-01: Gestionar usuarios y roles" as UC01
-    usecase "CU-02: Crear y administrar proyectos" as UC02
-    usecase "CU-03: Consultar proyecto" as UC03
-
-    usecase "Asignar permisos RBAC" as UC_RBAC
-    usecase "Aislar datos de cliente" as UC_ISOLATE
+rectangle "Módulo de Plataforma, Organizaciones y Proyectos" {
+    usecase "CU-01: Gestionar usuarios, roles e invitaciones\n(/admin/users)" as UC01
+    usecase "CU-31: Administrar organizaciones y membresías\n(DA-02, DA-06)" as UC31
+    usecase "CU-02/CU-32: Crear e inicializar proyecto\n(Asistente 6 etapas)" as UC32
+    usecase "CU-03: Consultar directorio y ficha de proyecto" as UC03
+    usecase "CU-33: Integrar GitHub App y RN-12" as UC33
+    usecase "CU-34: Configurar equipo, MIMCP y RACI" as UC34
+    usecase "CU-35: Validar 7 compuertas, activar DA-04\ny ciclo de vida" as UC35
+    usecase "Archivar proyecto cerrado\n(CERRADO → ARCHIVADO)" as UC_ARCH
+    usecase "Control RBAC / SoD y aislamiento DA-02/DA-06" as UC_ISOLATE
 }
 
-ACT_ADM --> UC01
-UC01 ..> UC_RBAC : <<include>>
+ACT_SYS --> UC01
+ACT_SYS --> UC31
 
-ACT_ANA --> UC02
-ACT_ANA --> UC03
+ACT_ORG --> UC31
+ACT_ORG --> UC33 : Alta / gestión\ninstalación App
+
+ACT_JEF --> UC32
+ACT_JEF --> UC03
+ACT_JEF --> UC33 : Vínculo, ramas\ny revalidación
+ACT_JEF --> UC34
+ACT_JEF --> UC35
+
 ACT_USR --> UC03
+ACT_LIB --> UC_ARCH
 
-UC02 ..> UC_ISOLATE : <<include>>
-UC02 ..> ACT_ADM : <<secundario>>
+UC35 <.. UC_ARCH : <<extend>>
+UC01 ..> UC_ISOLATE : <<include>>
+UC31 ..> UC_ISOLATE : <<include>>
+UC32 ..> UC_ISOLATE : <<include>>
+UC35 ..> UC_ISOLATE : <<include>>
 @enduml

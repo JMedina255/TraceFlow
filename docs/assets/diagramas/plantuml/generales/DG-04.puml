@@ -4,67 +4,52 @@ skinparam roundcorner 8
 skinparam defaultFontName Arial
 skinparam packageStyle rectangle
 
-title <b>TraceFlow SCM - Diagrama de Paquetes Arquitecturales</b>
+title <b>TraceFlow SCM - Diagrama de Paquetes Arquitecturales (Homologado)</b>
 
-package "Gobernanza y Seguridad" as PKG_GOB {
-    class "Autenticación y RBAC" as MOD_RBAC
-    class "Administración de Usuarios" as MOD_USER
+package "Gobernanza, Identidad y Organizaciones" as PKG_GOB {
+    class "Auth y Sesiones (MOD-01)" as MOD_RBAC
+    class "Usuarios / Invitaciones PU-08 (MOD-01)" as MOD_USER
+    class "Organizaciones y Membresías (MOD-10)" as MOD_ORG
 }
 
-package "Gestión de Proyectos" as PKG_PROJ {
-    class "Aislamiento de Proyectos" as MOD_PROJ
-    class "Asignación de Responsables" as MOD_RESP
+package "Gestión e Inicialización de Proyectos" as PKG_PROJ {
+    class "Proyectos y Asistente 6 Etapas (MOD-02)" as MOD_PROJ
+    class "Motor Metodológico MIMCP" as MOD_MIMCP
+    class "Activación 7 Compuertas DA-04" as MOD_ACT
 }
 
-package "Gestión de Configuración" as PKG_ECS {
-    class "Catálogo de ECS" as MOD_ECS
-    class "Identificación y Tipado" as MOD_TYPE
+package "Integración GitHub (MOD-11)" as PKG_GH {
+    class "Instalaciones App y Vínculo DA-03" as MOD_GH_LINK
+    class "Webhooks HMAC y Correlación GIT-07" as MOD_GH_HOOK
+    class "Resiliencia fetchGitHubRead" as MOD_GH_RES
 }
 
-package "Gestión de Bibliotecas" as PKG_LIB {
-    class "Biblioteca de Trabajo" as LIB_WRK
-    class "Biblioteca de Soporte" as LIB_SUP
-    class "Biblioteca Maestra" as LIB_MST
-    class "Bloqueos de Sincronización" as MOD_LOCK
+package "Configuración, Bibliotecas y Líneas Base" as PKG_ECS {
+    class "Catálogo ECS e Historial Rutas (MOD-03)" as MOD_ECS
+    class "Bibliotecas Trabajo/Soporte/Maestra y Locks (MOD-05)" as MOD_LIB
+    class "Líneas Base Congeladas CU-20 (MOD-05)" as MOD_BL
 }
 
-package "Control de Cambios" as PKG_CHG {
-    class "Gestión y Clasificación de RFC" as MOD_RFC
-    class "Análisis de Impacto Técnico" as MOD_IMP
-    class "Evaluación CCB (Cambios Mayores)" as MOD_CCB
-    class "Autorización Delegada (Cambios Menores)" as MOD_AUTH_MIN
-    class "Emisión de ECN/ECO" as MOD_ECN
-    class "Validación QA y Aceptación UAT" as MOD_QA_UAT
-    class "Orquestación Check-Out / Check-In" as MOD_ORQ
+package "Control de Cambios y Calidad" as PKG_CHG {
+    class "RFC, Subsanación e Impacto (MOD-04)" as MOD_RFC
+    class "Doble Llave y CCB (MOD-04)" as MOD_AUTH
+    class "ECN, Check-Out/In y Rollback (MOD-04/05)" as MOD_ECN
+    class "Certificación QA y UAT (MOD-06)" as MOD_QA_UAT
 }
 
-package "Soporte e Incidencias" as PKG_SUPP {
-    class "Tickets de Incidencias" as MOD_TCK
-    class "Derivación a RFC" as MOD_DERIV
+package "Trazabilidad, Soporte y Reportes" as PKG_AUD {
+    class "Auditoría Inmutable SHA-256 (MOD-07)" as MOD_AUD_LOG
+    class "Incidencias (MOD-08 - Pendiente)" as MOD_INC
+    class "Dashboard / Reportes (MOD-09 - Parcial)" as MOD_REP
 }
 
-package "Trazabilidad y Auditoría" as PKG_AUD {
-    class "Registro de Auditoría" as MOD_LOG
-    class "Verificación Criptográfica (SHA-256)" as MOD_SHA
-    class "Matriz de Trazabilidad RFC-ECN-ECS" as MOD_TRAC
-}
-
-package "Reportes" as PKG_REP {
-    class "Generador de Reportes e Inventarios" as MOD_RPT
-}
-
-' Relaciones de dependencia descritas en la sección 6.1.1 del SRS
-PKG_PROJ ..> PKG_GOB : <<use>> Seguridad
-PKG_ECS ..> PKG_GOB : <<use>> Seguridad
-PKG_CHG ..> PKG_GOB : <<use>> Seguridad
-
-PKG_LIB ..> PKG_ECS : administra ECS
-PKG_CHG ..> PKG_LIB : orquesta Check-Out / Check-In
-
-PKG_SUPP ..> PKG_CHG : deriva incidencia a RFC
-PKG_AUD <.. PKG_CHG : emite eventos de cambio
-PKG_AUD <.. PKG_ECS : emite eventos de configuración
-
-PKG_REP ..> PKG_AUD : consulta historial
-PKG_REP ..> PKG_LIB : consulta inventario
+PKG_PROJ ..> PKG_GOB : <<use>> DA-02, DA-06, PU-09
+PKG_PROJ ..> PKG_GH : <<use>> RN-12, UPDATE_REF, DA-04
+PKG_ECS ..> PKG_GOB : <<use>> RBAC, SoD, DA-06
+PKG_ECS ..> PKG_GH : <<use>> Lectura commits/árbol
+PKG_CHG ..> PKG_ECS : administra ECS y ECN
+PKG_CHG ..> PKG_GH : correlaciona evidencia (RN-13)
+PKG_AUD <.. PKG_PROJ : audita SHA-256
+PKG_AUD <.. PKG_ECS : audita SHA-256
+PKG_AUD <.. PKG_CHG : audita SHA-256
 @enduml

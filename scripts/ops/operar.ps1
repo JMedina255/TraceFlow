@@ -7,6 +7,8 @@ param(
     [ValidateSet('Salud','Destino','Rapido','Pruebas','Http','Mimcp','H03','B23','B31','B32','B33','B41','B42','B43','B51','B52','B53','C1','C21','C22','C23','C23R','Integral')]
     [string]$Perfil,
     [string]$Archivo,
+    [ValidateSet('traceflow_mvp_dev','traceflow_lab','traceflow_demo')]
+    [string]$BaseDatos = 'traceflow_mvp_dev',
     [ValidatePattern('^[a-fA-F0-9]{64}$')]
     [string]$Sha256,
     [ValidatePattern('^[a-fA-F0-9]{7,64}$')]
@@ -360,6 +362,7 @@ try {
         throw 'Para verificar un respaldo indique juntos -Archivo y -Sha256.'
     }
     if ($Base -and $Accion -ne 'Seguridad') { throw '-Base se admite en Seguridad.' }
+    if ($PSBoundParameters.ContainsKey('BaseDatos') -and $Accion -ne 'Respaldo') { throw '-BaseDatos se admite únicamente con Respaldo.' }
     if ($GitHubLive -and $Accion -ne 'Iniciar') { throw '-GitHubLive se admite únicamente con Iniciar.' }
     $sensitive = $Accion -in 'Iniciar','Detener','Certificar' -or ($Accion -eq 'Respaldo' -and !$Archivo)
     $runnerArgs = @('--import','tsx','test/scripts/run-real-postgres.ts')
@@ -378,7 +381,7 @@ try {
             }
             'Detener' { 'procesos registrados por ECO-02' }
             'Certificar' { "$Perfil en 127.0.0.1:5433/traceflow_cert (node $($runnerArgs -join ' '))" }
-            'Respaldo' { 'copia de traceflow_mvp_dev en un directorio privado externo' }
+            'Respaldo' { "copia de $BaseDatos en un directorio privado externo" }
         }
         Write-Output "Plan $Accion -> $target. Para ejecutar se requiere autorización y -Autorizado."
         exit 0
@@ -417,8 +420,8 @@ try {
             } else {
                 Assert-Private (Join-Path $backend '.env.cert')
                 Initialize-PrivateDirectory
-                $dump = Join-Path $privateDir ('traceflow_mvp_dev-' + [guid]::NewGuid().ToString('N') + '.dump')
-                Invoke-Tool 'node.exe' $backend @($postgresHelper,'backup','--authorized',$dump) (Get-LocalEnvironment)
+                $dump = Join-Path $privateDir ("$BaseDatos-" + [guid]::NewGuid().ToString('N') + '.dump')
+                Invoke-Tool 'node.exe' $backend @($postgresHelper,'backup','--authorized',$dump,'--database',$BaseDatos) (Get-LocalEnvironment)
                 Assert-Private $dump
             }
         }

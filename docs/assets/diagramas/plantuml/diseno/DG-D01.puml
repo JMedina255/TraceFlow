@@ -3,55 +3,53 @@ skinparam shadowing false
 skinparam roundcorner 8
 skinparam defaultFontName Arial
 
-title <b>DG-D01: Arquitectura Física de Software de TraceFlow SCM</b>
+title <b>DG-D01: Arquitectura Física de Software de TraceFlow SCM (Actual vs Objetivo)</b>
 
-node "Dispositivo Cliente (Actor Canónico)" as ClientDevice {
-    component [Navegador Web\\n(Chrome / Firefox / Edge)] as Browser
-    artifact [React SPA Bundle\\n(HTML5 / TS / React 18-19)] as SPAApp
+node "Dispositivo Cliente (PU-01..PU-09 / Owner Org)" as ClientDevice {
+    component [Navegador Web\n(Chrome / Firefox / Edge)] as Browser
+    artifact [React 19 SPA Bundle\n(Vite 8 / Zustand 5 / React Router 7)] as SPAApp
     Browser *-down-> SPAApp
 }
 
-node "Servidor Host / Plataforma de Ejecución (Docker Engine 24+)" as AppServer {
-    
-    node "Contenedor: Reverse Proxy (Nginx 1.26+)" as NginxContainer {
-        component [Nginx Proxy Inverso\\n& Servidor Estático] as NginxEngine
-        folder "/usr/share/nginx/html\\n(Activos Estáticos SPA)" as StaticFolder
-        NginxEngine -down-> StaticFolder : Sirve estáticos
+node "Plano de Aplicación Local / Servidor" as AppServer {
+
+    node "Proxy Inverso / Desarrollo Web" as NginxContainer {
+        component [Vite Dev Server (:5173)\n/ Objetivo: Nginx Proxy TLS] as NginxEngine
     }
 
-    node "Contenedor: Backend Core (NestJS / Node.js 24 LTS)" as BackendContainer {
-        component [Monolito Modular NestJS\\n(MOD-01 a MOD-09)] as ModularMonolith
-        interface "REST API / OpenAPI 3.0\\n(/api/v1/*)" as RestInterface
-        interface "StoragePort\\n(Puerto de Dominio)" as StoragePortInterface
+    node "Backend Core: NestJS 11 / Node.js v22.17.1 (:3001)" as BackendContainer {
+        component [Monolito Modular (11 Módulos AppModule)\nAuth, Users, Org, Projects+MIMCP,\nGitHub, ECS, RFC, ECN, Audit, DB, Health] as ModularMonolith
+        interface "REST API JSON (/api/v1/*)" as RestInterface
+        interface "StoragePort (ADR-005)" as StoragePortInterface
         ModularMonolith -up- RestInterface
         ModularMonolith -down- StoragePortInterface
     }
 
-    node "Contenedor: Base de Datos Relacional (PostgreSQL 16+)" as DBContainer {
-        database "PostgreSQL DB\\n- Esquemas Relacionales\\n- Índices Condicionales (RN-06)\\n- Logs Append-Only (RN-02)" as PostgresDB
-        folder "/var/lib/postgresql/data\\n(Volumen tf_pg_data)" as DBVolume
-        PostgresDB -down-> DBVolume
+    node "Motor de Datos Local Aislado (PostgreSQL 17.12 :5433)" as DBContainer {
+        database "PostgreSQL 17.12\n- Esquema traceflow (40 tablas, 23 triggers)\n- Rol traceflow_app (mínimo privilegio)\n- Auditoría append-only SHA-256 (ADR-008)" as PostgresDB
     }
 
-    node "Volumen Montado: Custodia de Artefactos (ECS Storage)" as StorageVolume {
-        folder "/storage\\n├── trabajo/ (Staging / Dev)\\n├── soporte/ (QA Testing)\\n└── maestra/ (Líneas Base)" as PhysicalStorage
+    node "Túnel y Proxy Restringido Webhook (DEV)" as ProxyNode {
+        component [webhook-proxy.cjs (127.0.0.1:3228)\nSolo POST /api/v1/github/webhook] as WHProxy
+        component [ngrok (--inspect=false)] as NgrokTun
     }
 
-    node "Contenedor: Respaldo Automatizado (Backup Worker)" as BackupContainer {
-        component [Servicio de Respaldo\\n(Unidad Lógica RNF-09)] as BackupService
+    node "Almacenamiento Lógica/Objetivo (ADR-005)" as StorageVolume {
+        folder "Metadatos: TRABAJO / SOPORTE / MAESTRA\n(Binario S3/Local desacoplado vía StoragePort)" as PhysicalStorage
     }
 }
 
-node "Almacenamiento Secundario / Cloud Externo" as ExternalStorage {
-    folder "/backups/traceflow\\n(Snapshot DB + Snapshot Storage + Manifest)" as RemoteBackups
+node "Plataforma GitHub Externa" as GitHubCloud {
+    component [GitHub REST API v3 & App Auth\n(fetchGitHubRead 8s + 1 retry)] as GHApi
+    component [GitHub App Webhooks\n(HMAC-SHA256)] as GHHooks
 }
 
-Browser --> NginxEngine : HTTPS (443)\\nTLS 1.3 / Cookie HttpOnly
-NginxEngine --> RestInterface : HTTP Reverse Proxy\\n(Balanceo a réplicas NestJS)
-ModularMonolith --> PostgresDB : TCP / Pool de Conexiones\\nTransacciones ACID (Puerto 5432)
-StoragePortInterface ..> PhysicalStorage : LocalStorageAdapter\\n(I/O de Archivos)
-BackupService -left-> PostgresDB : pg_dump consistente
-BackupService -up-> PhysicalStorage : Snapshot de Artefactos (tar.gz)
-BackupService -right-> RemoteBackups : Transferencia Segura\\nPaquete Maestro (.pkg)
-
+Browser --> NginxEngine : HTTP/HTTPS\nCookie tf_session + x-session-token
+NginxEngine --> RestInterface : /api/v1/* (VITE_SERVICE_MODE=api)
+ModularMonolith --> PostgresDB : TCP 127.0.0.1:5433\nPool pg (ACID / FOR UPDATE)
+ModularMonolith --> GHApi : HTTPS (Tokens JWT RS256 en memoria)
+GHHooks --> NgrokTun : HTTPS / X-Hub-Signature-256
+NgrokTun --> WHProxy : Túnel cifrado
+WHProxy --> RestInterface : POST /api/v1/github/webhook
+StoragePortInterface ..> PhysicalStorage : Contrato lógico\n(Storage externo diferido)
 @enduml

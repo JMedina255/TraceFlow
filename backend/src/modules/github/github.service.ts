@@ -1356,6 +1356,27 @@ export class GitHubService {
     return this.assembleConfigContext(project, canConfigure);
   }
 
+  private classifyRemoteGitHubError(error: unknown): {
+    remoteFailureKind: 'TIMEOUT' | 'REMOTE_REJECTION' | 'TRANSIENT_REMOTE';
+    remoteHttpStatus: number | null;
+  } {
+    const err = error as { status?: number; code?: string; name?: string; message?: string } | null;
+    const status = typeof err?.status === 'number' ? err.status : null;
+    if (
+      error instanceof NotFoundException ||
+      error instanceof ForbiddenException ||
+      error instanceof BadRequestException ||
+      (status !== null && [401, 403, 404, 422].includes(status))
+    ) {
+      return { remoteFailureKind: 'REMOTE_REJECTION', remoteHttpStatus: status };
+    }
+    const msg = typeof err?.message === 'string' ? err.message : '';
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError' || err?.code === 'ETIMEDOUT' || /timeout|timed out|abort/i.test(msg)) {
+      return { remoteFailureKind: 'TIMEOUT', remoteHttpStatus: status };
+    }
+    return { remoteFailureKind: 'TRANSIENT_REMOTE', remoteHttpStatus: status };
+  }
+
   private async resolveScmGitHubEligibility(
     project: ProjectEntity,
     client: pg.PoolClient,
@@ -1400,7 +1421,11 @@ export class GitHubService {
     } catch (error) {
       if (!(error instanceof BadRequestException || error instanceof NotFoundException ||
             error instanceof ForbiddenException || error instanceof BadGatewayException)) throw error;
-      throw new PreconditionFailedException({ code: 'GITHUB_REMOTE_UNVERIFIED' });
+      const failure = this.classifyRemoteGitHubError(error);
+      throw new PreconditionFailedException({
+        code: 'GITHUB_REMOTE_UNVERIFIED',
+        ...failure,
+      });
     }
     if (capabilities.writeStatus === 'UNAVAILABLE') {
       throw new PreconditionFailedException({ code: 'GITHUB_REMOTE_UNVERIFIED' });
@@ -1458,6 +1483,15 @@ export class GitHubService {
     return eligibility;
   }
 
+  /**
+   * Resolves and validates live GitHub SCM eligibility once, returning both the public
+   * summary and the fresh in-request context so callers within the same transaction
+   * avoid repeating identical GitHub API queries.
+   */
+  async validateScmGitHubEligibilityWithContext(project: ProjectEntity, client: pg.PoolClient) {
+    return this.resolveScmGitHubEligibility(project, client);
+  }
+
   private async inspectRemoteBranchForActivation(
     owner: string,
     repo: string,
@@ -1479,7 +1513,11 @@ export class GitHubService {
       if (err?.status === 404 || err?.code === 'BRANCH_NOT_FOUND') {
         return { exists: false, sha: null, protectedRemote: null, rules: [] };
       }
-      throw new PreconditionFailedException({ code: 'GITHUB_REMOTE_UNVERIFIED' });
+      const failure = this.classifyRemoteGitHubError(error);
+      throw new PreconditionFailedException({
+        code: 'GITHUB_REMOTE_UNVERIFIED',
+        ...failure,
+      });
     }
   }
 
@@ -1487,9 +1525,13 @@ export class GitHubService {
    * Verifies effective installation/token permissions, required branches,
    * and base-branch/ECS dependencies against the confirmed Git configuration.
    */
-  async validateScmBranchPermissionsAndDependencies(project: ProjectEntity, client: pg.PoolClient) {
+  async validateScmBranchPermissionsAndDependencies(
+    project: ProjectEntity,
+    client: pg.PoolClient,
+    preResolved?: Awaited<ReturnType<GitHubService['resolveScmGitHubEligibility']>>,
+  ) {
     const { eligibility, scoped, capabilities, revision, methodology, ecsReferences } =
-      await this.resolveScmGitHubEligibility(project, client);
+      preResolved ?? await this.resolveScmGitHubEligibility(project, client);
     const { config } = revision;
 
     if (computeGitConfigHash(config) !== revision.contentHash) {
@@ -1612,10 +1654,16 @@ export class GitHubService {
    * Validates RN-12 webhook readiness for SCM project activation in read-only mode,
    * distinguishing historical delivery certification from current operational state.
    */
-  async validateScmWebhookEligibility(project: ProjectEntity, client: pg.PoolClient) {
-    const { eligibility, scoped, revision } = await this.resolveScmGitHubEligibility(project, client, {
-      requireWriteEvidence: false,
-    });
+  async validateScmWebhookEligibility(
+    project: ProjectEntity,
+    client: pg.PoolClient,
+    preResolved?: Awaited<ReturnType<GitHubService['resolveScmGitHubEligibility']>>,
+  ) {
+    const { eligibility, scoped, revision } =
+      preResolved ??
+      await this.resolveScmGitHubEligibility(project, client, {
+        requireWriteEvidence: false,
+      });
     const requiredSubscriptions = ['push', 'pull_request'] as const;
 
     const evidence = await this.githubRepo.findWebhookEvidenceForActivation(
@@ -1646,10 +1694,12 @@ export class GitHubService {
       });
     }
 
-    const remoteHook = await this.githubClient.getAppWebhookConfig().catch(() => {
+    const remoteHook = await this.githubClient.getAppWebhookConfig().catch((error: unknown) => {
+      const failure = this.classifyRemoteGitHubError(error);
       throw new PreconditionFailedException({
         code: 'GITHUB_WEBHOOK_REMOTE_UNVERIFIED',
         operationalState: 'REMOTE_UNVERIFIED',
+        ...failure,
         historicalCertification,
       });
     });

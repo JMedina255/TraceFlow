@@ -4,85 +4,78 @@ skinparam roundcorner 8
 skinparam defaultFontName Arial
 skinparam packageStyle rectangle
 
-title <b>DG-INIT-02: Arquitectura por Componentes Backend TO-BE (Monolito Modular)</b>
+title <b>DG-INIT-02: Arquitectura por Componentes Backend Homologada (fe87552)</b>
 
-package "TraceFlow SCM Backend Application" {
+package "TraceFlow SCM Backend Application (NestJS 11)" {
 
-    package "OrganizationsModule (MOD-10: Nuevo)" as ModOrg {
+    package "Auth & UsersModule (MOD-01)" as ModAuth {
+        [AuthController / UsersController (PU-08)] as C_Auth
+        [AuthGuard / RolesGuard] as G_Roles
+    }
+
+    package "OrganizationsModule (MOD-10)" as ModOrg {
         [OrganizationsController] as C_Org
         [OrganizationsService] as S_Org
-        [OrganizationsRepository] as R_Org
         C_Org --> S_Org
-        S_Org --> R_Org
     }
 
-    package "ProjectsModule (MOD-02: Evolucionado)" as ModProj {
-        [ProjectsController] as C_Proj
-        [ProjectSetupWizardService] as S_Wizard
-        [ProjectLifecycleService] as S_Life
-        [ProjectsRepository] as R_Proj
-        [ProjectSetupRepository] as R_Setup
-        C_Proj --> S_Wizard
-        C_Proj --> S_Life
-        S_Wizard --> R_Setup
-        S_Life --> R_Proj
+    package "ProjectsModule & MIMCP (MOD-02)" as ModProj {
+        [ProjectsController / MethodologiesController] as C_Proj
+        [ProjectsService / ProjectPlanningService] as S_Plan
+        C_Proj --> S_Plan
     }
 
-    package "GitHubIntegrationModule (MOD-11: Nuevo)" as ModGH {
-        [GitHubController] as C_GH
-        [GitHubWebhookController] as C_GHHook
-        [GitHubAppClientService] as S_GHClient
-        [GitHubCryptoService] as S_GHCrypto
-        [GitHubIntegrationRepository] as R_GH
-        C_GH --> S_GHClient
-        C_GHHook --> S_GHClient
-        S_GHClient --> S_GHCrypto
-        S_GHClient --> R_GH
+    package "GitHubModule (MOD-11)" as ModGH {
+        [GitHubController / GitHubWebhookController] as C_GH
+        [GitHubService / ProjectActivationService] as S_Act
+        [HttpGitHubApiClient (fetchGitHubRead)] as S_GHClient
+        [GitHubEventProcessorService] as S_GHEvt
+        C_GH --> S_Act
+        S_Act --> S_GHClient
+        S_GHClient --> S_GHEvt
     }
 
-    package "SCMGuard & Core Interceptor" as ModGuard {
-        [ProjectActiveGuard] as G_Active
-        [ProjectMembershipGuard] as G_Member
+    package "EcsModule (MOD-03 / CU-20)" as ModECS {
+        [EcsController / BaselinesController] as C_ECS
+        [EcsService (assertProjectActiveScm)] as S_ECS
+        C_ECS --> S_ECS
     }
 
-    package "RfcsModule (MOD-04: Gobernado)" as ModRFC {
+    package "RfcsModule (MOD-04)" as ModRFC {
         [RfcsController] as C_RFC
-        [RfcsService] as S_RFC
+        [RfcsService (assertProjectDa04Active)] as S_RFC
         C_RFC --> S_RFC
     }
 
-    package "AuthModule (MOD-01: Endurecido)" as ModAuth {
-        [AuthService] as S_Auth
-        [RolesGuard] as G_Roles
+    package "EcnsModule (MOD-04 / 05 / 06)" as ModECN {
+        [EcnsController] as C_ECN
+        [EcnsService (Check-Out/In, QA, UAT)] as S_ECN
+        C_ECN --> S_ECN
     }
 
-    package "AuditModule (MOD-07: Append-Only)" as ModAudit {
-        [AuditService] as S_Audit
+    package "AuditModule (MOD-07) & DatabaseModule" as ModAudit {
+        [AuditService (SHA-256)] as S_Audit
+        [DatabaseService (ACID)] as S_DB
     }
 }
 
-database "PostgreSQL 17 (traceflow)" as PG {
-    [organization]
-    [organization_member]
-    [project]
-    [project_setup]
-    [project_methodology]
-    [github_integration]
-    [github_event]
-    [audit_log]
-    [change_request]
+database "PostgreSQL 17.12 (traceflow — 40 Tablas)" as PG {
+    [organization / member / user_invitation]
+    [project / project_setup / *_revision / MIMCP]
+    [github_integration / installation / github_event]
+    [config_item / ecs_version / baseline* / path_history]
+    [change_request / change_order / qa / uat / sync_lock]
+    [audit_log (append-only SHA-256)]
 }
 
-C_RFC ..> G_Active : Protegido con\n@UseGuards(ProjectActiveGuard)
-G_Active ..> S_Life : Verifica status == 'ACTIVO'\ny GitHub validado
-S_Wizard ..> S_GHClient : Valida enlace GitHub
-S_Wizard ..> S_Audit : Registra pasos completados
-S_Life ..> S_Audit : Registra transición de estado
-S_GHClient ..> S_Audit : Registra eventos GitHub
-
-R_Org --> PG
-R_Proj --> PG
-R_Setup --> PG
-R_GH --> PG
-
+S_Plan ..> S_Act : Coherencia 6 etapas y 7 checks DA-04
+S_ECS ..> S_GHClient : Solo lectura commits/diff
+S_RFC ..> S_DB : Guarda DA-04 / DA-06 / SoD
+S_ECS ..> S_DB : Guarda DA-04 / RN-13 / CU-20
+S_ECN ..> S_DB : Check-Out/In / QA / UAT / Rollback
+S_Plan --> S_Audit
+S_Act --> S_Audit
+S_RFC --> S_Audit
+S_ECN --> S_Audit
+S_DB --> PG
 @enduml

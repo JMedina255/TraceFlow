@@ -32,7 +32,7 @@ import { assertSafeLocalDemoDatabase, provisionDemoAccounts } from './provision-
 const { Client } = pg;
 
 interface CliOptions {
-  mode: 'Demo' | 'Desarrollo';
+  mode: 'Demo' | 'Desarrollo' | 'Lab';
   action: 'Instalar' | 'Actualizar';
   pgHost: string;
   pgPort: number;
@@ -63,7 +63,7 @@ function parseCliArgs(argv: string[]): CliOptions {
   }
 
   const modeRaw = (map.get('mode') || 'Demo').trim();
-  if (modeRaw !== 'Demo' && modeRaw !== 'Desarrollo') {
+  if (modeRaw !== 'Demo' && modeRaw !== 'Desarrollo' && modeRaw !== 'Lab') {
     throw new Error(`Modo no válido: ${modeRaw}`);
   }
   const actionRaw = (map.get('action') || 'Instalar').trim();
@@ -79,7 +79,9 @@ function parseCliArgs(argv: string[]): CliOptions {
     throw new Error(`Puerto no autorizado (${pgPort}). TraceFlow exige PostgreSQL 17 en puerto distinto de 5432 (estándar: 5433).`);
   }
 
-  const databaseName = (map.get('database') || (modeRaw === 'Demo' ? 'traceflow_demo' : 'traceflow_mvp_dev')).trim();
+  const defaultDb =
+    modeRaw === 'Demo' ? 'traceflow_demo' : modeRaw === 'Lab' ? 'traceflow_lab' : 'traceflow_mvp_dev';
+  const databaseName = (map.get('database') || defaultDb).trim();
   quoteSqlIdentifier(databaseName);
   const certDatabaseName = (map.get('cert-database') || 'traceflow_cert').trim();
   quoteSqlIdentifier(certDatabaseName);
@@ -124,8 +126,8 @@ async function assertPg17Local(client: pg.Client, expectedPort: number, expected
   }
 }
 
-async function seedFounderUsers(dbClient: pg.Client): Promise<void> {
-  const pwdHash = await hash('SecurePassword123!', {
+async function seedFounderUsers(dbClient: pg.Client, customPassword?: string): Promise<void> {
+  const pwdHash = await hash(customPassword || 'SecurePassword123!', {
     memoryCost: 65536,
     timeCost: 3,
     outputLen: 32,
@@ -182,11 +184,11 @@ function migrationObjectExistsSql(filename: string): string | null {
     case '202611260005_init_h04b_github_installations_remediation.sql':
       return "EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='traceflow' AND table_name='organization_github_installation' AND column_name='target_id')";
     case '202611260006_init_h04b_webhooks_and_git_sync.sql':
-      return "to_regclass('traceflow.github_webhook_event') IS NOT NULL";
+      return "to_regclass('traceflow.github_event') IS NOT NULL";
     case '202611260007_init_h04b_r_webhooks_governance_and_worker.sql':
-      return "EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='traceflow' AND table_name='github_webhook_event' AND column_name='lease_until')";
+      return "EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='traceflow' AND table_name='github_event' AND column_name='lease_expires_at')";
     case '202611260008_init_h04b_c_governance_and_leases.sql':
-      return "EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='traceflow' AND table_name='github_webhook_event' AND column_name='claim_token')";
+      return "EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='traceflow' AND table_name='github_event' AND column_name='claim_token')";
     case '202611260009_mvp_roles_pu08_pu09_and_admin.sql':
       return "to_regclass('traceflow.user_invitation') IS NOT NULL";
     case '202611270001_mimcp_template_engine.sql':
@@ -194,7 +196,7 @@ function migrationObjectExistsSql(filename: string): string | null {
     case '202611270002_mimcp_template_content_immutability.sql':
       return "EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_prevent_template_divergence')";
     case '202611270003_mimcp_reference_integrity.sql':
-      return "EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_project_methodology_active_template')";
+      return "EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'traceflow.project_methodology'::regclass AND conname = 'fk_mimcp_current_snapshot')";
     case '202612010001_mimcp_planning_versions.sql':
       return "to_regclass('traceflow.project_planning_revision') IS NOT NULL";
     case '202612010002_mimcp_team_versions.sql':
@@ -203,6 +205,8 @@ function migrationObjectExistsSql(filename: string): string | null {
       return "to_regclass('traceflow.project_deliverables_revision') IS NOT NULL";
     case '202612020001_github_config_versions.sql':
       return "to_regclass('traceflow.project_github_config_revision') IS NOT NULL";
+    case '202612160001_gcs_baseline_app_grants.sql':
+      return "has_table_privilege('traceflow_app', 'traceflow.baseline', 'INSERT') AND has_table_privilege('traceflow_app', 'traceflow.baseline_item', 'INSERT')";
     default:
       return null;
   }
@@ -210,8 +214,9 @@ function migrationObjectExistsSql(filename: string): string | null {
 
 async function applyIncrementalMigrations(
   dbClient: pg.Client,
-  mode: 'Demo' | 'Desarrollo',
-  action: 'Instalar' | 'Actualizar'
+  mode: 'Demo' | 'Desarrollo' | 'Lab',
+  action: 'Instalar' | 'Actualizar',
+  labSeedPassword?: string
 ): Promise<{ appliedCount: number; totalFiles: number }> {
   const migrationsDir = path.resolve(process.cwd(), '../supabase/migrations');
   const seedsDir = path.resolve(process.cwd(), '../supabase/seeds');
@@ -256,11 +261,11 @@ async function applyIncrementalMigrations(
     if (freshDb && file === '202611250002_structural_seeds.sql') {
       const demoSeedsSql = fs.readFileSync(path.join(seedsDir, 'demo_seeds.sql.example'), 'utf8');
       await dbClient.query(demoSeedsSql);
-      await seedFounderUsers(dbClient);
+      await seedFounderUsers(dbClient, mode === 'Lab' ? labSeedPassword : undefined);
     }
   }
 
-  if (freshDb && mode === 'Demo') {
+  if (freshDb && (mode === 'Demo' || mode === 'Lab')) {
     await dbClient.query(`
       UPDATE traceflow.organization_github_installation
       SET status = 'ACTIVE',
@@ -358,8 +363,8 @@ async function main() {
     );
 
     if (opts.backupDump) {
-      if (opts.mode !== 'Desarrollo') {
-        throw new Error('La restauración desde respaldo privado solo aplica en modo Desarrollo.');
+      if (opts.mode !== 'Desarrollo' && opts.mode !== 'Lab') {
+        throw new Error('La restauración desde respaldo privado solo aplica en modo Desarrollo o Lab.');
       }
       if (targetExisted && tableState.tables > 0) {
         throw new Error(`La base '${opts.databaseName}' ya contiene datos. Se canceló la restauración para no sobrescribirla.`);
@@ -389,7 +394,12 @@ async function main() {
       restoredFromDump = true;
     }
 
-    migrationInfo = await applyIncrementalMigrations(targetAdmin, opts.mode, opts.action);
+    migrationInfo = await applyIncrementalMigrations(
+      targetAdmin,
+      opts.mode,
+      opts.action,
+      opts.mode === 'Lab' && demoPass.length >= 8 ? demoPass : undefined
+    );
   } finally {
     await targetAdmin.end();
   }
@@ -413,7 +423,7 @@ async function main() {
     const persistenceRepo = new MethodologyPersistenceRepository(db);
     templateSeed = await persistenceRepo.seedTemplates(new MethodologyCatalogService().getAllTemplates());
 
-    const shouldProvisionDemo = opts.mode === 'Demo' || Boolean(demoPass);
+    const shouldProvisionDemo = opts.mode === 'Demo' || opts.mode === 'Lab' || Boolean(demoPass);
     if (shouldProvisionDemo && !restoredFromDump) {
       if (!demoPass || demoPass.length < 8) {
         throw new Error('Se requiere contraseña común DEMO-01 (mínimo 8 caracteres).');

@@ -64,6 +64,7 @@ export function ProjectGitHubConfig({
   const pendingCtx = useContext(PendingEditContext);
   const [loadState, setLoadState] = useState<LoadState>({ kind: 'loading' });
   const [reloadTick, setReloadTick] = useState(0);
+  const [branchRefreshTick, setBranchRefreshTick] = useState(0);
 
   const [baseline, setBaseline] = useState<TempGitConfigDraft | null>(null);
   const [draft, setDraft] = useState<TempGitConfigDraft | null>(null);
@@ -137,7 +138,7 @@ export function ProjectGitHubConfig({
   const isMockMode = (readyContext?.persistence?.clientMode ?? readyDirectory?.mode) === 'mock';
   const canReadCatalog = Boolean(readyDirectory?.capabilities.readCatalog.enabled);
   const primaryBranch = draft?.primaryBranch.trim() ?? '';
-  const scopeKey = JSON.stringify([projectId, repoInstId, repoOwner, repoName, primaryBranch, reloadTick]);
+  const scopeKey = JSON.stringify([projectId, repoInstId, repoOwner, repoName, primaryBranch, reloadTick, branchRefreshTick]);
   const [branchAccess, setBranchAccess] = useState<{ key: string; data: GitHubRepositoryCapabilities | null } | null>(null);
   const branchCapabilities = branchAccess?.key === scopeKey ? branchAccess.data : null;
   const canLinkApp = Boolean(branchCapabilities?.writeGranted || branchCapabilities?.simulatedLink);
@@ -189,7 +190,7 @@ export function ProjectGitHubConfig({
         }
       });
     return () => controller.abort();
-  }, [projectId, repoOwner, repoName, repoInstId, canReadCatalog]);
+  }, [projectId, repoOwner, repoName, repoInstId, canReadCatalog, reloadTick, branchRefreshTick]);
 
   const dirty = useMemo(() => {
     if (!draft || !baseline) return false;
@@ -315,6 +316,7 @@ export function ProjectGitHubConfig({
     const synced = createInitialTempGitConfig(nextContext, nextContext.persistence?.draft?.installationId ?? draft.installationId, syncRepo);
     setBaseline(synced);
     setDraft(synced);
+    setBranchRefreshTick(t => t + 1);
     onConfigUpdated?.();
   };
 
@@ -449,6 +451,8 @@ export function ProjectGitHubConfig({
   };
 
   const handleRevalidate = () => {
+    setBranchesLoading(true);
+    setBranchRefreshTick(t => t + 1);
     if (!savedDraft && !confirmedRev) {
       setReloadTick(t => t + 1);
       return;
@@ -473,6 +477,7 @@ export function ProjectGitHubConfig({
   const handleValidateLinkedAccess = () => {
     if (!persistence?.linkedIntegration || actionBusy !== null) return;
     setActionBusy('validating');
+    setBranchesLoading(true);
     setActionFeedback(null);
     void projectsApi
       .validateGitHubIntegration(projectId)
@@ -545,6 +550,9 @@ export function ProjectGitHubConfig({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-indigo-200 bg-white px-2.5 py-0.5 font-semibold text-indigo-900">
+              Operación de Jefe de Proyecto (PU-09)
+            </span>
             {confirmedMeta && (
               <span className={`rounded-full border px-2.5 py-0.5 font-semibold ${confirmedMeta.badgeClass}`}>
                 {confirmedMeta.label}
